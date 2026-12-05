@@ -67,7 +67,7 @@ const VARIANT_CONFIG = {
   production: {
     appName: "Halo",
     scheme: "halo",
-    iosBundleIdentifier: "com.columbuslabs.halo",
+    iosBundleIdentifier: "com.columbuslabs.halo.ci-proof",
     androidPackage: "com.columbuslabs.halo",
     relyingParty: "clerk.t3.codes",
   },
