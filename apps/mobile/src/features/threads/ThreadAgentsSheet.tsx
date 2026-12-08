@@ -35,6 +35,12 @@ import { SubagentStopButton } from "./SubagentStopButton";
 import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { orderAgentsSheetRows } from "./threadAgentsPresentation";
+import {
+  HaloAgentsOrchestrator,
+  HaloAgentsSectionLabel,
+  HaloNoAgentsInChat,
+  useHaloThreadAgentRoster,
+} from "./ThreadAgentsSheet.halo";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useContentFitSheetDetents } from "../layout/useContentFitSheetDetents";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
@@ -66,9 +72,9 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const messages = useMessages();
   const turn = useThreadTurnSubagents(target);
   const sheetFit = useContentFitSheetDetents(0.5);
-  const subagents = turn?.subagents ?? [];
   const hasLiveAgent = (turn?.liveCount ?? 0) > 0;
   const [filter, setFilter] = useState<"active" | "all">(hasLiveAgent ? "active" : "all");
+  const subagents = useHaloThreadAgentRoster(target, filter, turn?.subagents ?? []);
   const visible =
     filter === "all"
       ? subagents
@@ -113,9 +119,19 @@ export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
+      <HaloAgentsOrchestrator environmentId={target.environmentId} threadId={target.threadId} />
+      {visible.length > 0 ? <HaloAgentsSectionLabel /> : null}
       {visible.length === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
-          {subagents.length === 0 ? <T>No agents in this turn.</T> : <T>No active agents.</T>}
+          {subagents.length === 0 ? (
+            filter === "all" ? (
+              <HaloNoAgentsInChat />
+            ) : (
+              <T>No agents in this turn.</T>
+            )
+          ) : (
+            <T>No active agents.</T>
+          )}
         </Text>
       ) : (
         orderAgentsSheetRows(visible).map((subagent, index) => {

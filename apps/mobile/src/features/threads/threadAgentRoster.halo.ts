@@ -1,0 +1,29 @@
+import type { OrchestrationV2Run, OrchestrationV2Subagent } from "@t3tools/contracts";
+import { copySorted } from "@t3tools/shared/Array";
+import * as DateTime from "effect/DateTime";
+
+function orderKey(subagent: OrchestrationV2Subagent): number {
+  return DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt);
+}
+
+/** Every subagent the chat ran: the thread's full history, refreshed by the live snapshot. */
+export function mergeThreadAgentRoster(
+  live: ReadonlyArray<OrchestrationV2Subagent>,
+  history: {
+    readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "status">>;
+    readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+  } | null,
+): ReadonlyArray<OrchestrationV2Subagent> {
+  if (history === null) return live;
+  const rolledBackRunIds = new Set(
+    history.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+  );
+  const byId = new Map(history.subagents.map((subagent) => [subagent.id, subagent]));
+  for (const subagent of live) byId.set(subagent.id, subagent);
+  return copySorted(
+    [...byId.values()].filter(
+      (subagent) => subagent.runId === null || !rolledBackRunIds.has(subagent.runId),
+    ),
+    (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
+  );
+}
