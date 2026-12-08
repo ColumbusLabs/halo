@@ -319,14 +319,17 @@ import {
   haloInitialFeedViewport,
   HaloJumpHighlight,
   type HaloRenderReasoning,
+  HaloRevealedReplyActions,
   HaloRunFoldHeader,
   rememberHaloFeedViewport,
   ThreadThinkingRow,
   ThreadWorkGroupToggle,
+  useHaloFreshReplyRows,
   useHaloInsetMetricsRefresh,
   useHaloJumpHighlight,
   withHaloMarkdownStyles,
 } from "./ThreadFeed.halo";
+import { HaloGlidingFeedScrollView } from "./feedEndGlide.halo";
 import { useFeedScrollsToTop } from "../usage/usageLimitsQuickSheet.halo";
 import {
   appendGuestPendingMessages,
@@ -1342,7 +1345,7 @@ const THREAD_MEDIA_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
 function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
   return (
     <NativeScrollViewMarker style={{ flex: 1 }}>
-      <Animated.ScrollView {...props} />
+      <HaloGlidingFeedScrollView {...props} />
     </NativeScrollViewMarker>
   );
 }
@@ -2897,7 +2900,10 @@ function renderFeedEntry(
           onPlaybackStart={props.onPlaybackStart}
         />
         {showAssistantMeta ? (
-          <View className="mt-2 flex-row items-center gap-1.5">
+          <HaloRevealedReplyActions
+            revealKey={readAloudId}
+            className="mt-2 flex-row items-center gap-1.5"
+          >
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
@@ -2931,7 +2937,7 @@ function renderFeedEntry(
             <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
               {props.formatMessageTime(message.updatedAt)}
             </Text>
-          </View>
+          </HaloRevealedReplyActions>
         ) : null}
       </Animated.View>
     );
@@ -4230,6 +4236,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  const haloFreshReplyRows = useHaloFreshReplyRows(feedThreadKey, groupedFeed);
   // The list reads its initial scroll once, so later rows cannot move a feed that opened at its end.
   const [resumeScroll] = useState(() =>
     resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
@@ -4648,6 +4655,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const handleItemSizeChanged = (info: { readonly itemKey: string; readonly size: number }) => {
+    haloFreshReplyRows.settle(info.itemKey);
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -5077,11 +5085,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             renderItem={renderItem}
             viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
             keyExtractor={(entry) => entry.id}
-            getItemType={(entry) => {
+            getItemType={(entry, index) => {
               // Same container as the live fold that replaces it.
               if (entry.type === "pending-fold") return "run-fold";
               if (entry.type !== "message") return entry.type;
               if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
+              const haloReplyType =
+                entry.message.role === "assistant"
+                  ? haloFreshReplyRows.itemType(index, entry.id)
+                  : undefined;
+              if (haloReplyType) return haloReplyType;
               if (
                 entry.message.role === "assistant" &&
                 !terminalAssistantMessageIds.has(entry.message.id)

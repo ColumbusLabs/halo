@@ -310,7 +310,7 @@ const DRAIN_MIN_WPS = 28;
 const DRAIN_BASE_WPS = 28;
 const DRAIN_CATCHUP_PER_WORD = 2.0;
 const DRAIN_MAX_WPS = 150;
-export const MAX_DRAIN_SECONDS = 2.0;
+export const MAX_DRAIN_SECONDS = 1.3;
 const CODE_SPEED_MULTIPLIER = 2.5;
 const RATE_SMOOTHING_HZ = 8;
 const MAX_DT_MS = 100;
@@ -377,13 +377,15 @@ export function createRevealState(input: {
   readonly reduceMotion: boolean;
   readonly resumeOffset?: number | undefined;
 }): RevealState {
+  if (input.animateInitial && !input.reduceMotion && input.resumeOffset === undefined) {
+    // The first word is in the first frame: an empty first frame collapses the row, and the feed
+    // jumps down then back up as it fills.
+    const stops = computeRevealStops(input.target);
+    return revealStateAt(input.target, stops[0]?.end ?? 0, input.streaming);
+  }
   const offset = input.reduceMotion
     ? input.target.length
-    : input.resumeOffset !== undefined
-      ? input.resumeOffset
-      : input.animateInitial
-        ? 0
-        : input.target.length;
+    : (input.resumeOffset ?? input.target.length);
   return revealStateAt(input.target, offset, input.streaming);
 }
 

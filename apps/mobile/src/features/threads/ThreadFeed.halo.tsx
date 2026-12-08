@@ -13,7 +13,7 @@ import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
-import { runOnJS, type SharedValue, useAnimatedReaction } from "react-native-reanimated";
+import Animated, { runOnJS, type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -22,10 +22,12 @@ import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import type { deriveThreadWorkLogSizing } from "../../lib/layout";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import { haloRevealActivity, useHaloRevealSettled } from "../../native/revealActivity.halo";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText";
 import { LiveActivityDots, LiveActivityLabel } from "./live-activity-dots";
 import { ShimmeringWorkContent, ThreadDisclosureChevron } from "./thread-work-log";
 import { ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
+import { createFreshReplyRows, type FeedRowIdentity } from "./freshReplyRows.halo";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { WorkLogBlock } from "./work-log-layout";
 
@@ -234,6 +236,11 @@ function RunFoldWorking({
   readonly quiet: boolean;
 }) {
   const visible = useContext(ThreadMediaVisibleContext);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the feed's glide armed while the run works, between replies
+  useEffect(
+    () => haloRevealActivity.start(`run:${environmentId}:${startedAt}`),
+    [environmentId, startedAt],
+  );
   const nowMs = toServerClock(
     environmentId,
     useVisibleSecondClock(visible && pausedLabel === null && !quiet),
@@ -375,6 +382,53 @@ export function useHaloJumpHighlight() {
     }, JUMP_HIGHLIGHT_MS);
   };
   return { rowId, highlight };
+}
+
+/** Gives reply rows that join the feed's tail their own item types; see createFreshReplyRows. */
+export function useHaloFreshReplyRows(threadKey: string, rows: ReadonlyArray<FeedRowIdentity>) {
+  const [fresh] = useState(createFreshReplyRows);
+  const [graduated, setGraduated] = useState<ReadonlySet<string>>(() => new Set());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the rows a thread's feed lands with are never fresh
+  useEffect(() => {
+    if (rows.length > 0) fresh.open(threadKey, rows);
+  }, [fresh, threadKey, rows]);
+  return {
+    itemType: (index: number, id: string) => fresh.itemType(threadKey, rows, index, id, graduated),
+    settle: (id: string) => {
+      if (!fresh.settle(id)) return;
+      setGraduated((current) => (current.has(id) ? current : new Set(current).add(id)));
+    },
+  };
+}
+
+const REPLY_ACTIONS_FADE_MS = 220;
+
+/**
+ * A reply's actions keep their space but stay hidden while its words roll in, then fade in, so
+ * they don't ride down under each new line.
+ */
+export function HaloRevealedReplyActions(props: {
+  readonly revealKey: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const settled = useHaloRevealSettled(props.revealKey);
+  return (
+    <Animated.View
+      className={props.className}
+      pointerEvents={settled ? "auto" : "none"}
+      accessibilityElementsHidden={!settled}
+      importantForAccessibility={settled ? "auto" : "no-hide-descendants"}
+      style={{
+        opacity: settled ? 1 : 0,
+        transitionProperty: "opacity",
+        transitionDuration: settled ? REPLY_ACTIONS_FADE_MS : 0,
+        transitionTimingFunction: "ease-out",
+      }}
+    >
+      {props.children}
+    </Animated.View>
+  );
 }
 
 /** Sits behind a feed row's content, inside its disclosure row, while the row is highlighted. */

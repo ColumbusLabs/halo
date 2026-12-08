@@ -208,9 +208,9 @@ describe("reveal pacer", () => {
       animateInitial: true,
       reduceMotion: false,
     });
-    expect(state.revealedOffset).toBe(0);
-    state = advanceRevealState(state, 16);
+    // The first word is already in the first frame, so the row never mounts empty.
     expect(state.stopIndex).toBe(1);
+    expect(state.revealedOffset).toBe(state.stops[0]!.end);
     const { state: later, maxStepsPerTick } = run(state, 300);
     expect(later.revealedOffset).toBeGreaterThan(0);
     expect(later.revealedOffset).toBeLessThan(target.length);
