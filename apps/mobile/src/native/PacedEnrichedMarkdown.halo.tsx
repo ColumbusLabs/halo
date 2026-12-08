@@ -1,6 +1,7 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useId, useLayoutEffect, useState, type ComponentProps } from "react";
 import { EnrichedMarkdownText } from "react-native-enriched-markdown";
 
+import { haloRevealActivity } from "./revealActivity.halo";
 import {
   advanceRevealState,
   createRevealState,
@@ -88,12 +89,11 @@ export function PacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
     const clock = { frame: 0, last: -1, pending: 0 };
     const tick = (now: number) => {
       clock.frame = requestAnimationFrame(tick);
-      // The first frame shows a word at once; later ones step about 30 times a second.
-      const first = clock.last < 0;
-      if (!first) clock.pending += now - clock.last;
+      // Steps about 30 times a second; a reveal starts with its first words already showing.
+      if (clock.last >= 0) clock.pending += now - clock.last;
       clock.last = now;
-      if (!first && clock.pending < REVEAL_TICK_MS) return;
-      const dt = first ? REVEAL_TICK_MS : clock.pending;
+      if (clock.pending < REVEAL_TICK_MS) return;
+      const dt = clock.pending;
       clock.pending = 0;
       setStored((current) => {
         const next = advanceRevealState(current.state, dt);
@@ -103,6 +103,14 @@ export function PacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
     clock.frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(clock.frame);
   }, [revealing]);
+
+  const fallbackActivityKey = useId();
+  const activityKey = revealKey ?? fallbackActivityKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the reply's actions and the feed's glide that this leaf is still revealing
+  useLayoutEffect(() => {
+    if (!revealing) return;
+    return haloRevealActivity.start(activityKey);
+  }, [revealing, activityKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records a live reveal's place outside React so a recycled row resumes it
   useEffect(() => {
