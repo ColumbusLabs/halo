@@ -5,6 +5,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ThreadId,
 } from "@t3tools/contracts";
+import { useEffect, useRef } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useEnvironmentQuery } from "./query";
@@ -25,6 +26,7 @@ export const threadAgentHistoryQueryAtom = createEnvironmentRpcQueryAtomFamily(
 
 export function useThreadAgentHistory(
   target: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null,
+  liveKey: string,
 ): ThreadAgentHistory | null {
   const query = useEnvironmentQuery(
     target === null
@@ -34,5 +36,13 @@ export function useThreadAgentHistory(
           input: { threadId: target.threadId, fields: ["runs", "subagents"] },
         }),
   );
+  const { refresh } = query;
+  const seenLiveKey = useRef(liveKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an earlier turn's agent that settles leaves the live list, so the fetched copy must be re-read or it stays running
+  useEffect(() => {
+    if (seenLiveKey.current === liveKey) return;
+    seenLiveKey.current = liveKey;
+    if (target !== null) refresh();
+  }, [liveKey, refresh, target]);
   return query.data === null ? null : { runs: query.data.runs, subagents: query.data.subagents };
 }

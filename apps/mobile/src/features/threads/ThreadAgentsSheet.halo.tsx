@@ -19,7 +19,8 @@ export function useHaloThreadAgentRoster(
   filter: "active" | "all",
   live: ReadonlyArray<OrchestrationV2Subagent>,
 ): ReadonlyArray<OrchestrationV2Subagent> {
-  const history = useThreadAgentHistory(filter === "all" ? target : null);
+  const liveKey = live.map((subagent) => `${subagent.id}:${subagent.status}`).join();
+  const history = useThreadAgentHistory(filter === "all" ? target : null, liveKey);
   return filter === "all" ? mergeThreadAgentRoster(live, history) : live;
 }
 
