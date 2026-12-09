@@ -565,7 +565,6 @@ function AdaptiveWorkspaceLayoutContent(
     } else if (inspectorSheetOpen) dismissInspectorSheet();
     else showInspector();
   };
-  // The iPhone Chat tab has no list filters, so an old saved filter must not pick the project.
   const phoneTabs = HALO_PHONE_TABS && !layout.usesSplitView;
   /**
    * The one way to open a workspace tab: replaces the workspace with the tab's list and, when the
