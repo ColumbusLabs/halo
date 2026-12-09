@@ -67,6 +67,7 @@ import { useInterruptedComposerFocus } from "./use-interrupted-composer-focus";
 
 export interface HaloThreadComposerProps {
   readonly viewportHeight: number;
+  readonly autoFocus?: boolean;
   readonly onSelectDraftModelPreset?: (selection: ModelSelection) => void;
   readonly modelSwitcherOpen: boolean;
   readonly registerModelPresetRailActions: (actions: ModelPresetRailHandle | null) => void;

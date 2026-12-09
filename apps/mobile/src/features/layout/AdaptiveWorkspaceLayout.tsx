@@ -146,6 +146,7 @@ import { workspaceRoutesOf } from "./workspace-overlay-routes";
 import { SettingsWorkspaceLayout } from "../settings/SettingsWorkspaceLayout";
 import { WorkspaceThreadSidebar } from "./workspace/WorkspaceThreadSidebar";
 import { HALO_PHONE_TABS } from "./workspace/halo-phone-tabs-platform";
+import { haloPhoneTabReopensChat } from "./workspace/halo-phone-tabs";
 
 export { useAdaptiveWorkspaceLayout, useWorkspacePaneState };
 
@@ -564,6 +565,8 @@ function AdaptiveWorkspaceLayoutContent(
     } else if (inspectorSheetOpen) dismissInspectorSheet();
     else showInspector();
   };
+  // The iPhone Chat tab has no list filters, so an old saved filter must not pick the project.
+  const phoneTabs = HALO_PHONE_TABS && !layout.usesSplitView;
   /**
    * The one way to open a workspace tab: replaces the workspace with the tab's list and, when the
    * window has columns, the page it last showed, keeping any sheet on top. Without columns, iOS
@@ -587,6 +590,7 @@ function AdaptiveWorkspaceLayoutContent(
         columns: workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
         // Chats that is already selected opens on its list, like any selected tab pressed again.
         fromAnotherTab:
+          haloPhoneTabReopensChat(phoneTabs) &&
           Platform.OS === "ios" &&
           (workspace?.isTabActive("threads") !== true ||
             routes.some((route) => route.name === "Settings")),
@@ -627,8 +631,6 @@ function AdaptiveWorkspaceLayoutContent(
   const projects = useProjects();
   const compactAndroidSettings =
     Platform.OS === "android" && androidSettingsOpen && !layout.usesSplitView;
-  // The iPhone Chat tab has no list filters, so an old saved filter must not pick the project.
-  const phoneTabs = HALO_PHONE_TABS && !layout.usesSplitView;
   // Reads the open page when pressed, so the layout context doesn't change on every navigation.
   const handleStartNewTask = (chosenScope?: HomeProjectScope) => {
     const state = rootStackState(navigation);

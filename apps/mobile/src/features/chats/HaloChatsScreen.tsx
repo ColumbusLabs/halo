@@ -26,6 +26,7 @@ import {
   useWorkspaceTabControls,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useBarInset } from "../../components/ui/useBarInset";
+import { armNewChatAutoFocus } from "../threads/newChatAutoFocus.halo";
 
 const ORGANIZATIONS: ReadonlyArray<DrawerOrganization> = ["priority", "project", "chronological"];
 const CHAT_BAR_HEIGHT = 52;
@@ -180,7 +181,10 @@ export function HaloChatsScreen() {
               accessibilityLabel={
                 lastProject ? gt`New chat in ${{ project: lastProject.title }}` : gt`New chat`
               }
-              onPress={startNewTask}
+              onPress={() => {
+                armNewChatAutoFocus();
+                startNewTask();
+              }}
               className="h-full flex-1 flex-row items-center gap-2 pr-2 active:opacity-60"
             >
               <Text className="min-w-0 flex-1 text-[17px] text-foreground-muted" numberOfLines={1}>

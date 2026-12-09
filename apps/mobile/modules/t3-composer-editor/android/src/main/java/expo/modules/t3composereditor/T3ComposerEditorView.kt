@@ -338,6 +338,10 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
     editor.returnSends = behavior != "newline"
   }
 
+  fun setSoftReturnSubmits(enabled: Boolean) {
+    editor.softReturnSubmits = enabled
+  }
+
   fun setSubmitEnabled(enabled: Boolean) {
     editor.submitEnabled = enabled
   }
@@ -642,6 +646,7 @@ internal class SelectionAwareEditText(
   var submitListener: ((Boolean) -> Unit)? = null
   var submitEnabled = false
   var returnSends = true
+  var softReturnSubmits = false
   var textPasteThresholdBytes = 0
   var maxInputChars = Int.MAX_VALUE
   var clipboardFragment = ""
@@ -706,7 +711,10 @@ internal class SelectionAwareEditText(
   // No composing-text guard: some IMEs keep a composing region over the last word while hardware typing.
   private fun returnSubmission(keyCode: Int, event: KeyEvent): Boolean? {
     val isReturn = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-    if (!isReturn || !canSubmit() || !isFromPhysicalKeyboard(event)) return null
+    if (!isReturn || !canSubmit()) return null
+    if (!isFromPhysicalKeyboard(event)) {
+      return if (softReturnSubmits && event.hasNoModifiers()) false else null
+    }
     return if (returnSends) {
       when {
         event.hasNoModifiers() -> false
@@ -783,7 +791,11 @@ internal class SelectionAwareEditText(
       }
 
       private fun commitUnlessPasted(text: CharSequence?, commit: () -> Boolean): Boolean =
-        if (interceptKeyboardPaste(text)) {
+        if (softReturnSubmits && canSubmit() && text?.toString() == "\n") {
+          finishComposingText()
+          submitListener?.invoke(false)
+          true
+        } else if (interceptKeyboardPaste(text)) {
           // The keyboard now treats its composing text as replaced; a span left behind would
           // let its next word overwrite text the paste did not remove.
           finishComposingText()

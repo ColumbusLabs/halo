@@ -89,6 +89,8 @@ export interface ComposerEditorProps {
   }) => void;
   /** Hardware-keyboard Return behavior. Soft keyboards always insert a newline. */
   readonly enterBehavior?: ComposerEnterBehavior;
+  /** Intercepts software-keyboard Return to fire `onSubmit` instead of inserting a newline. */
+  readonly softReturnSubmits?: boolean;
   readonly submitTitle?: string;
   readonly alternateSubmitTitle?: string;
   /** Command chords (Ctrl on Android) reverse the configured follow-up behavior. */

@@ -103,6 +103,7 @@ interface NativeComposerEditorProps extends ViewProps {
   readonly editable: boolean;
   readonly readOnly: boolean;
   readonly enterBehavior: string;
+  readonly softReturnSubmits: boolean;
   readonly submitTitle: string;
   readonly alternateSubmitTitle: string;
   readonly scrollEnabled: boolean;
@@ -378,6 +379,7 @@ export function ComposerEditor({
       editable={props.editable ?? true}
       readOnly={props.readOnly ?? false}
       enterBehavior={props.enterBehavior ?? DEFAULT_COMPOSER_ENTER_BEHAVIOR}
+      softReturnSubmits={props.softReturnSubmits ?? false}
       submitTitle={props.submitTitle ?? gt`Send Message`}
       alternateSubmitTitle={props.alternateSubmitTitle ?? props.submitTitle ?? gt`Send Message`}
       scrollEnabled={props.scrollEnabled ?? true}
