@@ -598,6 +598,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private var contentInsetVertical: CGFloat = 0
   private var shouldAutoFocus = false
   private var didAutoFocus = false
+  private var softReturnSubmits = false
   private var isReadOnly = false
   private var isApplyingControlledValue = false
   private var nativeEventCount = 0
@@ -942,6 +943,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
 
   func setAutoFocus(_ autoFocus: Bool) {
     shouldAutoFocus = autoFocus
+    if autoFocus, window != nil, !didAutoFocus {
+      didAutoFocus = true
+      DispatchQueue.main.async { [weak self] in
+        self?.textView.becomeFirstResponder()
+      }
+    }
   }
 
   func setAutoCorrect(_ autoCorrect: Bool) {
@@ -954,6 +961,10 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
 
   func setEnterBehavior(_ behavior: String) {
     textView.enterBehavior = ComposerEnterBehavior(rawValue: behavior) ?? .send
+  }
+
+  func setSoftReturnSubmits(_ enabled: Bool) {
+    softReturnSubmits = enabled
   }
 
   func setSubmitTitle(_ title: String) {
@@ -1022,7 +1033,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     replacementText text: String
   ) -> Bool {
     restoreBaseTypingAttributes()
-    return !isReadOnly
+    guard !isReadOnly else { return false }
+    if softReturnSubmits, text == "\n", textView.markedTextRange == nil {
+      onComposerSubmit(["alternate": false])
+      return false
+    }
+    return true
   }
 
   public func textDroppableView(

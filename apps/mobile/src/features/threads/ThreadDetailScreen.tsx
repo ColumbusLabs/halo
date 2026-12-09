@@ -270,6 +270,7 @@ export interface ThreadDetailScreenProps {
     readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
     readonly sendBlockedReason: string | null;
     readonly interactionLocked: boolean;
+    readonly autoFocus?: boolean;
   };
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly canOperateThread: boolean;
@@ -2187,6 +2188,7 @@ function ThreadDetailBody(
                       ) : null}
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
+                        autoFocus={props.draftMode?.autoFocus}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
                         editorRef={composerEditorRef}

@@ -192,6 +192,9 @@ class T3ComposerEditorModule : Module() {
       Prop("enterBehavior") { view: T3ComposerEditorView, behavior: String ->
         view.setEnterBehavior(behavior)
       }
+      Prop("softReturnSubmits") { view: T3ComposerEditorView, enabled: Boolean ->
+        view.setSoftReturnSubmits(enabled)
+      }
       Prop("submitEnabled") { view: T3ComposerEditorView, enabled: Boolean ->
         view.setSubmitEnabled(enabled)
       }

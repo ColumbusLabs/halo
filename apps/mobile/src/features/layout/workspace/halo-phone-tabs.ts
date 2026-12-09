@@ -41,6 +41,14 @@ export function haloOpenedFromWorkspace(selected: NavigationTab) {
   return selected === "pullRequests" || selected === "issues";
 }
 
+/**
+ * Whether tapping Chats without columns may reopen the last chat instead of landing on the
+ * tab's root page. On Halo's iPhone bar every tab button always opens its first page.
+ */
+export function haloPhoneTabReopensChat(phoneTabs: boolean) {
+  return !phoneTabs;
+}
+
 const MOVED_SETTINGS_PAGES = [
   "SettingsUsage",
   "SettingsScheduledTasks",

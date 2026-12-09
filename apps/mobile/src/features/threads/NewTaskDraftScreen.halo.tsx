@@ -1,8 +1,9 @@
 // Halo's new-task draft: no hero, the environment in the header title, checkout mode in the header
 // menu, and compact project/branch chips above the composer. NewTaskDraftScreen.tsx keeps only thin
 // hook-ups so the daily upstream sync merges cleanly.
+import { useNavigation } from "@react-navigation/native";
 import { T, useGT, Var } from "gt-react-native";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { View } from "react-native";
 import {
   KeyboardController,
@@ -24,9 +25,52 @@ import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { DraftKeyboardDismissSurface } from "./DraftKeyboardDismissSurface";
 import { buildDraftCheckoutMenuItems } from "./draftCheckoutMenu";
+import { markNewChatAutoFocusConsumed, readPendingNewChatAutoFocus } from "./newChatAutoFocus.halo";
 import type { useNewTaskFlow } from "./new-task-flow-provider";
 import { ThreadHeaderTitle } from "./ThreadHeaderTitle";
 import { ThreadScreenFallback } from "./ThreadScreenHost";
+import type { NavigationWithFinishTransitioning } from "./use-thread-settings-sheet-presentation";
+
+export function useHaloNewChatAutoFocus(input: {
+  readonly enabled: boolean;
+  readonly editorRef: RefObject<ComposerEditorHandle | null>;
+}): boolean {
+  const { enabled, editorRef } = input;
+  const navigation = useNavigation();
+  const [claimedId] = useState<number | null>(() => readPendingNewChatAutoFocus());
+  const autoFocus = claimedId !== null && enabled;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes the one-shot new-chat auto-focus token once mounted
+  useEffect(() => {
+    if (claimedId !== null) {
+      markNewChatAutoFocusConsumed(claimedId);
+    }
+  }, [claimedId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer once the native stack transition finishes
+  useEffect(() => {
+    if (!autoFocus) {
+      return;
+    }
+    const nav = navigation as unknown as NavigationWithFinishTransitioning;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    unsubscribe = nav.addListener("finishTransitioning", () => {
+      if (!active) return;
+      active = false;
+      unsubscribe?.();
+      if (!KeyboardController.isVisible()) {
+        editorRef.current?.focus();
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [autoFocus, editorRef, navigation]);
+
+  return autoFocus;
+}
 
 type NewTaskFlow = ReturnType<typeof useNewTaskFlow>;
 
@@ -175,6 +219,7 @@ export function NewTaskNoModelScreen(props: {
   readonly checkoutMenuItems: ReturnType<typeof buildDraftCheckoutMenuItems>;
   readonly onBack: () => void;
   readonly draftControls: ReactNode;
+  readonly autoFocus?: boolean;
 }) {
   const gt = useGT();
   const { composerBottomInset, showPhoneTabBar } = useHaloChatComposerBottomInset(false);
@@ -251,6 +296,7 @@ export function NewTaskNoModelScreen(props: {
                 value={flow.prompt}
                 onChangeText={flow.setPrompt}
                 placeholder={props.placeholder}
+                autoFocus={props.autoFocus}
                 multiline
                 textStyle={{ fontFamily: SYSTEM_FONT_FAMILY }}
                 style={{ minHeight: 44 }}

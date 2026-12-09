@@ -88,6 +88,7 @@ export type ComposerCommandItem =
 
 interface ComposerCommandPopoverProps {
   readonly items: ReadonlyArray<ComposerCommandItem>;
+  readonly highlightedItemId?: string | null;
   readonly triggerKind: ComposerTriggerKind | null;
   readonly isLoading: boolean;
   readonly error?: string | null;
@@ -188,14 +189,19 @@ const CommandRow = memo(function CommandRow(props: {
   readonly onPress: () => void;
   readonly isLast: boolean;
   readonly isSlashSkill: boolean;
+  readonly highlighted?: boolean;
 }) {
   const iconName = itemIcon(props.item);
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={props.highlighted ? { selected: true } : undefined}
       onPress={props.onPress}
-      className="flex-row items-center gap-2.5 border-border px-3.5 py-2.5 active:opacity-60"
+      className={cn(
+        "flex-row items-center gap-2.5 border-border px-3.5 py-2.5 active:opacity-60",
+        props.highlighted && "bg-foreground/10",
+      )}
       style={{ borderBottomWidth: props.isLast ? 0 : StyleSheet.hairlineWidth }}
     >
       {props.item.type === "path" ? (
@@ -271,6 +277,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
               onPress={() => props.onSelect(item)}
               isLast={index === props.items.length - 1}
               isSlashSkill={props.triggerKind === "slash-command" && item.type === "skill"}
+              highlighted={item.id === props.highlightedItemId}
             />
           ))}
         </ScrollView>

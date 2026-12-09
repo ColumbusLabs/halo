@@ -97,6 +97,7 @@ import {
   NewTaskDraftContext,
   NewTaskNoModelScreen,
   newTaskDraftChrome,
+  useHaloNewChatAutoFocus,
 } from "./NewTaskDraftScreen.halo";
 
 export function NewTaskDraftScreen(props: {
@@ -672,6 +673,11 @@ export function NewTaskDraftScreen(props: {
     return message.messageId;
   }
 
+  const autoFocus = useHaloNewChatAutoFocus({
+    enabled: selectedProject !== null && !isComposerInteractionLocked,
+    editorRef: promptInputRef,
+  });
+
   // Keep the current surface until the local draft selection is ready. Publishing
   // an empty loading surface here flashes between two already-cached threads.
   if (!selectedProject) return null;
@@ -780,6 +786,7 @@ export function NewTaskDraftScreen(props: {
         checkoutMenuItems={draftChrome.checkoutMenuItems}
         onBack={goBack}
         draftControls={draftControls(0)}
+        autoFocus={autoFocus}
       />
     );
   }
@@ -820,6 +827,7 @@ export function NewTaskDraftScreen(props: {
           editorRef: promptInputRef,
           sendBlockedReason: setupBlockReason,
           interactionLocked: isComposerInteractionLocked,
+          autoFocus,
         }}
         canOperateThread={canOperate}
         selectedThread={thread}

@@ -19,6 +19,7 @@ export function ComposerEditor({
   contentInsetVertical = 0,
   singleLineCentered: _singleLineCentered,
   enterBehavior: _enterBehavior,
+  softReturnSubmits: _softReturnSubmits,
   readResetGeneration: _readResetGeneration,
   readOnly = false,
   onContentSizeChange,

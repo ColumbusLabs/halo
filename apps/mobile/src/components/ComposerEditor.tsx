@@ -256,6 +256,7 @@ export function ComposerEditor({
         onChangeText={changeText}
         readResetGeneration={readResetGeneration}
         readOnly={props.readOnly || importing}
+        softReturnSubmits={importing ? false : props.softReturnSubmits}
         onSubmit={importing ? undefined : props.onSubmit}
         clipboardFragment={clipboardFragment ?? undefined}
         onPasteContext={(clipboard) => void pasteContext(clipboard)}

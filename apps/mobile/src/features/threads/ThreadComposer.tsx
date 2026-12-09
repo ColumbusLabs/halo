@@ -109,6 +109,10 @@ import {
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
+import {
+  composerCommandMenuSubmitProps,
+  highlightedComposerCommandItem,
+} from "./composerCommandMenuEnter.halo";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
@@ -705,6 +709,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     isSubmissionLocked,
     openSettings,
   });
+  const highlightedCommandItem = highlightedComposerCommandItem({
+    triggerKind: composerMenu.trigger?.kind,
+    items: composerMenu.items,
+    disabled: presetRail.visible || isSubmissionLocked,
+  });
+  const commandMenuSubmitProps = composerCommandMenuSubmitProps({
+    highlightedItem: highlightedCommandItem,
+    onSelect: composerMenu.onSelect,
+    selectTitle: gt`Select`,
+  });
 
   useFocusEffect(() => {
     if (!settingsRoutePresentedRef.current) {
@@ -855,6 +869,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
               items={composerMenu.items}
+              highlightedItemId={highlightedCommandItem?.id ?? null}
               triggerKind={composerMenu.trigger.kind}
               isLoading={composerMenu.isLoading}
               error={composerMenu.error}
@@ -981,6 +996,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               >
                 <ComposerEditor
                   hidden={props.hidden}
+                  autoFocus={props.autoFocus}
                   draftKey={composerDraftKey}
                   environmentId={props.environmentId}
                   onOpenMention={(path) => {
@@ -1108,6 +1124,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       ? sendPresentation.label
                       : messages(FOLLOW_UP_ACTION_LABEL[sendPresentation.alternate])
                   }
+                  {...commandMenuSubmitProps}
                   {...presetRail.editorSubmitProps}
                   {...compactEditor.editorProps}
                   textStyle={{
