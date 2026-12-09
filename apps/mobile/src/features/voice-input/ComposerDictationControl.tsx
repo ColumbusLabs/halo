@@ -335,6 +335,7 @@ function VoiceActionButton({
 }: {
   readonly ref?: Ref<ViewInstance>;
   readonly size?: "regular" | "large";
+  readonly compact?: boolean;
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
   readonly icon: AppSymbolName;
@@ -347,6 +348,7 @@ function VoiceActionButton({
   const variant = props.variant ?? "plain";
   const loading = props.loading === true;
   const large = props.size === "large";
+  const compactWidth = props.compact === true && variant === "plain" && !large;
   const circleSize = Math.round((large ? 44 : 30) * scale);
   const iconSize = Math.round(
     (variant === "primary" ? (large ? 20 : 16) : large ? 24 : 20) * scale,
@@ -362,7 +364,8 @@ function VoiceActionButton({
       accessibilityRole="button"
       accessibilityState={{ busy: props.loading, disabled: props.disabled && !loading }}
       className={cn(
-        "size-[44px] shrink-0 items-center justify-center",
+        compactWidth ? "h-[44px] w-[34px]" : "size-[44px]",
+        "shrink-0 items-center justify-center",
         !props.disabled && "active:opacity-70",
       )}
       // A busy control stays enabled for screen readers so focus can rest on it; presses still no-op.
@@ -385,7 +388,11 @@ function VoiceActionButton({
       <Animated.View
         className={cn(
           "items-center justify-center",
-          variant === "primary" ? "rounded-full bg-subtle" : "size-[44px]",
+          variant === "primary"
+            ? "rounded-full bg-subtle"
+            : compactWidth
+              ? "h-[44px] w-[34px]"
+              : "size-[44px]",
         )}
         style={[
           variant === "primary" ? { width: circleSize, height: circleSize } : undefined,
@@ -584,6 +591,7 @@ export function ComposerDictationStartAction({
 }: {
   readonly ref?: Ref<ViewInstance>;
   readonly size?: "regular" | "large";
+  readonly compact?: boolean;
   readonly state: VoiceInputState;
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
@@ -597,6 +605,7 @@ export function ComposerDictationStartAction({
     <VoiceActionButton
       ref={ref}
       size={props.size}
+      compact={props.compact}
       accessibilityLabel={openSettings ? gt`Open microphone settings` : gt`Start dictation`}
       disabled={props.disabled}
       icon={openSettings ? "gearshape" : "mic"}

@@ -31,6 +31,8 @@ import {
 } from "../../components/ComposerSurface";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { cn } from "../../lib/cn";
 import { composerAttachmentUploadKey } from "../../lib/composerAttachmentUploadQueue";
 import type { DraftComposerFileAttachment } from "../../lib/composerImages";
 import { MOBILE_MOTION } from "../../lib/designTokens";
@@ -50,6 +52,7 @@ import { readEnvironmentScopeDenied } from "../../state/session";
 import { selectThreadModel } from "../../state/thread-model-selection";
 import { dispatchHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
 import { useComposerPopoverHost } from "./ComposerPopoverHost";
+import { useHaloComposerButtonFeedback } from "./composerButtonFeedback.halo";
 import { resolveComposerEditorLineLimit } from "./composerEditorLineLimit.halo";
 import {
   ModelPresetRail,
@@ -69,6 +72,7 @@ export interface HaloThreadComposerProps {
   readonly viewportHeight: number;
   readonly autoFocus?: boolean;
   readonly onSelectDraftModelPreset?: (selection: ModelSelection) => void;
+  readonly onOpenAgents?: () => void;
   readonly modelSwitcherOpen: boolean;
   readonly registerModelPresetRailActions: (actions: ModelPresetRailHandle | null) => void;
   readonly onConfirmModelSwitcher: () => void;
@@ -186,13 +190,50 @@ export function draftFileDocument(file: DraftComposerFileAttachment) {
   };
 }
 
+export function ComposerAgentsButton(props: {
+  readonly size?: "regular" | "large";
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  const { scale } = useAndroidControlSizing();
+  const feedback = useHaloComposerButtonFeedback("agents");
+  const large = props.size === "large";
+  return (
+    <Pressable
+      accessibilityLabel={gt`Agents`}
+      accessibilityRole="button"
+      className={cn(
+        large ? "size-[44px]" : "h-[44px] w-[34px]",
+        "shrink-0 items-center justify-center active:opacity-70",
+      )}
+      onPress={() => {
+        feedback.trigger();
+        props.onPress();
+      }}
+    >
+      <Animated.View style={feedback.animatedStyle}>
+        <SymbolView
+          name="person.2"
+          size={Math.round((large ? 22 : 18) * scale)}
+          tintColorClassName="accent-icon"
+          type="monochrome"
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export function ComposerRuntimeButton(props: {
+  readonly size?: "regular" | "large";
   readonly runtimeMode: EnvironmentThreadShell["runtimeMode"];
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const { scale } = useAndroidControlSizing();
+  const feedback = useHaloComposerButtonFeedback("runtime");
+  const large = props.size === "large";
   const runtimeChoice = RUNTIME_MODE_CHOICES.find((choice) => choice.mode === props.runtimeMode);
   const runtimeLabel = gt({ context: "agent permission mode setting" })`Runtime`;
   return (
@@ -202,18 +243,28 @@ export function ComposerRuntimeButton(props: {
       }
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
-      className="size-[44px] shrink-0 items-center justify-center rounded-full active:bg-subtle"
+      className={cn(
+        large ? "size-[44px]" : "h-[44px] w-[34px]",
+        "shrink-0 items-center justify-center",
+        !props.disabled && "active:opacity-70",
+      )}
+      style={{ opacity: props.disabled ? 0.4 : 1 }}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={() => {
+        feedback.trigger();
+        props.onPress();
+      }}
     >
-      <SymbolView
-        name="exclamationmark.shield"
-        size={19}
-        tintColorClassName={
-          props.runtimeMode === "full-access" ? "accent-warning-foreground" : "accent-icon"
-        }
-        type="monochrome"
-      />
+      <Animated.View style={feedback.animatedStyle}>
+        <SymbolView
+          name="exclamationmark.shield"
+          size={Math.round((large ? 22 : 19) * scale)}
+          tintColorClassName={
+            props.runtimeMode === "full-access" ? "accent-warning-foreground" : "accent-icon"
+          }
+          type="monochrome"
+        />
+      </Animated.View>
     </Pressable>
   );
 }

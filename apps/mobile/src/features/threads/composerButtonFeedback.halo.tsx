@@ -10,7 +10,15 @@ import {
 
 import { runHaloButtonFeedback } from "../../lib/haloButtonFeedback.halo";
 
-type HaloComposerButtonKind = "attach" | "model" | "mic" | "send" | "stop" | "resume";
+type HaloComposerButtonKind =
+  | "attach"
+  | "model"
+  | "agents"
+  | "runtime"
+  | "mic"
+  | "send"
+  | "stop"
+  | "resume";
 
 const SETTLE_SPRING = { damping: 16, stiffness: 320, mass: 0.7 } as const;
 const PRESS_TIMING = { duration: 65, easing: Easing.out(Easing.quad) } as const;
@@ -52,6 +60,19 @@ export function useHaloComposerButtonFeedback(kind: HaloComposerButtonKind) {
               withSpring(1, SETTLE_SPRING),
             ),
           );
+          break;
+        case "agents":
+          scale.set(
+            withSequence(
+              withTiming(0.9, PRESS_TIMING),
+              withTiming(1.05, RELEASE_TIMING),
+              withSpring(1, SETTLE_SPRING),
+            ),
+          );
+          break;
+        case "runtime":
+          rotation.set(withSequence(withTiming(-6, PRESS_TIMING), withSpring(0, SETTLE_SPRING)));
+          scale.set(withSequence(withTiming(0.9, PRESS_TIMING), withSpring(1, SETTLE_SPRING)));
           break;
         case "mic":
           scale.set(
