@@ -415,6 +415,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - HaloNativeControls (1.0.0):
+    - ExpoModulesCore
   - hermes-engine (260318099.0.5):
     - hermes-engine/Pre-built (= 260318099.0.5)
   - hermes-engine/Pre-built (260318099.0.5)
@@ -2787,6 +2789,7 @@ DEPENDENCIES:
   - glog (from `build/rndeps-facades/glog`)
   - GoogleUtilities
   - "GtReactNative (from `../../../node_modules/.pnpm/gt-react-native@12.0.0-samsara.15_react-native@0.88.1_@babel+core@7.29.7_supports-color_13a8d43207c68a012f60fcf7d085e4b0/node_modules/gt-react-native`)"
+  - HaloNativeControls (from `../modules/halo-native-controls/ios`)
   - "hermes-engine (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)"
   - "NitroModules (from `../../../node_modules/.pnpm/react-native-nitro-modules@0.37.2_react-native@0.88.1_@babel+core@7.29.7_supports-color_c8a15993893efce510a18a5326a0773d/node_modules/react-native-nitro-modules`)"
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
@@ -3021,6 +3024,8 @@ EXTERNAL SOURCES:
     :path: build/rndeps-facades/glog
   GtReactNative:
     :path: "../../../node_modules/.pnpm/gt-react-native@12.0.0-samsara.15_react-native@0.88.1_@babel+core@7.29.7_supports-color_13a8d43207c68a012f60fcf7d085e4b0/node_modules/gt-react-native"
+  HaloNativeControls:
+    :path: "../modules/halo-native-controls/ios"
   hermes-engine:
     :podspec: "../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v260318099.0.5
@@ -3228,7 +3233,7 @@ SPEC CHECKSUMS:
   ClerkExpo: 108d6f06b1346cf3993fcf44288cc43a14bfe779
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EASClient: 672e41a9aa3481e4f4efbea7fc001573d9a7fa85
-  EXConstants: 55e4eaee276d206c18c55732fff2694cf421b32f
+  EXConstants: 4a8fe72ddb10567da264346f03c8b2e3b547f859
   EXJSONUtils: d59bf6b18639752631a81818559b2675a46f99e2
   EXManifests: b0b83ad894166f7e080b18814c5e73aed46e366e
   Expo: 23763d9c59158fd5cae2d5831d3e42576f61f011
@@ -3277,9 +3282,9 @@ SPEC CHECKSUMS:
   ExpoUI: 06100040c315a2404646dee1b4d1ba7ffbadfd1d
   ExpoVideo: c5e2fee14f8121f42077e3bf24ce7739ab3b8d9a
   ExpoWebBrowser: f70b404ac8e3a522e0757cb2b64b175e01cc47c5
-  ExpoWidgets: 6288a2a8edd2511849327bfe2c407a8584b21f39
+  ExpoWidgets: 24c269889604ba06e1649c77e9917ab9f17db33f
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
-  EXUpdates: a4479d7239825b2fef399a592f238d9d0f48addb
+  EXUpdates: 9f367ca83438fd7855ce6fc408c3e2761b083b1c
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: 07cb4c5b92110c132f2bb73b908e87f35cbe0a19
@@ -3287,6 +3292,7 @@ SPEC CHECKSUMS:
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   GoogleUtilities: 4e0c2ad9fa0d0d18b5c4df8bf57b461cba35b0bb
   GtReactNative: 9c077767ef2341b9769b8a28d8b75b086e21ab8b
+  HaloNativeControls: fd68960376f5d715cf7dcbf40405c4c4b050281c
   hermes-engine: fad86e6621008f83fd32648fe95f7cf1a00421a4
   NitroModules: f1a11047ebbb0202a7d0033d6e99ad0527d34b00
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
