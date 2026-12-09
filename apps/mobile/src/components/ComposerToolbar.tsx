@@ -16,6 +16,7 @@ import {
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { cn } from "../lib/cn";
+import { useHaloComposerButtonFeedback } from "../features/threads/composerButtonFeedback.halo";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
@@ -325,6 +326,14 @@ export function ComposerActionButton(props: {
   const { scale, smallIconSize } = useAndroidControlSizing();
   const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
   const fadeIcon = props.disabled === true && props.variant !== "danger";
+  const iconName = typeof props.icon === "string" ? props.icon : props.icon.ios;
+  const feedback = useHaloComposerButtonFeedback(
+    props.variant === "danger" || iconName === "stop.fill"
+      ? "stop"
+      : iconName === "play"
+        ? "resume"
+        : "send",
+  );
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
@@ -334,12 +343,16 @@ export function ComposerActionButton(props: {
       className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
       style={props.size === "large" ? { width: 62 } : undefined}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={(event) => {
+        feedback.trigger();
+        // Menu clones this button with a Pressable onPress handler that reads the native event.
+        (props.onPress as NonNullable<PressableProps["onPress"]>)(event);
+      }}
       onLongPress={props.onLongPress}
       onTouchStart={props.onTouchStart}
     >
-      <View
-        style={{ width: circleSize, height: circleSize }}
+      <Animated.View
+        style={[{ width: circleSize, height: circleSize }, feedback.animatedStyle]}
         className={cn(
           "items-center justify-center rounded-full",
           props.variant === "danger"
@@ -369,7 +382,7 @@ export function ComposerActionButton(props: {
             type="monochrome"
           />
         </View>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }

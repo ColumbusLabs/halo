@@ -29,6 +29,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { cn } from "../../lib/cn";
+import { useHaloComposerButtonFeedback } from "../threads/composerButtonFeedback.halo";
 import type { VoiceComposerPresentation } from "./voiceInputPresentation";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 
@@ -342,6 +343,7 @@ function VoiceActionButton({
   readonly variant?: "plain" | "primary";
 }) {
   const { scale } = useAndroidControlSizing();
+  const feedback = useHaloComposerButtonFeedback("mic");
   const variant = props.variant ?? "plain";
   const loading = props.loading === true;
   const large = props.size === "large";
@@ -365,7 +367,14 @@ function VoiceActionButton({
       )}
       // A busy control stays enabled for screen readers so focus can rest on it; presses still no-op.
       disabled={props.disabled && !loading}
-      onPress={props.disabled ? undefined : props.onPress}
+      onPress={
+        props.disabled
+          ? undefined
+          : () => {
+              feedback.trigger();
+              props.onPress();
+            }
+      }
       style={{
         opacity: props.disabled && !props.loading ? 0.4 : 1,
         // Matches ComposerActionButton so the circle stays concentric with the large composer corner.
@@ -373,12 +382,15 @@ function VoiceActionButton({
         ...(variant === "primary" && large ? { width: 62 } : null),
       }}
     >
-      <View
+      <Animated.View
         className={cn(
           "items-center justify-center",
           variant === "primary" ? "rounded-full bg-subtle" : "size-[44px]",
         )}
-        style={variant === "primary" ? { width: circleSize, height: circleSize } : undefined}
+        style={[
+          variant === "primary" ? { width: circleSize, height: circleSize } : undefined,
+          feedback.animatedStyle,
+        ]}
       >
         {variant === "primary" ? (
           <Animated.View
@@ -401,7 +413,7 @@ function VoiceActionButton({
             />
           )}
         </View>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }

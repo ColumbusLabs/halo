@@ -1,18 +1,72 @@
-// Halo's Usage limits sheet: one detent sized to its cards that one downward swipe dismisses, opened
-// from a header ring whose tap must not scroll the chat behind it, and which freezes the chat first.
-import { useState, useSyncExternalStore } from "react";
-import { Platform, useWindowDimensions } from "react-native";
+// Halo's Usage limits sheet: one detent sized to its cards that one downward swipe dismisses, and
+// which freezes the chat first.
+import { createElement, useState, type ComponentType } from "react";
+import { Platform, useWindowDimensions, type ViewProps } from "react-native";
 
 import { sheetRoute } from "../layout/route-options";
 
 export const HALO_USAGE_LIMITS_SHEET_ROUTE = sheetRoute({ detent: "full" });
 
 // The native sheet bar: grabber plus the title row with its glass close button.
-const SHEET_BAR_HEIGHT = 74;
+const SHEET_BAR_HEIGHT = 62;
+const SHEET_BOTTOM_CLEARANCE = 4;
+
+interface HaloSheetFitNativeProps extends ViewProps {
+  readonly contentHeight: number;
+  readonly bottomPadding?: number;
+}
+
+let resolvedSheetFitView: ComponentType<HaloSheetFitNativeProps> | null | undefined;
+
+function resolveSheetFitView(): ComponentType<HaloSheetFitNativeProps> | null {
+  if (resolvedSheetFitView !== undefined) return resolvedSheetFitView;
+  if (Platform.OS !== "ios") {
+    resolvedSheetFitView = null;
+    return null;
+  }
+  try {
+    const expo = require("expo") as typeof import("expo");
+    const module = expo.requireOptionalNativeModule<{
+      readonly ViewPrototypes?: { readonly HaloNativeControls_SheetFit?: unknown };
+    }>("HaloNativeControls");
+    if (!module?.ViewPrototypes?.HaloNativeControls_SheetFit) {
+      resolvedSheetFitView = null;
+      return null;
+    }
+    resolvedSheetFitView = expo.requireNativeView<HaloSheetFitNativeProps>(
+      "HaloNativeControls",
+      "SheetFit",
+    );
+  } catch {
+    resolvedSheetFitView = null;
+  }
+  return resolvedSheetFitView;
+}
+
+const SHEET_FIT_HIDDEN_STYLE = {
+  position: "absolute",
+  width: 0,
+  height: 0,
+} as const;
+
+export function HaloUsageLimitsSheetFit(props: {
+  readonly contentHeight: number | null;
+  readonly bottomPadding?: number;
+}) {
+  const SheetFit = resolveSheetFitView();
+  if (!SheetFit || props.contentHeight === null || props.contentHeight <= 0) return null;
+  return createElement(SheetFit, {
+    contentHeight: props.contentHeight,
+    ...(props.bottomPadding !== undefined ? { bottomPadding: props.bottomPadding } : undefined),
+    pointerEvents: "none",
+    style: SHEET_FIT_HIDDEN_STYLE,
+  });
+}
 
 /**
- * iOS sizes a detent against the window below the status bar. The sheet takes exactly its content
- * and leaves no space under the last card; content taller than the window keeps the full detent.
+ * Fallback detent sizing when the native SheetFit view is unavailable: iOS sizes a fraction detent
+ * against the window between the top and bottom safe areas, and adds the home indicator inset
+ * itself. Content taller than the available sheet height keeps the full detent.
  */
 export function usageLimitsSheetDetents(input: {
   readonly contentHeight: number | null;
@@ -20,9 +74,9 @@ export function usageLimitsSheetDetents(input: {
   readonly topInset: number;
   readonly bottomInset: number;
 }): number[] {
-  const maxHeight = input.windowHeight - input.topInset;
+  const maxHeight = input.windowHeight - input.topInset - input.bottomInset;
   if (input.contentHeight === null || maxHeight <= 0) return [1];
-  const fit = (SHEET_BAR_HEIGHT + input.contentHeight + input.bottomInset) / maxHeight;
+  const fit = (SHEET_BAR_HEIGHT + input.contentHeight + SHEET_BOTTOM_CLEARANCE) / maxHeight;
   return fit >= 1 ? [1] : [Math.max(fit, 0.2)];
 }
 
@@ -30,9 +84,11 @@ export function usageLimitsSheetDetents(input: {
 export function useUsageLimitsSheetFit(insets: { readonly top: number; readonly bottom: number }) {
   const { height: windowHeight } = useWindowDimensions();
   const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const hasNativeSheetFit = resolveSheetFitView() !== null;
   return {
+    contentHeight,
     options:
-      Platform.OS === "ios"
+      Platform.OS === "ios" && !hasNativeSheetFit
         ? {
             sheetAllowedDetents: usageLimitsSheetDetents({
               contentHeight,
@@ -74,41 +130,6 @@ export function openUsageLimitsQuickSheet(navigation: UsageLimitsNavigation): vo
   if (top?.name === ROUTE_NAME) return;
   for (const listener of openingListeners) listener();
   navigation.navigate(ROUTE_NAME);
-}
-
-// iOS scrolls the screen's scroll view to the top on a tap in the navigation bar. A native bar
-// button claims its tap, but the ring is a React view in a custom bar item, so its tap scrolled
-// the chat. The chat opts out from the ring's touch down until the bar has handled the release.
-const RING_TAP_SETTLE_MS = 1000;
-let ringTouched = false;
-let ringReleaseTimer: ReturnType<typeof setTimeout> | undefined;
-const ringTouchListeners = new Set<() => void>();
-
-function setRingTouched(next: boolean) {
-  clearTimeout(ringReleaseTimer);
-  if (ringTouched === next) return;
-  ringTouched = next;
-  for (const listener of ringTouchListeners) listener();
-}
-
-function subscribeRingTouch(listener: () => void) {
-  ringTouchListeners.add(listener);
-  return () => {
-    ringTouchListeners.delete(listener);
-  };
-}
-
-export const usageRingTouchHandlers = {
-  onPressIn: () => setRingTouched(true),
-  onPressOut: () => {
-    clearTimeout(ringReleaseTimer);
-    ringReleaseTimer = setTimeout(() => setRingTouched(false), RING_TAP_SETTLE_MS);
-  },
-};
-
-/** Whether the chat may scroll to top: off while a ring tap could still reach the bar. */
-export function useFeedScrollsToTop(): boolean {
-  return !useSyncExternalStore(subscribeRingTouch, () => ringTouched);
 }
 
 /** No bounce on iOS so a downward drag on content that fits goes straight to the sheet dismiss. */

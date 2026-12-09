@@ -1,11 +1,13 @@
 import type { MenuAction } from "@react-native-menu/menu";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { ComposerMediaSource } from "../../lib/composerImages";
+import { useHaloComposerButtonFeedback } from "./composerButtonFeedback.halo";
 import { ComposerAttachmentPopover } from "./ComposerAttachmentPopover";
 
 const MEDIA_MENU_ACTIONS: MenuAction[] = [
@@ -26,19 +28,23 @@ export function ComposerAttachmentButton(props: {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
+  const feedback = useHaloComposerButtonFeedback("attach");
   const plus = (
-    <SymbolView
-      name="plus"
-      size={Math.round((props.size === "large" ? 26 : 20) * scale)}
-      weight="regular"
-      tintColorClassName="accent-icon"
-      type="monochrome"
-    />
+    <Animated.View style={feedback.animatedStyle}>
+      <SymbolView
+        name="plus"
+        size={Math.round((props.size === "large" ? 26 : 20) * scale)}
+        weight="regular"
+        tintColorClassName="accent-icon"
+        type="monochrome"
+      />
+    </Animated.View>
   );
   if (Platform.OS === "ios" && props.opensUpward && !props.disabled) {
     return (
       <ComposerAttachmentPopover
         label={gt`Add attachment`}
+        onTriggerPress={feedback.trigger}
         actions={[
           {
             id: "camera",
@@ -75,6 +81,7 @@ export function ComposerAttachmentButton(props: {
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
       disabled={props.disabled}
+      onPressIn={props.disabled ? undefined : feedback.trigger}
     >
       {plus}
     </Pressable>

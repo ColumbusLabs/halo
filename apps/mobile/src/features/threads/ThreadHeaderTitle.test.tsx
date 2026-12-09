@@ -114,7 +114,9 @@ it("keeps project and branch in the subheader when no environment label is passe
 });
 
 it("keeps a long title clear of the trailing usage ring", () => {
-  // A 440pt phone: drawer button, usage ring, and menu leave about 245pt between the glass groups.
-  expect(threadHeaderTitleMaxWidth(440, 164)).toBeLessThanOrEqual(245);
+  // A 440pt phone with back + usage ring pills (120pt) leaves 292pt with 28pt gaps.
+  expect(threadHeaderTitleMaxWidth(440, 120)).toBe(292);
+  // With a 3-button cluster (164pt), 440 - 164 - 28 = 248pt.
+  expect(threadHeaderTitleMaxWidth(440, 164)).toBe(248);
   expect(threadHeaderTitleMaxWidth(320, 300)).toBe(110);
 });

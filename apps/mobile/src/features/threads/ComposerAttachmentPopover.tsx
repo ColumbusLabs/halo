@@ -36,6 +36,7 @@ interface Frame {
 export function ComposerAttachmentPopover(props: {
   readonly label: string;
   readonly actions: readonly AttachmentAction[];
+  readonly onTriggerPress?: () => void;
   readonly children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -91,6 +92,7 @@ export function ComposerAttachmentPopover(props: {
   }
 
   function open() {
+    props.onTriggerPress?.();
     if (anchor !== null) {
       close();
       return;

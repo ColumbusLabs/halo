@@ -56,7 +56,11 @@ import {
   isUsageRecentlyUpdated,
   usageLimitsQuickSheetBottomPadding,
 } from "./usageLimitsQuickSheetLogic";
-import { usageLimitsSheetScrollProps, useUsageLimitsSheetFit } from "./usageLimitsQuickSheet.halo";
+import {
+  HaloUsageLimitsSheetFit,
+  usageLimitsSheetScrollProps,
+  useUsageLimitsSheetFit,
+} from "./usageLimitsQuickSheet.halo";
 import { usageProviderKind, useQuotaColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -114,6 +118,7 @@ export function UsageLimitsQuickSheet() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <NativeStackScreenOptions options={sheetFit.options} />
+      <HaloUsageLimitsSheetFit contentHeight={sheetFit.contentHeight} bottomPadding={0} />
       <SheetHeader title={gt`Usage limits`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScreenScrollView
@@ -272,10 +277,11 @@ export function UsageLimitsQuickSheet() {
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={gt`Full usage`}
+            hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
             onPress={() =>
               navigation.dispatch(StackActions.replace("SettingsUsage", { tab: "limits" }))
             }
-            className="min-h-11 flex-row items-center justify-center gap-1 active:opacity-60"
+            className="flex-row items-center justify-center gap-1 py-1.5 active:opacity-60"
           >
             <Text className="text-sm font-t3-medium text-foreground-muted">{gt`Full usage`}</Text>
             <SymbolView

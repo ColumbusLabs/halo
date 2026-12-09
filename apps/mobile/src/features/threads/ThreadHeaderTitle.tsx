@@ -6,13 +6,10 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { HeaderItemsWidthContext } from "../../native/header-items-width";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
-
-// The header's item estimate leaves out UIKit's gap between the title and each bar item group and
-// the glass padding around the trailing usage ring, so a long title ran under the ring.
-const TITLE_BAR_GAPS = 34;
+import { HALO_TITLE_BAR_GAPS } from "./threadHeader.halo";
 
 export function threadHeaderTitleMaxWidth(contentWidth: number, headerItemsWidth: number) {
-  return Math.max(110, contentWidth - headerItemsWidth - TITLE_BAR_GAPS);
+  return Math.max(110, contentWidth - headerItemsWidth - HALO_TITLE_BAR_GAPS);
 }
 
 interface ThreadHeaderTitleProps {
