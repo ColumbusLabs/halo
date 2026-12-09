@@ -138,6 +138,7 @@ import {
   type NavigationWithFinishTransitioning,
 } from "./use-thread-settings-sheet-presentation";
 import {
+  ComposerAgentsButton,
   ComposerRetryFailedUploads,
   ComposerRuntimeButton,
   draftFileDocument,
@@ -1185,15 +1186,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {modelControl}
                 </Animated.View>
                 {compactEditor.isExpanded ? (
-                  <ComposerRuntimeButton
-                    runtimeMode={props.selectedThread.runtimeMode}
-                    disabled={isSubmissionLocked}
-                    onPress={() => settingsSheetPresentation.open("runtime")}
-                  />
+                  <>
+                    {!props.isDraft && props.onOpenAgents !== undefined ? (
+                      <ComposerAgentsButton
+                        size={usesLargeControls ? "large" : "regular"}
+                        onPress={props.onOpenAgents}
+                      />
+                    ) : null}
+                    <ComposerRuntimeButton
+                      size={usesLargeControls ? "large" : "regular"}
+                      runtimeMode={props.selectedThread.runtimeMode}
+                      disabled={isSubmissionLocked}
+                      onPress={() => settingsSheetPresentation.open("runtime")}
+                    />
+                  </>
                 ) : null}
                 <ComposerDictationStartAction
                   ref={dictationStartRef}
                   size={usesLargeControls ? "large" : "regular"}
+                  compact={!usesLargeControls}
                   state={voiceInput.state}
                   isAvailable={voiceInput.isAvailable}
                   disabled={isSubmissionLocked}

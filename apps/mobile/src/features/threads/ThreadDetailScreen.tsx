@@ -529,6 +529,13 @@ function ThreadDetailBody(
       ...(tabId === undefined ? {} : { tabId }),
     });
   };
+  const openAgents = () => {
+    Keyboard.dismiss();
+    navigation.navigate("ThreadAgents", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
   const isKeyboardVisible = useKeyboardState((state) => state.isVisible);
   const liveKeyboardHeight = useKeyboardState((state) => state.height);
   // Android can lose IME hide callbacks on backgrounding. Quarantine translation on resume unless focused input retained its keyboard.
@@ -1945,13 +1952,7 @@ function ThreadDetailBody(
                     scrollToEndHasActivity={props.activeThreadBusy}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
-                    onOpenAgents={() => {
-                      Keyboard.dismiss();
-                      navigation.navigate("ThreadAgents", {
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      });
-                    }}
+                    onOpenAgents={openAgents}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();
@@ -2190,6 +2191,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         autoFocus={props.draftMode?.autoFocus}
                         canOperateThread={props.canOperateThread}
+                        onOpenAgents={props.draftMode ? undefined : openAgents}
                         reportedModelSelection={reportedModelSelection}
                         editorRef={composerEditorRef}
                         placeholder={
