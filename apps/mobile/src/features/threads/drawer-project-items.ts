@@ -304,10 +304,10 @@ function drawerAttentionRank(
     status === "request" ||
     status === "failed" ||
     status === "limited" ||
-    (thread.hasActionableProposedPlan && !working)
+    (thread.interactionMode === "plan" && thread.hasActionableProposedPlan && !working)
   )
     return 0;
-  if (hasUnseenCompletion(thread)) return 1;
+  if (status === "ready" && hasUnseenCompletion(thread)) return 1;
   if (working) return 2;
   return null;
 }

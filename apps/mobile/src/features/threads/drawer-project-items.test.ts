@@ -311,6 +311,91 @@ describe("drawer project groups", () => {
     ]);
   });
 
+  it("only prioritizes an actionable proposed plan while the thread is still in plan mode", () => {
+    const now = new Date(2026, 11, 9, 8, 30);
+    const yesterday = new Date(2026, 11, 8, 20, 51).toISOString();
+    const today = new Date(2026, 11, 9, 8, 0).toISOString();
+    const makeRow = (
+      entry: ReturnType<typeof makeThreadShellFixture>,
+    ): ThreadListV2ThreadListItem => {
+      const base = thread(entry.id, "a") as ThreadListV2ThreadListItem;
+      return { ...base, item: { ...base.item, thread: entry } };
+    };
+    const defaultWithOldPlan = makeRow(
+      makeThreadShellFixture({
+        id: ThreadId.make("default-old-plan"),
+        environmentId,
+        interactionMode: "default",
+        hasActionableProposedPlan: true,
+        updatedAt: yesterday,
+        lastVisitedAt: today,
+        latestRun: {
+          runId: RunId.make("old-plan-run"),
+          status: "completed",
+          requestedAt: yesterday,
+          startedAt: yesterday,
+          completedAt: yesterday,
+          assistantMessageId: null,
+        },
+      }),
+    );
+    const planReady = makeRow(
+      makeThreadShellFixture({
+        id: ThreadId.make("plan-ready"),
+        environmentId,
+        interactionMode: "plan",
+        hasActionableProposedPlan: true,
+        updatedAt: yesterday,
+        lastVisitedAt: today,
+      }),
+    );
+    const workingWithOldUnread = makeRow(
+      makeThreadShellFixture({
+        id: ThreadId.make("working"),
+        environmentId,
+        remoteWorking: true,
+        lastVisitedAt: new Date(2026, 11, 8, 19, 0).toISOString(),
+        latestRun: {
+          runId: RunId.make("working-prev-run"),
+          status: "completed",
+          requestedAt: yesterday,
+          startedAt: yesterday,
+          completedAt: yesterday,
+          assistantMessageId: null,
+        },
+      }),
+    );
+    const unreadReady = makeRow(
+      makeThreadShellFixture({
+        id: ThreadId.make("unread-ready"),
+        environmentId,
+        lastVisitedAt: new Date(2026, 11, 8, 19, 0).toISOString(),
+        latestRun: {
+          runId: RunId.make("unread-run"),
+          status: "completed",
+          requestedAt: yesterday,
+          startedAt: yesterday,
+          completedAt: yesterday,
+          assistantMessageId: null,
+        },
+      }),
+    );
+
+    const rows = chronologicalDrawerItems(
+      [defaultWithOldPlan, workingWithOldUnread, unreadReady, planReady],
+      now,
+      true,
+    );
+    expect(rows.map((row) => row.key)).toEqual([
+      "drawer-section:priority",
+      "drawer-chrono:plan-ready",
+      "drawer-chrono:unread-ready",
+      "drawer-chrono:working",
+      "drawer-date:yesterday",
+      "drawer-chrono:default-old-plan",
+    ]);
+  });
+
   it("buckets dates relative to the start of today", () => {
     const now = new Date(2026, 11, 5, 9);
     const at = (days: number) => new Date(2026, 11, 5 - days, 12).getTime();
