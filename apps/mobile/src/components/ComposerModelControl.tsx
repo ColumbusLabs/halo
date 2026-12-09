@@ -1,5 +1,6 @@
 import type { ModelSelection, ProviderDriverKind } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
+import Animated from "react-native-reanimated";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
@@ -8,6 +9,7 @@ import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
+import { useHaloComposerButtonFeedback } from "../features/threads/composerButtonFeedback.halo";
 import { modelAccentColor, readableModelAccent } from "../features/threads/model-preset-switcher";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { ModelBrandIcon } from "./ModelBrandIcon";
@@ -64,82 +66,95 @@ export function ComposerModelControl(props: {
     ? modelAccentColor(model, driver, badge?.accentColor)
     : undefined;
   const accentColor = modelColor === undefined ? undefined : readableModelAccent(modelColor, theme);
+  const feedback = useHaloComposerButtonFeedback("model");
   return (
-    <ComposerInlineControl
-      accessibilityLabel={[
-        gt`Model and reasoning settings`,
-        label,
-        badge?.showBadge ? badge.displayName : null,
-        summary,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      accessibilityHint={
-        props.onLongPress ? gt`Touch and hold to open the full model library` : undefined
-      }
-      longPressAccessibilityLabel={props.onLongPress ? gt`All models` : undefined}
-      size={props.size}
-      disabled={props.disabled}
-      emphasized
-      renderIcon={
-        badge?.showBadge
-          ? (size) => (
-              <ProviderInstanceIcon
-                iconUrl={props.modelOption?.providerIconUrl}
-                provider={props.modelOption?.providerDriver}
-                displayName={badge.displayName}
-                accentColor={badge.accentColor}
-                showBadge
-                surfaceColor={props.surfaceColor}
-                size={size}
-              />
-            )
-          : props.selection
+    <Animated.View style={[{ maxWidth: "100%" }, feedback.animatedStyle]}>
+      <ComposerInlineControl
+        accessibilityLabel={[
+          gt`Model and reasoning settings`,
+          label,
+          badge?.showBadge ? badge.displayName : null,
+          summary,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityHint={
+          props.onLongPress ? gt`Touch and hold to open the full model library` : undefined
+        }
+        longPressAccessibilityLabel={props.onLongPress ? gt`All models` : undefined}
+        size={props.size}
+        disabled={props.disabled}
+        emphasized
+        renderIcon={
+          badge?.showBadge
             ? (size) => (
-                <ModelBrandIcon
-                  model={model}
-                  driver={driver}
+                <ProviderInstanceIcon
                   iconUrl={props.modelOption?.providerIconUrl}
+                  provider={props.modelOption?.providerDriver}
+                  displayName={badge.displayName}
+                  accentColor={badge.accentColor}
+                  showBadge
+                  surfaceColor={props.surfaceColor}
                   size={size}
                 />
               )
+            : props.selection
+              ? (size) => (
+                  <ModelBrandIcon
+                    model={model}
+                    driver={driver}
+                    iconUrl={props.modelOption?.providerIconUrl}
+                    size={size}
+                  />
+                )
+              : undefined
+        }
+        label={providerNameLabel ?? shortLabel}
+        {...(accentColor && !providerNameLabel ? { labelColor: accentColor } : {})}
+        labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
+        iconOnly={props.iconOnly}
+        showChevron={props.iconOnly}
+        suffixWidth={providerNameLabel ? 96 : undefined}
+        suffix={
+          providerNameLabel ? (
+            <Text
+              className={
+                props.size === "large"
+                  ? "text-sm text-foreground-muted"
+                  : "text-xs text-foreground-muted"
+              }
+              numberOfLines={1}
+            >
+              {shortLabel}
+              {summary ? ` · ${summary}` : ""}
+            </Text>
+          ) : summary ? (
+            <Text
+              className={
+                props.size === "large"
+                  ? "text-sm text-foreground-muted"
+                  : "text-xs text-foreground-muted"
+              }
+              numberOfLines={1}
+            >
+              {summary}
+            </Text>
+          ) : undefined
+        }
+        maxWidth="100%"
+        onPress={() => {
+          feedback.trigger();
+          props.onPress();
+        }}
+        onLongPress={
+          props.onLongPress
+            ? () => {
+                feedback.trigger();
+                props.onLongPress?.();
+              }
             : undefined
-      }
-      label={providerNameLabel ?? shortLabel}
-      {...(accentColor && !providerNameLabel ? { labelColor: accentColor } : {})}
-      labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
-      iconOnly={props.iconOnly}
-      showChevron={props.iconOnly}
-      suffixWidth={providerNameLabel ? 96 : undefined}
-      suffix={
-        providerNameLabel ? (
-          <Text
-            className={
-              props.size === "large"
-                ? "text-sm text-foreground-muted"
-                : "text-xs text-foreground-muted"
-            }
-            numberOfLines={1}
-          >
-            {shortLabel}
-            {summary ? ` · ${summary}` : ""}
-          </Text>
-        ) : summary ? (
-          <Text
-            className={
-              props.size === "large"
-                ? "text-sm text-foreground-muted"
-                : "text-xs text-foreground-muted"
-            }
-            numberOfLines={1}
-          >
-            {summary}
-          </Text>
-        ) : undefined
-      }
-      maxWidth="100%"
-      onPress={props.onPress}
-      onLongPress={props.onLongPress}
-    />
+        }
+      />
+    </Animated.View>
   );
 }

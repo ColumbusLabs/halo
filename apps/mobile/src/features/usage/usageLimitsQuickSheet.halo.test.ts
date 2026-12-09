@@ -8,6 +8,7 @@ vi.mock("expo-glass-effect", () => ({ isGlassEffectAPIAvailable: () => true }));
 
 const {
   HALO_USAGE_LIMITS_SHEET_ROUTE,
+  HaloUsageLimitsSheetFit,
   openUsageLimitsQuickSheet,
   subscribeUsageLimitsSheetOpening,
   usageLimitsSheetDetents,
@@ -32,9 +33,9 @@ describe("usageLimitsSheetDetents", () => {
     expect(usageLimitsSheetDetents({ ...window, contentHeight: null })).toEqual([1]);
   });
 
-  it("sizes the sheet to the bar, the cards, and the home indicator", () => {
+  it("sizes the fallback detent to the bar, cards, and bottom clearance without stacking safe area", () => {
     const [detent] = usageLimitsSheetDetents({ ...window, contentHeight: 600 });
-    expect(detent! * (956 - 62)).toBeCloseTo(74 + 600 + 34);
+    expect(detent! * (956 - 62 - 34)).toBeCloseTo(62 + 600 + 4);
   });
 
   it("keeps the full detent when the cards are taller than the window", () => {
@@ -43,6 +44,13 @@ describe("usageLimitsSheetDetents", () => {
 
   it("never shrinks below a fifth of the window", () => {
     expect(usageLimitsSheetDetents({ ...window, contentHeight: 0 })).toEqual([0.2]);
+  });
+});
+
+describe("HaloUsageLimitsSheetFit", () => {
+  it("renders null cleanly when the native SheetFit view is unavailable", () => {
+    expect(HaloUsageLimitsSheetFit({ contentHeight: 420 })).toBeNull();
+    expect(HaloUsageLimitsSheetFit({ contentHeight: null })).toBeNull();
   });
 });
 

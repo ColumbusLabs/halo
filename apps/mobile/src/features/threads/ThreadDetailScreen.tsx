@@ -228,7 +228,7 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
-import { ComposerBottomScrim, useComposerBottomInset } from "../../components/ComposerSurface";
+import { useComposerBottomInset } from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
@@ -260,6 +260,7 @@ import {
   useHaloModelSwitcher,
   useHaloUsageSheetListFreeze,
 } from "./ThreadDetailScreen.halo";
+import { HaloBottomEdgeScrim, HaloTopEdgeScrim } from "./edgeScrims.halo";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -1823,6 +1824,10 @@ function ThreadDetailBody(
         <View className="flex-1" />
       )}
 
+      {Platform.OS === "ios" && showContent && !showModelSwitcher && navigationHeaderHeight > 0 ? (
+        <HaloTopEdgeScrim height={navigationHeaderHeight + 28} />
+      ) : null}
+
       {showContent ? (
         <ThreadBrowserFloat
           key={selectedThreadKey}
@@ -1901,7 +1906,7 @@ function ThreadDetailBody(
                 pointerEvents={showModelSwitcher ? "box-none" : "auto"}
               >
                 {!questionInFlow && !showModelSwitcher ? (
-                  <ComposerBottomScrim
+                  <HaloBottomEdgeScrim
                     bottomBleed={controlInsets.bottom}
                     leftBleed={controlInsets.left}
                     rightBleed={controlInsets.right}

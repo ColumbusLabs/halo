@@ -44,6 +44,7 @@ import {
 import { ThreadHeaderTitle } from "./ThreadHeaderTitle";
 import { ThreadHeaderUsageRing } from "./ThreadHeaderUsageRing";
 import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
+import { haloThreadHeaderMenus } from "./threadHeader.halo";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -254,7 +255,11 @@ export function ThreadHeader(props: {
           : undefined
       }
       actions={layout.usesSplitView ? actions : undefined}
-      menus={layout.usesSplitView ? splitMenus : [compactMenu]}
+      menus={haloThreadHeaderMenus({
+        usesSplitView: layout.usesSplitView,
+        splitMenus,
+        compactMenu,
+      })}
       trailingBeforeMenus={Platform.OS === "ios" ? undefined : usageRing}
       // iOS lays out trailing bar items right to left, so after the menu puts the ring to its left.
       trailing={

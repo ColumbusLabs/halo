@@ -1,15 +1,15 @@
 import { useGT, useMessages } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView, type AppSymbolName } from "../../../components/ui/AppSymbol";
-import { cn } from "../../../lib/cn";
 import {
   HALO_PHONE_DOCK_TABS,
   HALO_TAB_ROW_HEIGHT,
   haloDockSelection,
   haloTabBarHeight,
 } from "./halo-phone-tabs";
+import { HaloAnimatedTabButton, HaloTabBarBackdrop } from "./haloTabButtonMotion.halo";
 import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
@@ -20,7 +20,7 @@ const SELECTED_ICONS: Partial<Record<string, AppSymbolName>> = {
   workspace: { ios: "square.grid.2x2.fill", android: "folder" },
 };
 
-/** Halo's iPhone tab bar: a solid row along the bottom edge, with a pill behind the open tab. */
+/** Halo's iPhone tab bar: a translucent edge-darkening row along the bottom edge, with a pill behind the open tab. */
 export function HaloPhoneTabBar() {
   const gt = useGT();
   const m = useMessages();
@@ -33,13 +33,10 @@ export function HaloPhoneTabBar() {
   return (
     <View
       accessibilityRole="tabbar"
-      // The Chat list sits on the drawer surface; the other tabs on the screen surface.
-      className={cn(
-        "absolute inset-x-0 bottom-0 flex-row px-6",
-        selected === "threads" ? "bg-drawer" : "bg-screen",
-      )}
+      className="absolute inset-x-0 bottom-0 flex-row px-6"
       style={{ height, paddingBottom: height - HALO_TAB_ROW_HEIGHT }}
     >
+      <HaloTabBarBackdrop selected={selected} height={height} />
       {HALO_PHONE_DOCK_TABS.map((tab) => {
         const active = tab === selected;
         const icon =
@@ -49,27 +46,19 @@ export function HaloPhoneTabBar() {
               ? (SELECTED_ICONS[tab] ?? NAVIGATION_TAB_ICONS[tab])
               : NAVIGATION_TAB_ICONS[tab];
         return (
-          <Pressable
+          <HaloAnimatedTabButton
             key={tab}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
+            tab={tab}
+            active={active}
             accessibilityLabel={tab === "settings" ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])}
             onPress={() => selectTab(tab)}
-            className="flex-1 items-center justify-center"
           >
-            <View
-              className={cn(
-                "h-10 w-16 items-center justify-center rounded-full",
-                active && "bg-foreground/10",
-              )}
-            >
-              <SymbolView
-                name={icon}
-                size={21}
-                tintColorClassName={active ? "accent-foreground" : "accent-foreground-muted"}
-              />
-            </View>
-          </Pressable>
+            <SymbolView
+              name={icon}
+              size={21}
+              tintColorClassName={active ? "accent-foreground" : "accent-foreground-muted"}
+            />
+          </HaloAnimatedTabButton>
         );
       })}
     </View>
