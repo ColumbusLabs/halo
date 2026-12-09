@@ -28,11 +28,12 @@ const POP_TIMING = { duration: 95, easing: Easing.out(Easing.cubic) } as const;
 export function HaloTabBarBackdrop(props: {
   readonly selected: HaloDockTab;
   readonly height: number;
+  readonly surface?: "screen" | "drawer" | undefined;
 }) {
   const theme = useUniwindTheme();
-  const surfaceColor = String(
-    props.selected === "threads" ? theme["--color-drawer"] : theme["--color-screen"],
-  );
+  const useDrawerSurface =
+    props.surface !== undefined ? props.surface === "drawer" : props.selected === "threads";
+  const surfaceColor = String(useDrawerSurface ? theme["--color-drawer"] : theme["--color-screen"]);
   const gradientId = `halo-tab-bar-backdrop-${useId().replaceAll(":", "")}`;
   const totalHeight = props.height + HALO_TAB_BACKDROP_TOP_BLEED;
 

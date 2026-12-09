@@ -228,7 +228,7 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
-import { useComposerBottomInset } from "../../components/ComposerSurface";
+import { HaloChatPhoneTabBar, useHaloChatComposerBottomInset } from "./chatPhoneTabBar.halo";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
@@ -641,7 +641,9 @@ function ThreadDetailBody(
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
-  const composerBottomInset = useComposerBottomInset();
+  const { composerBottomInset, showPhoneTabBar } = useHaloChatComposerBottomInset(
+    (props.layoutVariant ?? "compact") !== "compact",
+  );
   const composerKeyboardOffset = composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
@@ -2285,6 +2287,13 @@ function ThreadDetailBody(
             </Animated.View>
           </ComposerPopoverHost>
         </KeyboardStickyView>
+      ) : null}
+      {showContent && showPhoneTabBar ? (
+        <HaloChatPhoneTabBar
+          hidden={isKeyboardVisible}
+          overlayHidden={showModelSwitcher}
+          showBackdrop={questionInFlow || composerSlotHidden}
+        />
       ) : null}
       {goalSheetOpen ? (
         <ThreadGoalSheet
