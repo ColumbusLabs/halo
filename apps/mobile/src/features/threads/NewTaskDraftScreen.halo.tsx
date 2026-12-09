@@ -3,7 +3,7 @@
 // hook-ups so the daily upstream sync merges cleanly.
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT, Var } from "gt-react-native";
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { View } from "react-native";
 import {
   KeyboardController,
@@ -29,7 +29,14 @@ import { markNewChatAutoFocusConsumed, readPendingNewChatAutoFocus } from "./new
 import type { useNewTaskFlow } from "./new-task-flow-provider";
 import { ThreadHeaderTitle } from "./ThreadHeaderTitle";
 import { ThreadScreenFallback } from "./ThreadScreenHost";
-import type { NavigationWithFinishTransitioning } from "./use-thread-settings-sheet-presentation";
+
+type NavigationWithTransitionEnd = {
+  readonly isFocused: () => boolean;
+  readonly addListener: (
+    type: "transitionEnd",
+    callback: (event: { readonly data: { readonly closing: boolean } }) => void,
+  ) => () => void;
+};
 
 export function useHaloNewChatAutoFocus(input: {
   readonly enabled: boolean;
@@ -38,6 +45,7 @@ export function useHaloNewChatAutoFocus(input: {
   const { enabled, editorRef } = input;
   const navigation = useNavigation();
   const [claimedId] = useState<number | null>(() => readPendingNewChatAutoFocus());
+  const fallbackDoneRef = useRef(false);
   const autoFocus = claimedId !== null && enabled;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes the one-shot new-chat auto-focus token once mounted
@@ -47,24 +55,22 @@ export function useHaloNewChatAutoFocus(input: {
     }
   }, [claimedId]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer once the native stack transition finishes
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- falls back to imperative focus once the card push transition completes if UIKit deferred initial autoFocus
   useEffect(() => {
-    if (!autoFocus) {
+    if (!autoFocus || fallbackDoneRef.current) {
       return;
     }
-    const nav = navigation as unknown as NavigationWithFinishTransitioning;
-    let active = true;
+    const nav = navigation as unknown as NavigationWithTransitionEnd;
     let unsubscribe: (() => void) | undefined;
-    unsubscribe = nav.addListener("finishTransitioning", () => {
-      if (!active) return;
-      active = false;
+    unsubscribe = nav.addListener("transitionEnd", ({ data }) => {
+      if (data.closing || fallbackDoneRef.current) return;
+      fallbackDoneRef.current = true;
       unsubscribe?.();
-      if (!KeyboardController.isVisible()) {
+      if (nav.isFocused() && !KeyboardController.isVisible()) {
         editorRef.current?.focus();
       }
     });
     return () => {
-      active = false;
       unsubscribe?.();
     };
   }, [autoFocus, editorRef, navigation]);
