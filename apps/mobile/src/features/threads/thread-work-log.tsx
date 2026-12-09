@@ -1,6 +1,7 @@
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
+import { HaloCollapsibleReasoningBody } from "./ThreadFeed.halo";
 import {
   WorkLogLabel,
   WorkLogBlock,
@@ -503,6 +504,7 @@ interface ThreadWorkLogProps {
   readonly onCopyRow: (request: WorkRowCopyRequest) => void;
   /** `groupId` is the group a lone call stands in for; it opens and closes with the row. */
   readonly onToggleRow: (rowId: string, anchorKey: string, groupId?: string) => void;
+  readonly onCollapseReasoning?: (() => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly renderReasoning: (text: string, sourceId?: MessageId, streaming?: boolean) => ReactNode;
   readonly onPressPreview: (source: FilePreviewSource) => void;
@@ -595,7 +597,22 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
           renderRow={reasoningGroup ? renderReasoningRow : renderRow}
         />
       ) : props.activities[0]?.groupedToolDetail && reasoningGroup ? (
-        renderReasoningRow(props.activities[0])
+        <HaloCollapsibleReasoningBody
+          iconColor={props.iconSubtleColor}
+          onCollapse={props.onCollapseReasoning}
+        >
+          <ThreadReasoningGroupEntry
+            row={props.activities[0]}
+            environmentId={props.environmentId}
+            renderReasoning={(text) =>
+              props.renderReasoning(
+                text,
+                undefined,
+                props.activities[0]!.lifecycleStatus === "inProgress",
+              )
+            }
+          />
+        </HaloCollapsibleReasoningBody>
       ) : (
         <WorkLogRows>{props.activities.map(renderRow)}</WorkLogRows>
       )}

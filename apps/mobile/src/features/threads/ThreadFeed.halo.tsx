@@ -11,12 +11,19 @@ import type {
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { type ColorValue, Pressable, View } from "react-native";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ColorValue,
+  type LayoutChangeEvent,
+  Pressable,
+  View,
+  type ViewInstance,
+} from "react-native";
 import Animated, { runOnJS, type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { cn } from "../../lib/cn";
 import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import type { deriveThreadWorkLogSizing } from "../../lib/layout";
@@ -28,6 +35,7 @@ import { LiveActivityDots, LiveActivityLabel } from "./live-activity-dots";
 import { ShimmeringWorkContent, ThreadDisclosureChevron } from "./thread-work-log";
 import { ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
 import { createFreshReplyRows, type FeedRowIdentity } from "./freshReplyRows.halo";
+import { isReasoningTallEnoughToCollapse } from "./reasoningCollapse.halo";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { WorkLogBlock } from "./work-log-layout";
 
@@ -485,4 +493,49 @@ export function haloInitialFeedViewport(
 
 export function rememberHaloFeedViewport(viewport: NonNullable<typeof lastFeedViewport>) {
   if (viewport.width > 0 && viewport.height > 0) lastFeedViewport = viewport;
+}
+
+/** Wraps an inline expanded reasoning block and adds a bottom collapse button when tall. */
+export function HaloCollapsibleReasoningBody(props: {
+  readonly iconColor: ColorValue;
+  readonly onCollapse?: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  const contentRef = useRef<ViewInstance>(null);
+  const [tallEnough, setTallEnough] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures initial reasoning height before paint to avoid flashing the collapse control
+  useLayoutEffect(() => {
+    const height = contentRef.current?.getBoundingClientRect().height;
+    if (height !== undefined) setTallEnough(isReasoningTallEnoughToCollapse(height));
+  }, []);
+
+  return (
+    <View className="ml-1 border-l border-border py-1 pl-3">
+      <View
+        ref={contentRef}
+        onLayout={(event: LayoutChangeEvent) => {
+          setTallEnough(isReasoningTallEnoughToCollapse(event.nativeEvent.layout.height));
+        }}
+      >
+        {props.children}
+      </View>
+      {props.onCollapse && tallEnough ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Hide thinking`}
+          accessibilityHint={gt`Double tap to hide thought process.`}
+          hitSlop={8}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            props.onCollapse?.();
+          }}
+          className="mt-1.5 self-start flex-row items-center gap-1.5 py-1.5 active:opacity-70"
+        >
+          <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Hide thinking`}</Text>
+          <SymbolView name="chevron.up" size={10} tintColor={props.iconColor} type="monochrome" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }

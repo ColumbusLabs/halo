@@ -329,6 +329,10 @@ import {
   useHaloJumpHighlight,
   withHaloMarkdownStyles,
 } from "./ThreadFeed.halo";
+import {
+  resolveCollapseDisclosureAnchor,
+  resolveExpandedReasoningCollapseTarget,
+} from "./reasoningCollapse.halo";
 import { HaloGlidingFeedScrollView } from "./feedEndGlide.halo";
 import {
   appendGuestPendingMessages,
@@ -2144,6 +2148,7 @@ function renderFeedEntry(
     readonly onToggleToolRow: (rowId: string, anchorKey: string, groupId?: string) => void;
     readonly onToggleUserMessage: (rowId: string, anchorKey: string) => void;
     readonly onToggleTurnFold: (runId: RunId, rowId: string) => void;
+    readonly onCollapseReasoningRow: (rowId: string) => void;
     readonly onPressPreview: (source: FilePreviewSource) => void;
     readonly onPlaybackStart: () => void;
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
@@ -2942,6 +2947,11 @@ function renderFeedEntry(
     );
   }
 
+  const canCollapseReasoning =
+    entry.activities.length === 1 &&
+    entry.activities[0]?.groupedToolDetail === true &&
+    entry.activities[0]?.projectedItem.item.type === "reasoning";
+
   return (
     <ThreadWorkLog
       activities={entry.activities}
@@ -2958,6 +2968,9 @@ function renderFeedEntry(
       themeAppearance={props.themeAppearance}
       onCopyRow={props.onCopyWorkRow}
       onToggleRow={props.onToggleToolRow}
+      onCollapseReasoning={
+        canCollapseReasoning ? () => props.onCollapseReasoningRow(entry.id) : undefined
+      }
       renderImage={props.renderViewedImage}
       renderReasoning={props.renderReasoning}
       onPressPreview={props.onPressPreview}
@@ -4780,7 +4793,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const onToggleTurnFold = (runId: RunId, rowId: string) => {
-    preserveDisclosurePosition(rowId);
+    props.onInteractiveTap?.();
+    preserveDisclosurePosition(rowId, true);
     setInteractionState((current) => {
       const next = new Set(current.expandedTurnIds);
       if (next.has(runId)) {
@@ -4790,6 +4804,46 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
       return { ...current, expandedTurnIds: next };
     });
+  };
+
+  const onCollapseReasoningRow = (rowId: string) => {
+    const list = listRef.current;
+    const rows =
+      (list?.getState().data as ReadonlyArray<GroupedThreadFeedRow> | undefined) ?? groupedFeed;
+    const rowIndex = rows.findIndex((row) => row.id === rowId);
+    const target = rowIndex === -1 ? null : resolveExpandedReasoningCollapseTarget(rows, rowIndex);
+    if (target === null) return;
+    props.onInteractiveTap?.();
+    const headerOffset =
+      list?.anchorVisibleContent({ key: target.headerRowId, hold: false })?.offset ?? null;
+    const plan = resolveCollapseDisclosureAnchor({
+      headerRowId: target.headerRowId,
+      nextRowId: target.nextRowId,
+      headerOffset,
+    });
+    if (plan.kind === "anchor") {
+      preserveDisclosurePosition(plan.anchorKey, true);
+    } else {
+      list?.cancelScroll();
+    }
+    if (target.kind === "run-fold") {
+      setInteractionState((current) => {
+        const next = new Set(current.expandedTurnIds);
+        next.delete(target.runId);
+        return { ...current, expandedTurnIds: next };
+      });
+    } else {
+      setInteractionState((current) => ({
+        ...current,
+        expandedWorkGroups: {
+          ...current.expandedWorkGroups,
+          [target.groupId]: false,
+        },
+      }));
+    }
+    if (plan.kind === "scroll-to-end") {
+      void list?.scrollToEnd({ animated: false });
+    }
   };
 
   const onPressPreview = (source: FilePreviewSource) => {
@@ -4991,6 +5045,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onToggleToolRow,
             onToggleUserMessage,
             onToggleTurnFold,
+            onCollapseReasoningRow,
             onPressPreview,
             onPlaybackStart: onInlinePlaybackStart,
             markdownLinkHandlers,
