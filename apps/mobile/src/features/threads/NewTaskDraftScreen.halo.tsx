@@ -4,14 +4,18 @@
 import { T, useGT, Var } from "gt-react-native";
 import type { ReactNode, RefObject } from "react";
 import { View } from "react-native";
-import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  KeyboardController,
+  KeyboardStickyView,
+  useKeyboardState,
+} from "react-native-keyboard-controller";
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import {
   ComposerSurface,
   EXPANDED_COMPOSER_MIN_VIEWPORT_HEIGHT,
-  useComposerBottomInset,
 } from "../../components/ComposerSurface";
+import { HaloChatPhoneTabBar, useHaloChatComposerBottomInset } from "./chatPhoneTabBar.halo";
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -173,7 +177,8 @@ export function NewTaskNoModelScreen(props: {
   readonly draftControls: ReactNode;
 }) {
   const gt = useGT();
-  const composerBottomInset = useComposerBottomInset();
+  const { composerBottomInset, showPhoneTabBar } = useHaloChatComposerBottomInset(false);
+  const isKeyboardVisible = useKeyboardState((state) => state.isVisible);
   const { flow, editorRef } = props;
   return (
     <ThreadScreenFallback
@@ -253,6 +258,7 @@ export function NewTaskNoModelScreen(props: {
             </ComposerSurface>
           </View>
         </KeyboardStickyView>
+        {showPhoneTabBar ? <HaloChatPhoneTabBar hidden={isKeyboardVisible} showBackdrop /> : null}
       </View>
     </ThreadScreenFallback>
   );

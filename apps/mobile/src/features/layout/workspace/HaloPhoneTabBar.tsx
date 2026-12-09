@@ -6,6 +6,7 @@ import { SymbolView, type AppSymbolName } from "../../../components/ui/AppSymbol
 import {
   HALO_PHONE_DOCK_TABS,
   HALO_TAB_ROW_HEIGHT,
+  type HaloDockTab,
   haloDockSelection,
   haloTabBarHeight,
 } from "./halo-phone-tabs";
@@ -21,22 +22,29 @@ const SELECTED_ICONS: Partial<Record<string, AppSymbolName>> = {
 };
 
 /** Halo's iPhone tab bar: a translucent edge-darkening row along the bottom edge, with a pill behind the open tab. */
-export function HaloPhoneTabBar() {
+export function HaloPhoneTabBar(props?: {
+  readonly showBackdrop?: boolean | undefined;
+  readonly surface?: "screen" | "drawer" | undefined;
+  readonly selectedOverride?: HaloDockTab | undefined;
+}) {
   const gt = useGT();
   const m = useMessages();
   const selectedTab = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const settingsOpen = useWorkspaceTabControls()?.settingsOpen ?? false;
   const selectTab = useSelectWorkspaceTab();
   const insets = useSafeAreaInsets();
-  const selected = haloDockSelection(selectedTab, settingsOpen);
+  const selected = props?.selectedOverride ?? haloDockSelection(selectedTab, settingsOpen);
   const height = haloTabBarHeight(insets.bottom);
+  const showBackdrop = props?.showBackdrop ?? true;
   return (
     <View
       accessibilityRole="tabbar"
       className="absolute inset-x-0 bottom-0 flex-row px-6"
       style={{ height, paddingBottom: height - HALO_TAB_ROW_HEIGHT }}
     >
-      <HaloTabBarBackdrop selected={selected} height={height} />
+      {showBackdrop ? (
+        <HaloTabBarBackdrop selected={selected} height={height} surface={props?.surface} />
+      ) : null}
       {HALO_PHONE_DOCK_TABS.map((tab) => {
         const active = tab === selected;
         const icon =
