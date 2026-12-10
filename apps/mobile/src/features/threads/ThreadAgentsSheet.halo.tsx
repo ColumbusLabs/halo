@@ -1,27 +1,31 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId, OrchestrationV2Subagent, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { useThreadAgentHistory } from "../../state/threadAgentHistory.halo";
-import { mergeThreadAgentRoster } from "./threadAgentRoster.halo";
+import { mergeThreadAgentSource } from "./threadAgentRoster.halo";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+type ThreadAgentSource = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">;
 
-/** All lists every agent the chat ran, fetched while shown; Active keeps the live turn's agents. */
-export function useHaloThreadAgentRoster(
+/** All widens the overview with every agent the chat ran, fetched while shown. */
+export function useHaloThreadAgentSource(
   target: AgentsTarget | null,
   filter: "active" | "all",
-  live: ReadonlyArray<OrchestrationV2Subagent>,
-): ReadonlyArray<OrchestrationV2Subagent> {
-  const liveKey = live.map((subagent) => `${subagent.id}:${subagent.status}`).join();
+  live: ThreadAgentSource | null,
+): ThreadAgentSource | null {
+  const liveKey = (live?.subagents ?? [])
+    .map((subagent) => `${subagent.id}:${subagent.status}`)
+    .join();
   const history = useThreadAgentHistory(filter === "all" ? target : null, liveKey);
-  return filter === "all" ? mergeThreadAgentRoster(live, history) : live;
+  return filter === "all" ? mergeThreadAgentSource(live, history) : live;
 }
 
 export function HaloAgentsOrchestrator(props: AgentsTarget) {
@@ -69,4 +73,33 @@ export function HaloAgentsSectionLabel() {
 
 export function HaloNoAgentsInChat() {
   return <T>No agents in this chat.</T>;
+}
+
+export type HaloAgentsFilterValue = "active" | "all";
+
+/** Active keeps rows that are working or hold a working nested agent. */
+export function filterHaloAgentRows<Row extends { readonly subtreeActive: boolean }>(
+  rows: ReadonlyArray<Row>,
+  filter: HaloAgentsFilterValue,
+): ReadonlyArray<Row> {
+  return filter === "all" ? rows : rows.filter((row) => row.subtreeActive);
+}
+
+export function HaloAgentsFilter(props: {
+  readonly selected: HaloAgentsFilterValue;
+  readonly onSelect: (value: HaloAgentsFilterValue) => void;
+}) {
+  const gt = useGT();
+  return (
+    <SegmentedControl
+      size="compact"
+      className="w-36"
+      options={[
+        { value: "active", label: gt({ context: "agents filter" })`Active` },
+        { value: "all", label: gt({ context: "agents filter" })`All` },
+      ]}
+      selected={props.selected}
+      onSelect={props.onSelect}
+    />
+  );
 }

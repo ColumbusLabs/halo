@@ -1,3 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import { saveMobilePreferences, usageLimitsShowUsedAtom } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { useGT } from "gt-react-native";
 import { Platform } from "react-native";
 import { AndroidNavigationAppearanceSection } from "./appearance/sections/AndroidNavigationAppearanceSection";
@@ -15,6 +19,8 @@ import { ThemeAppearanceSection } from "./appearance/sections/ThemeAppearanceSec
 export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
 
   return (
     <SettingsScreen title={gt`Appearance`}>
@@ -33,6 +39,13 @@ export function SettingsAppearanceRouteScreen() {
         <TerminalAppearanceSection />
         <CodeAppearanceSection />
         <SettingsSection>
+          <SettingsSwitchRow
+            label={gt`Show usage consumed`}
+            subtitle={gt`Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.`}
+            disabled={showUsed === null}
+            value={showUsed === true}
+            onValueChange={(value) => void savePreferences({ usageLimitsShowUsed: value })}
+          />
           <SettingsRow icon="text.alignleft" label={gt`Thread rows`} target="SettingsThreadRows" />
         </SettingsSection>
       </ScrollView>
