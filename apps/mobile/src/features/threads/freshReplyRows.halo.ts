@@ -12,15 +12,30 @@ export interface FeedRowIdentity {
  */
 export function createFreshReplyRows() {
   let scope: string | null = null;
+  let liveSettled = false;
   let settled = new Set<string>();
   const tailBorn = new Set<string>();
   return {
-    /** Records the rows a thread opened with, which are never fresh. */
-    open(threadKey: string, rows: ReadonlyArray<FeedRowIdentity>) {
-      if (scope === threadKey) return;
-      scope = threadKey;
-      settled = new Set(rows.map((row) => row.id));
-      tailBorn.clear();
+    /**
+     * Records the rows a thread opened with, which are never fresh. While `detailLive` is false
+     * (initial cache sync or reconnect after backgrounding), re-arms sync absorption so catch-up
+     * rows settle before new live tail replies receive fresh item types.
+     */
+    open(threadKey: string, rows: ReadonlyArray<FeedRowIdentity>, detailLive = true) {
+      if (scope === threadKey && liveSettled && detailLive) return;
+      if (scope !== threadKey) {
+        scope = threadKey;
+        liveSettled = false;
+        settled = new Set();
+        tailBorn.clear();
+      } else if (!detailLive) {
+        liveSettled = false;
+      }
+      if (rows.length === 0) return;
+      for (const row of rows) {
+        settled.add(row.id);
+      }
+      if (detailLive) liveSettled = true;
     },
     /** Records a row's first measurement; true when it is a tail reply that now needs its own type. */
     settle(id: string) {
@@ -45,7 +60,7 @@ export function createFreshReplyRows() {
           ? `${HALO_FRESH_REPLY_ITEM_TYPE}:${id}`
           : HALO_FRESH_REPLY_ITEM_TYPE;
       }
-      if (settled.has(id)) return undefined;
+      if (!liveSettled || settled.has(id)) return undefined;
       // Only messages mark the tail: the live work fold and its rows stay below a new reply.
       for (let i = rows.length - 1; i > index; i--) {
         const later = rows[i];

@@ -15,6 +15,7 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useStat
 import {
   type ColorValue,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   View,
   type ViewInstance,
@@ -29,7 +30,9 @@ import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import type { deriveThreadWorkLogSizing } from "../../lib/layout";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
-import { haloRevealActivity, useHaloRevealSettled } from "../../native/revealActivity.halo";
+import { HaloRevealVisitContext } from "../../native/PacedEnrichedMarkdown.halo";
+import { useHaloRevealSettled } from "../../native/revealActivity.halo";
+import { nextHaloRevealVisitId } from "../../native/streamingReveal.halo";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText";
 import { LiveActivityDots, LiveActivityLabel } from "./live-activity-dots";
 import { ShimmeringWorkContent, ThreadDisclosureChevron } from "./thread-work-log";
@@ -244,11 +247,6 @@ function RunFoldWorking({
   readonly quiet: boolean;
 }) {
   const visible = useContext(ThreadMediaVisibleContext);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the feed's glide armed while the run works, between replies
-  useEffect(
-    () => haloRevealActivity.start(`run:${environmentId}:${startedAt}`),
-    [environmentId, startedAt],
-  );
   const nowMs = toServerClock(
     environmentId,
     useVisibleSecondClock(visible && pausedLabel === null && !quiet),
@@ -393,48 +391,123 @@ export function useHaloJumpHighlight() {
 }
 
 /** Gives reply rows that join the feed's tail their own item types; see createFreshReplyRows. */
-export function useHaloFreshReplyRows(threadKey: string, rows: ReadonlyArray<FeedRowIdentity>) {
+export function useHaloFreshReplyRows(
+  threadKey: string,
+  rows: ReadonlyArray<FeedRowIdentity>,
+  detailLive = true,
+) {
   const [fresh] = useState(createFreshReplyRows);
-  const [graduated, setGraduated] = useState<ReadonlySet<string>>(() => new Set());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the rows a thread's feed lands with are never fresh
-  useEffect(() => {
-    if (rows.length > 0) fresh.open(threadKey, rows);
-  }, [fresh, threadKey, rows]);
+  const [graduatedState, setGraduatedState] = useState<{
+    readonly threadKey: string;
+    readonly ids: ReadonlySet<string>;
+  }>(() => ({ threadKey, ids: new Set() }));
+  const graduated = graduatedState.threadKey === threadKey ? graduatedState.ids : new Set<string>();
+  // Synchronous during render so the initial rows and sync catch-up rows are settled before
+  // LegendList calls getItemType on the same commit.
+  if (rows.length > 0) fresh.open(threadKey, rows, detailLive);
   return {
     itemType: (index: number, id: string) => fresh.itemType(threadKey, rows, index, id, graduated),
     settle: (id: string) => {
       if (!fresh.settle(id)) return;
-      setGraduated((current) => (current.has(id) ? current : new Set(current).add(id)));
+      setGraduatedState((current) => {
+        const ids = current.threadKey === threadKey ? current.ids : new Set<string>();
+        if (ids.has(id)) return current;
+        return { threadKey, ids: new Set(ids).add(id) };
+      });
     },
   };
+}
+
+/**
+ * Tracks the active thread visit and bumps the visit ID on thread change or cache-to-live resync
+ * so returning to a chat (or resuming from background) never resumes a stale cached reveal offset.
+ */
+export function HaloRevealVisitProvider(props: {
+  readonly threadKey: string;
+  readonly detailLive: boolean;
+  readonly children: ReactNode;
+}) {
+  const [visit, setVisit] = useState(() => ({
+    threadKey: props.threadKey,
+    detailLive: props.detailLive,
+    visitId: nextHaloRevealVisitId(),
+  }));
+  if (visit.threadKey !== props.threadKey) {
+    setVisit({
+      threadKey: props.threadKey,
+      detailLive: props.detailLive,
+      visitId: nextHaloRevealVisitId(),
+    });
+  } else if (visit.detailLive !== props.detailLive) {
+    setVisit({
+      threadKey: props.threadKey,
+      detailLive: props.detailLive,
+      visitId: props.detailLive ? nextHaloRevealVisitId() : visit.visitId,
+    });
+  }
+  return <HaloRevealVisitContext value={visit.visitId}>{props.children}</HaloRevealVisitContext>;
+}
+
+/**
+ * Computes Halo's assistant row layout: reserves action-bar space only while a streaming reply sits
+ * at the feed's tail with no follow-up row below it, and stabilizes full row width on iOS so
+ * expanding prose does not flip container width mid-stream.
+ */
+export function haloAssistantMessageLayout(input: {
+  readonly showAssistantMeta: boolean;
+  readonly isTerminalAssistantMessage: boolean;
+  readonly isLastFeedEntry: boolean;
+  readonly assistantStreaming: boolean;
+  readonly assistantTurnStillInProgress: boolean;
+  readonly hasFailedRun: boolean;
+  readonly hasWideBlock: boolean;
+}): { readonly reserveAssistantMeta: boolean; readonly rowClassName: string } {
+  const reserveAssistantMeta =
+    input.showAssistantMeta ||
+    (input.isTerminalAssistantMessage &&
+      input.isLastFeedEntry &&
+      (input.assistantStreaming || input.assistantTurnStillInProgress));
+  const rowClassName = cn(
+    reserveAssistantMeta && !input.hasFailedRun ? "mb-6 mt-4 px-1" : "my-4 px-1",
+    (Platform.OS === "ios" || input.hasWideBlock) && "w-full",
+  );
+  return { reserveAssistantMeta, rowClassName };
 }
 
 const REPLY_ACTIONS_FADE_MS = 220;
 
 /**
  * A reply's actions keep their space but stay hidden while its words roll in, then fade in, so
- * they don't ride down under each new line.
+ * they don't ride down under each new line. While `ready` is false, children stay unmounted so
+ * action buttons do not re-render on every streamed chunk.
  */
 export function HaloRevealedReplyActions(props: {
   readonly revealKey: string;
+  /** False while the turn is still streaming and the row only reserves space for the actions. */
+  readonly ready?: boolean | undefined;
+  /** Reserved row height in points while `ready` is false. */
+  readonly reservedHeight?: number | undefined;
   readonly className?: string;
   readonly children: ReactNode;
 }) {
   const settled = useHaloRevealSettled(props.revealKey);
+  const ready = props.ready ?? true;
+  const visible = ready && settled;
   return (
     <Animated.View
       className={props.className}
-      pointerEvents={settled ? "auto" : "none"}
-      accessibilityElementsHidden={!settled}
-      importantForAccessibility={settled ? "auto" : "no-hide-descendants"}
+      pointerEvents={visible ? "auto" : "none"}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       style={{
-        opacity: settled ? 1 : 0,
+        opacity: visible ? 1 : 0,
+        ...(props.reservedHeight !== undefined ? { minHeight: props.reservedHeight } : {}),
         transitionProperty: "opacity",
-        transitionDuration: settled ? REPLY_ACTIONS_FADE_MS : 0,
+        transitionDuration: visible ? REPLY_ACTIONS_FADE_MS : 0,
         transitionTimingFunction: "ease-out",
       }}
     >
-      {props.children}
+      {ready ? props.children : null}
     </Animated.View>
   );
 }

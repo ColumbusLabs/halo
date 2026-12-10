@@ -13,6 +13,22 @@ public final class HaloNativeControlsModule: Module {
         view.bottomPadding = padding.map { CGFloat($0) } ?? HaloSheetFitView.defaultBottomPadding
       }
     }
+
+    View(HaloFeedScrollSmootherView.self) {
+      ViewName("FeedScrollSmoother")
+      Prop("enabled") { (view: HaloFeedScrollSmootherView, enabled: Bool) in
+        view.smoothingEnabled = enabled
+      }
+      Prop("armed") { (view: HaloFeedScrollSmootherView, armed: Bool) in
+        view.armed = armed
+      }
+      Prop("maxShift") { (view: HaloFeedScrollSmootherView, maxShift: Double) in
+        view.maxShift = CGFloat(maxShift)
+      }
+      Prop("timeConstantMs") { (view: HaloFeedScrollSmootherView, timeConstantMs: Double) in
+        view.timeConstantMs = timeConstantMs
+      }
+    }
   }
 }
 

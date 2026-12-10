@@ -1,7 +1,7 @@
 import { useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 
-// Which reveal leaves are still rolling text in, and which runs are still working. A reply's
-// actions wait for its own leaves; the feed glides only while something here is active.
+// Which reveal leaves are still streaming or rolling text in. A reply's actions wait for its own
+// leaves; the feed smoother stays armed only while something here is active.
 
 export interface RevealActivityStore {
   readonly start: (key: string) => () => void;

@@ -7,6 +7,7 @@ import {
   createRevealState,
   EMPTY_LIVE_REVEAL_BASELINE,
   MAX_DRAIN_SECONDS,
+  nextHaloRevealVisitId,
   reconcileRevealOffset,
   resolveHaloMarkdownStreamingConfig,
   REVEAL_TICK_MS,
@@ -393,6 +394,16 @@ describe("createRevealProgressCache", () => {
     expect(cache.get("a")?.revealedOffset).toBe(2);
     expect(cache.get("c")?.completed).toBe(true);
   });
+
+  it("tracks visit ids so returning to a chat does not reuse stale reveal offsets", () => {
+    const firstVisit = nextHaloRevealVisitId();
+    const secondVisit = nextHaloRevealVisitId();
+    expect(secondVisit).toBeGreaterThan(firstVisit);
+    const cache = createRevealProgressCache();
+    cache.set("a", { revealedOffset: 12, completed: false, visitId: firstVisit });
+    expect(cache.get("a")?.visitId).toBe(firstVisit);
+    expect(cache.get("a")?.visitId).not.toBe(secondVisit);
+  });
 });
 
 describe("live reveal baseline", () => {
@@ -508,6 +519,90 @@ describe("live reveal baseline", () => {
         threadStartedEmpty: baseline.threadStartedEmpty,
       }),
     ).toBe(true);
+  });
+
+  it("does not replay an already-streaming reply that arrives when stale cache syncs live", () => {
+    const stale = updateLiveRevealBaseline(
+      EMPTY_LIVE_REVEAL_BASELINE,
+      "t1",
+      () => history,
+      now,
+      false,
+    );
+    expect(stale.liveSettled).toBe(false);
+
+    const syncedStreaming = message("a3", "assistant", -1_000);
+    const synced = updateLiveRevealBaseline(
+      stale,
+      "t1",
+      () => [...history, message("u3", "user", -2_000), syncedStreaming],
+      now,
+      true,
+    );
+    expect(synced.liveSettled).toBe(true);
+    expect(
+      shouldAnimateLiveMessageReveal({
+        messageId: syncedStreaming.id,
+        createdAt: syncedStreaming.createdAt,
+        streaming: true,
+        initialMessageIds: synced.initialIds,
+        initialLatestCreatedAtMs: synced.latestCreatedAtMs,
+        threadStartedEmpty: synced.threadStartedEmpty,
+      }),
+    ).toBe(false);
+    expect(animates(synced, message("a4", "assistant", 2_000))).toBe(true);
+  });
+
+  it("still animates the first reply when a brand-new user-only thread syncs live", () => {
+    const user = message("u1", "user", -500);
+    const stale = updateLiveRevealBaseline(
+      EMPTY_LIVE_REVEAL_BASELINE,
+      "t1",
+      () => [user],
+      now,
+      false,
+    );
+    const live = updateLiveRevealBaseline(stale, "t1", () => [user], now, true);
+    expect(live.liveSettled).toBe(true);
+    expect(live.threadStartedEmpty).toBe(true);
+    expect(animates(live, message("a1", "assistant", 2_000))).toBe(true);
+  });
+
+  it("re-absorbs replies that arrived while an already-open chat went stale and resynced", () => {
+    const liveInitial = updateLiveRevealBaseline(
+      EMPTY_LIVE_REVEAL_BASELINE,
+      "t1",
+      () => history,
+      now,
+      true,
+    );
+    expect(liveInitial.liveSettled).toBe(true);
+
+    // App backgrounds or loses live confirmation while thread stays mounted.
+    const staleAgain = updateLiveRevealBaseline(liveInitial, "t1", () => history, now, false);
+    expect(staleAgain.liveSettled).toBe(false);
+
+    // Notification / reconnect delivers an assistant reply that started while away.
+    const arrivedAway = message("a3", "assistant", 5_000);
+    const resynced = updateLiveRevealBaseline(
+      staleAgain,
+      "t1",
+      () => [...history, message("u3", "user", 4_000), arrivedAway],
+      now + 6_000,
+      true,
+    );
+    expect(resynced.liveSettled).toBe(true);
+    expect(
+      shouldAnimateLiveMessageReveal({
+        messageId: arrivedAway.id,
+        createdAt: arrivedAway.createdAt,
+        streaming: true,
+        initialMessageIds: resynced.initialIds,
+        initialLatestCreatedAtMs: resynced.latestCreatedAtMs,
+        threadStartedEmpty: resynced.threadStartedEmpty,
+      }),
+    ).toBe(false);
+    expect(animates(resynced, message("a4", "assistant", 9_000))).toBe(true);
   });
 
   it("does not animate messages without a usable time", () => {

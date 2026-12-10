@@ -316,10 +316,12 @@ import {
   ThreadWorkLog,
 } from "./thread-work-log";
 import {
+  haloAssistantMessageLayout,
   haloInitialFeedViewport,
   HaloJumpHighlight,
   type HaloRenderReasoning,
   HaloRevealedReplyActions,
+  HaloRevealVisitProvider,
   HaloRunFoldHeader,
   rememberHaloFeedViewport,
   ThreadThinkingRow,
@@ -333,7 +335,7 @@ import {
   resolveCollapseDisclosureAnchor,
   resolveExpandedReasoningCollapseTarget,
 } from "./reasoningCollapse.halo";
-import { HaloGlidingFeedScrollView } from "./feedEndGlide.halo";
+import { HaloFeedScrollSmootherHost, HaloGlidingFeedScrollView } from "./feedEndGlide.halo";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -469,6 +471,8 @@ export interface ThreadFeedHistoryControls {
 export interface ThreadFeedProps {
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
   readonly syncing?: boolean;
+  /** Halo: true once the thread has received a live snapshot (not stale cache). */
+  readonly detailLive?: boolean;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly windowsHost?: boolean;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
@@ -1347,9 +1351,11 @@ const THREAD_MEDIA_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
 // register it with the screen controller. Header minimization observes this scroll view.
 function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
   return (
-    <NativeScrollViewMarker style={{ flex: 1 }}>
-      <HaloGlidingFeedScrollView {...props} />
-    </NativeScrollViewMarker>
+    <HaloFeedScrollSmootherHost>
+      <NativeScrollViewMarker style={{ flex: 1 }}>
+        <HaloGlidingFeedScrollView {...props} />
+      </NativeScrollViewMarker>
+    </HaloFeedScrollSmootherHost>
   );
 }
 
@@ -2156,6 +2162,7 @@ function renderFeedEntry(
     readonly renderViewedImage: MarkdownImageRenderer;
     readonly renderReasoning: HaloRenderReasoning;
     readonly liveRevealBaseline: LiveRevealBaseline;
+    readonly isLastFeedEntry: boolean;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;
@@ -2855,6 +2862,15 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const assistantStreaming = isAssistantMessageStreaming(message, props.unsettledTurnId);
+    const { reserveAssistantMeta, rowClassName } = haloAssistantMessageLayout({
+      showAssistantMeta,
+      isTerminalAssistantMessage: props.terminalAssistantMessageIds.has(message.id),
+      isLastFeedEntry: props.isLastFeedEntry,
+      assistantStreaming,
+      assistantTurnStillInProgress,
+      hasFailedRun: Boolean(message.runId && props.failedRunIds.has(message.runId)),
+      hasWideBlock,
+    });
     const animateInitialReveal = shouldAnimateLiveMessageReveal({
       messageId: message.id,
       createdAt: message.createdAt,
@@ -2868,12 +2884,7 @@ function renderFeedEntry(
       !animateInitialReveal && !assistantStreaming && isFreshTimestamp(message.createdAt);
     return (
       <Animated.View
-        className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-6 mt-4 px-1"
-            : "my-4 px-1",
-          hasWideBlock && "w-full",
-        )}
+        className={rowClassName}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
@@ -2903,9 +2914,11 @@ function renderFeedEntry(
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
-        {showAssistantMeta ? (
+        {reserveAssistantMeta ? (
           <HaloRevealedReplyActions
             revealKey={readAloudId}
+            ready={showAssistantMeta}
+            reservedHeight={props.replyActionSize.button}
             className="mt-2 flex-row items-center gap-1.5"
           >
             <CopyTextButton
@@ -4084,10 +4097,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const setupDetailsOpen = setupDetailsThreadId === props.threadId && !!props.worktreeSetup;
   const openSetupDetails = () => setSetupDetailsThreadId(props.threadId);
   const [storedLiveRevealBaseline, setLiveRevealBaseline] = useState(EMPTY_LIVE_REVEAL_BASELINE);
+  const detailLive = props.detailLive ?? true;
   const liveRevealBaseline = updateLiveRevealBaseline(
     storedLiveRevealBaseline,
     scopedThreadKey(props.environmentId, props.threadId),
     () => props.feed.flatMap((entry) => (entry.type === "message" ? [entry.message] : [])),
+    undefined,
+    detailLive,
   );
   if (liveRevealBaseline !== storedLiveRevealBaseline) setLiveRevealBaseline(liveRevealBaseline);
   const listAppearanceData = {
@@ -4247,7 +4263,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
-  const haloFreshReplyRows = useHaloFreshReplyRows(feedThreadKey, groupedFeed);
+  const haloFreshReplyRows = useHaloFreshReplyRows(feedThreadKey, groupedFeed, detailLive);
   // The list reads its initial scroll once, so later rows cannot move a feed that opened at its end.
   const [resumeScroll] = useState(() =>
     resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
@@ -4265,6 +4281,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
     highlightedJumpRowId: jumpHighlight.rowId,
+    lastFeedRowId: groupedFeed.at(-1)?.id ?? null,
   };
   const onLoadGap = props.historyControls?.onLoadGap;
   const gapControls = (rowId: string | null) =>
@@ -5053,6 +5070,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             renderViewedImage,
             renderReasoning,
             liveRevealBaseline,
+            isLastFeedEntry: info.index === groupedFeed.length - 1,
             iconSubtleColor,
             replyActionSize,
             screenColor,
@@ -5113,170 +5131,172 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {perfProbe && !settling && props.feed.length > 0 ? (
             <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
           ) : null}
-          {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
-          <KeyboardAwareLegendList
-            ref={attachList}
-            dataKey={feedThreadKey}
-            style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
-            // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
-            applyWorkaroundForContentInsetHitTestBug
-            {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
-            contentInsetAdjustmentBehavior="never"
-            automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
-            scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}
-            {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-            contentInsetEndAdjustment={props.contentInsetEndAdjustment}
-            keyboardOffset={props.keyboardOffset}
-            {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
-            freeze={props.freeze}
-            scrollsToTop={focused}
-            maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
-            maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
-            maintainVisibleContentPosition
-            data={groupedFeed}
-            extraData={listExtraData}
-            renderItem={renderItem}
-            viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
-            keyExtractor={(entry) => entry.id}
-            getItemType={(entry, index) => {
-              // Same container as the live fold that replaces it.
-              if (entry.type === "pending-fold") return "run-fold";
-              if (entry.type !== "message") return entry.type;
-              if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
-              const haloReplyType =
-                entry.message.role === "assistant"
-                  ? haloFreshReplyRows.itemType(index, entry.id)
-                  : undefined;
-              if (haloReplyType) return haloReplyType;
-              if (
-                entry.message.role === "assistant" &&
-                !terminalAssistantMessageIds.has(entry.message.id)
-              ) {
-                return "message:assistant-progress";
-              }
-              const { attribution } = resolveUserMessagePresentation(entry.message);
-              return attribution === "automation" || attribution === "agent"
-                ? `message:${attribution}`
-                : `message:${entry.message.role}`;
-            }}
-            getFixedItemSize={getFixedItemSize}
-            drawDistance={500}
-            {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
-            keyboardShouldPersistTaps="always"
-            // Dragging the chat down pulls the keyboard away with the finger, as in Messages.
-            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            // Android scrolls a tapped selectable message into view when it takes focus, which reads
-            // as a user scroll and drops end following before the keyboard closes.
-            scrollsChildToFocus={false}
-            keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
-            // Seed the initial viewport before native onLayout.
-            {...(viewportHeight > 0 && viewportWidth > 0
-              ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
-              : {})}
-            scrollToOverflowEnabled
-            estimatedItemSize={180}
-            alignItemsAtEnd
-            {...(resumeScroll
-              ? {
-                  // The position was read from the viewport's top, which the content inset covers.
-                  initialScrollIndex: {
-                    index: resumeScroll.index,
-                    viewOffset: resumeScroll.viewOffset - contentTopInsetOffset,
-                  },
+          <HaloRevealVisitProvider threadKey={feedThreadKey} detailLive={detailLive}>
+            {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
+            <KeyboardAwareLegendList
+              ref={attachList}
+              dataKey={feedThreadKey}
+              style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
+              // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
+              applyWorkaroundForContentInsetHitTestBug
+              {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
+              contentInsetAdjustmentBehavior="never"
+              automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
+              scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}
+              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+              contentInsetEndAdjustment={props.contentInsetEndAdjustment}
+              keyboardOffset={props.keyboardOffset}
+              {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
+              freeze={props.freeze}
+              scrollsToTop={focused}
+              maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
+              maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
+              maintainVisibleContentPosition
+              data={groupedFeed}
+              extraData={listExtraData}
+              renderItem={renderItem}
+              viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
+              keyExtractor={(entry) => entry.id}
+              getItemType={(entry, index) => {
+                // Same container as the live fold that replaces it.
+                if (entry.type === "pending-fold") return "run-fold";
+                if (entry.type !== "message") return entry.type;
+                if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
+                const haloReplyType =
+                  entry.message.role === "assistant"
+                    ? haloFreshReplyRows.itemType(index, entry.id)
+                    : undefined;
+                if (haloReplyType) return haloReplyType;
+                if (
+                  entry.message.role === "assistant" &&
+                  !terminalAssistantMessageIds.has(entry.message.id)
+                ) {
+                  return "message:assistant-progress";
                 }
-              : { initialScrollAtEnd: true })}
-            onReady={() => {
-              setLoadedListKey(feedThreadKey);
-              if (landingFallback.current !== null) {
-                clearTimeout(landingFallback.current);
-                landingFallback.current = null;
-              }
-              // A feed that opens at a row has no way to travel to its end, so it has landed.
-              if (resumeScroll) setLandedListKey(feedThreadKey);
-              if (!reportMetrics(true)) {
-                // Never leave the feed hidden if end following stalls short of the end.
-                landingFallback.current = setTimeout(() => {
+                const { attribution } = resolveUserMessagePresentation(entry.message);
+                return attribution === "automation" || attribution === "agent"
+                  ? `message:${attribution}`
+                  : `message:${entry.message.role}`;
+              }}
+              getFixedItemSize={getFixedItemSize}
+              drawDistance={500}
+              {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
+              keyboardShouldPersistTaps="always"
+              // Dragging the chat down pulls the keyboard away with the finger, as in Messages.
+              keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+              // Android scrolls a tapped selectable message into view when it takes focus, which reads
+              // as a user scroll and drops end following before the keyboard closes.
+              scrollsChildToFocus={false}
+              keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
+              // Seed the initial viewport before native onLayout.
+              {...(viewportHeight > 0 && viewportWidth > 0
+                ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
+                : {})}
+              scrollToOverflowEnabled
+              estimatedItemSize={180}
+              alignItemsAtEnd
+              {...(resumeScroll
+                ? {
+                    // The position was read from the viewport's top, which the content inset covers.
+                    initialScrollIndex: {
+                      index: resumeScroll.index,
+                      viewOffset: resumeScroll.viewOffset - contentTopInsetOffset,
+                    },
+                  }
+                : { initialScrollAtEnd: true })}
+              onReady={() => {
+                setLoadedListKey(feedThreadKey);
+                if (landingFallback.current !== null) {
+                  clearTimeout(landingFallback.current);
                   landingFallback.current = null;
-                  setLandedListKey(feedThreadKey);
-                }, 250);
-              }
-            }}
-            onLayout={handleMetricsChange}
-            onMetricsChange={({ headerSize }) => {
-              if (Number.isFinite(headerSize)) {
-                headerSizeRef.current = headerSize;
-              }
-            }}
-            onItemSizeChanged={handleItemSizeChanged}
-            onScroll={handleScroll}
-            onScrollBeginDrag={(event) => {
-              isDraggingRef.current = true;
-              keyboardDismissDragOriginRef.current =
-                Platform.OS === "ios" && KeyboardController.isVisible()
-                  ? event.nativeEvent.contentOffset.y
-                  : null;
-              reflowAnchorRef.current = null;
-              markReadAloudUserScroll();
-              reflowScrollPendingRef.current = false;
-              if (reflowSettleFrameRef.current !== null) {
-                cancelAnimationFrame(reflowSettleFrameRef.current);
-                reflowSettleFrameRef.current = null;
-              }
-            }}
-            onScrollEndDrag={() => {
-              isDraggingRef.current = false;
-              keyboardDismissDragOriginRef.current = null;
-            }}
-            scrollEventThrottle={16}
-            ListHeaderComponent={
-              <>
-                {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}
-                {setupAnchorIndex < 0 && props.worktreeSetup ? (
-                  <WorktreeSetupCard
-                    key={props.threadId}
-                    {...props.worktreeSetup}
-                    chipCarried={setupFoldRowId !== null}
-                    detailsOpen={setupDetailsOpen}
-                    onOpenDetails={openSetupDetails}
-                  />
-                ) : setupAnchorIndex < 0 && props.preparingWorktree ? (
-                  <WorktreePreparingHeader />
-                ) : null}
-                {props.historyControls ? (
-                  <ThreadFeedLoadEarlierControl {...props.historyControls} />
-                ) : null}
-              </>
-            }
-            ListFooterComponent={
-              props.pendingHandoff ||
-              props.statusLines?.length ||
-              gapSeamsByRow.has(null) ||
-              props.footer ? (
+                }
+                // A feed that opens at a row has no way to travel to its end, so it has landed.
+                if (resumeScroll) setLandedListKey(feedThreadKey);
+                if (!reportMetrics(true)) {
+                  // Never leave the feed hidden if end following stalls short of the end.
+                  landingFallback.current = setTimeout(() => {
+                    landingFallback.current = null;
+                    setLandedListKey(feedThreadKey);
+                  }, 250);
+                }
+              }}
+              onLayout={handleMetricsChange}
+              onMetricsChange={({ headerSize }) => {
+                if (Number.isFinite(headerSize)) {
+                  headerSizeRef.current = headerSize;
+                }
+              }}
+              onItemSizeChanged={handleItemSizeChanged}
+              onScroll={handleScroll}
+              onScrollBeginDrag={(event) => {
+                isDraggingRef.current = true;
+                keyboardDismissDragOriginRef.current =
+                  Platform.OS === "ios" && KeyboardController.isVisible()
+                    ? event.nativeEvent.contentOffset.y
+                    : null;
+                reflowAnchorRef.current = null;
+                markReadAloudUserScroll();
+                reflowScrollPendingRef.current = false;
+                if (reflowSettleFrameRef.current !== null) {
+                  cancelAnimationFrame(reflowSettleFrameRef.current);
+                  reflowSettleFrameRef.current = null;
+                }
+              }}
+              onScrollEndDrag={() => {
+                isDraggingRef.current = false;
+                keyboardDismissDragOriginRef.current = null;
+              }}
+              scrollEventThrottle={16}
+              ListHeaderComponent={
                 <>
-                  {gapControls(null)}
-                  {props.pendingHandoff ? (
-                    <ThreadHandoffDivider
-                      environmentId={props.environmentId}
-                      endpoints={props.pendingHandoff}
-                      iconColor={iconSubtleColor}
-                      surfaceColor={screenColor}
-                      label={gt`Context handoff pending`}
+                  {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}
+                  {setupAnchorIndex < 0 && props.worktreeSetup ? (
+                    <WorktreeSetupCard
+                      key={props.threadId}
+                      {...props.worktreeSetup}
+                      chipCarried={setupFoldRowId !== null}
+                      detailsOpen={setupDetailsOpen}
+                      onOpenDetails={openSetupDetails}
                     />
+                  ) : setupAnchorIndex < 0 && props.preparingWorktree ? (
+                    <WorktreePreparingHeader />
                   ) : null}
-                  {props.statusLines?.map((line) => (
-                    <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
-                  ))}
-                  {props.footer}
+                  {props.historyControls ? (
+                    <ThreadFeedLoadEarlierControl {...props.historyControls} />
+                  ) : null}
                 </>
-              ) : null
-            }
-            contentContainerStyle={{
-              ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
-              paddingTop: FEED_PADDING_TOP,
-              paddingLeft: contentHorizontalPadding + contentLeftInset,
-              paddingRight: contentHorizontalPadding + contentRightInset,
-            }}
-          />
+              }
+              ListFooterComponent={
+                props.pendingHandoff ||
+                props.statusLines?.length ||
+                gapSeamsByRow.has(null) ||
+                props.footer ? (
+                  <>
+                    {gapControls(null)}
+                    {props.pendingHandoff ? (
+                      <ThreadHandoffDivider
+                        environmentId={props.environmentId}
+                        endpoints={props.pendingHandoff}
+                        iconColor={iconSubtleColor}
+                        surfaceColor={screenColor}
+                        label={gt`Context handoff pending`}
+                      />
+                    ) : null}
+                    {props.statusLines?.map((line) => (
+                      <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
+                    ))}
+                    {props.footer}
+                  </>
+                ) : null
+              }
+              contentContainerStyle={{
+                ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
+                paddingTop: FEED_PADDING_TOP,
+                paddingLeft: contentHorizontalPadding + contentLeftInset,
+                paddingRight: contentHorizontalPadding + contentRightInset,
+              }}
+            />
+          </HaloRevealVisitProvider>
         </View>
         {presentedFeed.length === 0 &&
         !props.worktreeSetup &&
