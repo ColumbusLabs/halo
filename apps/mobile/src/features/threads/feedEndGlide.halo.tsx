@@ -25,9 +25,9 @@ import { haloRevealActivity } from "../../native/revealActivity.halo";
 import { type FeedScrollSample, feedGlideShift } from "./feedEndGlideDistance.halo";
 
 // While a reply rolls in, LegendList snaps to its end each time the reply grows a line. On iOS,
-// `HaloFeedScrollSmoother` intercepts that jump synchronously inside UIScrollView's `bounds` KVO
-// callback (same CATransaction) and decays a `sublayerTransform` on Fabric's content container at
-// 120Hz via CADisplayLink. Older native binaries without that view fall back to the JS glide.
+// `HaloFeedScrollSmoother` intercepts that jump synchronously in the scroll view's
+// `scrollViewDidScroll:` (same CATransaction) and decays a `sublayerTransform` on Fabric's content
+// container at 120Hz via CADisplayLink. Older native binaries without that view fall back to the JS glide.
 
 /** Leftover shifts add up but never past this; longer jumps are deliberate and stay. */
 const FEED_GLIDE_MAX_SHIFT = 240;
