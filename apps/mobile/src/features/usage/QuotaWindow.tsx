@@ -1,10 +1,16 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
-import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLimits";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  paceRemainingPercent,
+  remainingPercent,
+  usageLimitDisplayPercent,
+} from "@t3tools/shared/usageLimits";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { resetLabels } from "./UsageLimitsSection";
 import { quotaReadingOutdated, quotaReserve, quotaResetExpired } from "./quotaPace";
@@ -20,8 +26,11 @@ export function QuotaWindow(props: {
   const { window, color, checkedAt, now, failed } = props;
   const gt = useGT();
   const m = useMessages();
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const [width, setWidth] = useState(0);
   const remaining = remainingPercent(window);
+  const used = usageLimitDisplayPercent(remaining, true);
+  const tone = remaining <= 10 ? "#e05757" : remaining <= 30 ? "#d68d31" : color;
   const reserve = quotaReserve(window, checkedAt, now, failed);
   const evenPace = reserve === null ? null : paceRemainingPercent(window, now);
   const outdated = quotaReadingOutdated(window, checkedAt, now, failed);
@@ -43,32 +52,40 @@ export function QuotaWindow(props: {
         <Text className="min-w-0 shrink text-sm font-t3-medium text-foreground">
           {props.label === null ? "" : (props.label ?? window.label)}
         </Text>
-        <Text
-          className="text-xl font-t3-bold tabular-nums"
-          style={{ color: remaining <= 10 ? "#e05757" : remaining <= 30 ? "#d68d31" : color }}
-        >
-          <T>
-            <Var>{remaining}</Var>% left
-          </T>
+        <Text className="text-xl font-t3-bold tabular-nums" style={{ color: tone }}>
+          {showUsed ? (
+            <T>
+              <Var>{used}</Var>% used
+            </T>
+          ) : (
+            <T>
+              <Var>{remaining}</Var>% left
+            </T>
+          )}
         </Text>
       </View>
       <View
         className="h-2 overflow-hidden rounded-full bg-subtle-strong"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         accessible
-        accessibilityLabel={gt`${{ remaining }}% left`}
+        accessibilityLabel={showUsed ? gt`${{ used }}% used` : gt`${{ remaining }}% left`}
       >
         <View
           className="h-full rounded-full"
           style={{
-            width: `${remaining}%`,
-            backgroundColor: remaining <= 10 ? "#e05757" : remaining <= 30 ? "#d68d31" : color,
+            width: `${usageLimitDisplayPercent(remaining, showUsed)}%`,
+            backgroundColor: tone,
           }}
         />
         {evenPace !== null && width > 0 ? (
           <View
             className="absolute top-0 bottom-0 w-0.5 bg-foreground"
-            style={{ left: Math.max(0, Math.min(width - 2, (width * evenPace) / 100)) }}
+            style={{
+              left: Math.max(
+                0,
+                Math.min(width - 2, (width * usageLimitDisplayPercent(evenPace, showUsed)) / 100),
+              ),
+            }}
           />
         ) : null}
       </View>
