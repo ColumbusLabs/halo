@@ -2,7 +2,7 @@ import type { OrchestrationV2Run, OrchestrationV2Subagent } from "@t3tools/contr
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mergeThreadAgentRoster } from "./threadAgentRoster.halo";
+import { mergeThreadAgentRoster, mergeThreadAgentSource } from "./threadAgentRoster.halo";
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
@@ -88,5 +88,47 @@ describe("mergeThreadAgentRoster", () => {
       { runs: [], subagents: [agent("old")] },
     );
     expect(ids(roster)).toEqual(["old", "fresh"]);
+  });
+});
+
+describe("mergeThreadAgentSource", () => {
+  const source = (
+    runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "status">>,
+    subagents: ReadonlyArray<OrchestrationV2Subagent>,
+  ) => ({ runs, subagents }) as unknown as Parameters<typeof mergeThreadAgentSource>[0];
+
+  it("passes the live source through until history loads", () => {
+    const live = source([run("run-2", "running")], [agent("new", { runId: "run-2" })]);
+    expect(mergeThreadAgentSource(live, null)).toBe(live);
+  });
+
+  it("keeps earlier runs' agents and lets live run status win", () => {
+    const merged = mergeThreadAgentSource(
+      source(
+        [run("run-2", "completed")],
+        [agent("new", { runId: "run-2", startedAt: "2026-01-02T00:00:00Z" })],
+      ),
+      source(
+        [run("run-1", "completed"), run("run-2", "running")],
+        [
+          agent("old", { runId: "run-1" }),
+          agent("new", { runId: "run-2", status: "running", startedAt: "2026-01-02T00:00:00Z" }),
+        ],
+      ),
+    );
+    expect(merged?.runs.map((entry) => [entry.id, entry.status])).toEqual([
+      ["run-1", "completed"],
+      ["run-2", "completed"],
+    ]);
+    expect(ids(merged?.subagents ?? [])).toEqual(["old", "new"]);
+    expect(merged?.subagents[1]?.status).toBe("completed");
+  });
+
+  it("drops agents whose run the live snapshot reports rolled back", () => {
+    const merged = mergeThreadAgentSource(
+      source([run("run-1", "rolled_back")], []),
+      source([run("run-1", "completed")], [agent("undone", { runId: "run-1" })]),
+    );
+    expect(merged?.subagents).toEqual([]);
   });
 });

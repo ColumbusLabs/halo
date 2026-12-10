@@ -1,4 +1,8 @@
-import type { OrchestrationV2Run, OrchestrationV2Subagent } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import * as DateTime from "effect/DateTime";
 
@@ -26,4 +30,23 @@ export function mergeThreadAgentRoster(
     ),
     (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
   );
+}
+
+type ThreadAgentSource = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">;
+
+/** The live snapshot's runs and subagents widened with the thread's full history, live records winning. */
+export function mergeThreadAgentSource(
+  live: ThreadAgentSource | null,
+  history: ThreadAgentSource | null,
+): ThreadAgentSource | null {
+  if (history === null) return live;
+  const runsById = new Map(history.runs.map((run) => [run.id, run]));
+  for (const run of live?.runs ?? []) runsById.set(run.id, run);
+  const runs = [...runsById.values()];
+  return {
+    runs,
+    subagents: [
+      ...mergeThreadAgentRoster(live?.subagents ?? [], { runs, subagents: history.subagents }),
+    ],
+  };
 }
