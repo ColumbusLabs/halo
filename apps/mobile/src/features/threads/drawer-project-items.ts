@@ -67,6 +67,13 @@ export type DrawerProjectItem =
       readonly hiddenCount: number;
       readonly showingAll: boolean;
     }
+  | {
+      readonly type: "drawer-section-more";
+      readonly key: string;
+      readonly sectionKey: string;
+      readonly hiddenCount: number;
+      readonly showingAll: boolean;
+    }
   | { readonly type: "drawer-date-label"; readonly key: string; readonly bucket: DrawerDateBucket }
   | { readonly type: "drawer-chrono-thread"; readonly key: string; readonly item: ProjectThread };
 
@@ -140,6 +147,29 @@ export function limitProjectChats<T>(
   return { visible, hiddenCount: items.length - visible.length };
 }
 
+function sectionChatRows(
+  sectionKey: string,
+  items: ReadonlyArray<ProjectThread>,
+  showAll: ReadonlySet<string>,
+  keepVisible: (item: ProjectThread) => boolean,
+): DrawerProjectItem[] {
+  const all = showAll.has(sectionKey);
+  const { visible, hiddenCount } = all
+    ? { visible: items, hiddenCount: 0 }
+    : limitProjectChats(items, DRAWER_PROJECT_CHAT_LIMIT, keepVisible);
+  const rows = visible.map(chronoRow);
+  if (hiddenCount > 0 || (all && items.length > DRAWER_PROJECT_CHAT_LIMIT)) {
+    rows.push({
+      type: "drawer-section-more",
+      key: `drawer-section-more:${sectionKey}`,
+      sectionKey,
+      hiddenCount,
+      showingAll: all,
+    });
+  }
+  return rows;
+}
+
 /** Project copies are separate list rows so even expanded projects remain virtualized. */
 export function drawerProjectItems(
   scopes: ReadonlyArray<HomeProjectScope>,
@@ -209,7 +239,7 @@ export function drawerProjectItems(
     const chats = name === "pinned" ? pinnedChats : [];
     if (group.length === 0 && chats.length === 0) return;
     rows.push({ type: "drawer-section-label", key: `drawer-section:${name}`, section: name });
-    rows.push(...chats.map(chronoRow));
+    rows.push(...sectionChatRows(`drawer-section:${name}`, chats, showAll, keepVisible));
     for (const scope of group) {
       const items = sortProjectThreads(threadsByScope.get(scope.key) ?? []);
       const open = expanded.has(scope.key);
@@ -267,7 +297,7 @@ export function drawerProjectItems(
         key: "drawer-section:standalone",
         section: "standalone",
       });
-      rows.push(...items.map(chronoRow));
+      rows.push(...sectionChatRows("drawer-section:standalone", items, showAll, keepVisible));
       addHistory(standalone, historyCount);
     }
   }
@@ -317,6 +347,8 @@ export function chronologicalDrawerItems(
   now: Date,
   prioritize = false,
   collapsed: ReadonlySet<string> = new Set(),
+  showAll: ReadonlySet<string> = new Set(),
+  keepVisible: (item: ProjectThread) => boolean = () => false,
 ): DrawerProjectItem[] {
   const pending: ProjectThread[] = [];
   const pinned: ProjectThread[] = [];
@@ -343,7 +375,9 @@ export function chronologicalDrawerItems(
   const rows: DrawerProjectItem[] = [];
   if (pinned.length > 0) {
     rows.push({ type: "drawer-section-label", key: "drawer-section:pinned", section: "pinned" });
-    if (!collapsed.has("drawer-section:pinned")) rows.push(...pinned.map(chronoRow));
+    if (!collapsed.has("drawer-section:pinned")) {
+      rows.push(...sectionChatRows("drawer-section:pinned", pinned, showAll, keepVisible));
+    }
   }
   if (priority.length > 0) {
     priority.sort((left, right) => left.rank - right.rank || right.at - left.at);
@@ -353,19 +387,26 @@ export function chronologicalDrawerItems(
       section: "priority",
     });
     if (!collapsed.has("drawer-section:priority")) {
-      for (const { item } of priority) rows.push(chronoRow(item));
+      const items = priority.map((entry) => entry.item);
+      rows.push(...sectionChatRows("drawer-section:priority", items, showAll, keepVisible));
     }
   }
   rows.push(...pending.map(chronoRow));
-  let previous: string | null = null;
+  const buckets: {
+    readonly key: string;
+    readonly bucket: DrawerDateBucket;
+    readonly items: ProjectThread[];
+  }[] = [];
   for (const { item, at } of dated) {
     const bucket = drawerDateBucket(at, now);
-    const key = bucketKey(bucket);
-    if (key !== previous) {
-      rows.push({ type: "drawer-date-label", key: `drawer-date:${key}`, bucket });
-      previous = key;
-    }
-    if (!collapsed.has(`drawer-date:${key}`)) rows.push(chronoRow(item));
+    const key = `drawer-date:${bucketKey(bucket)}`;
+    const current = buckets.at(-1);
+    if (current?.key === key) current.items.push(item);
+    else buckets.push({ key, bucket, items: [item] });
+  }
+  for (const { key, bucket, items } of buckets) {
+    rows.push({ type: "drawer-date-label", key, bucket });
+    if (!collapsed.has(key)) rows.push(...sectionChatRows(key, items, showAll, keepVisible));
   }
   return rows;
 }
