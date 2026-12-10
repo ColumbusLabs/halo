@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off - sizes archive parallelism with node:os.
+import * as NodeOS from "node:os";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
@@ -65,6 +67,13 @@ const LAUNCHER_ICONS = [
   { field: "CFBundleIcons", name: "AppIcon60x60", file: "AppIcon60x60@2x.png" },
   { field: "CFBundleIcons~ipad", name: "AppIcon76x76", file: "AppIcon76x76@2x~ipad.png" },
 ] as const;
+const DEPS_STAMP_NAME = "deps.stamp";
+const NATIVE_PROJECT_STAMP_NAME = "native-project.stamp";
+const PODS_STAMP_NAME = "pods.stamp";
+const PUBLIC_ENV_STAMP_NAME = "public-env.stamp";
+const CACHE_LANE_VERSION = 3;
+const DEPS_FILTER_VERSION = 1;
+const HEX_LANE_PATTERN = /^[a-f0-9]{64}$/;
 const NATIVE_INPUTS = new Set([
   "package.json",
   "pnpm-lock.yaml",
@@ -73,8 +82,93 @@ const NATIVE_INPUTS = new Set([
   ".npmrc",
   ".mise.toml",
   ".gitattributes",
-  "scripts/lib/public-config.ts",
 ]);
+const POD_SPEC_FILE_PATTERN = /(?:^|\/)(?:[^/]+\.podspec|expo-module\.config\.json|package\.json)$/;
+
+export function haloArchiveConcurrency(
+  cpuCount: number = NodeOS.availableParallelism(),
+  totalMemoryBytes: number = NodeOS.totalmem(),
+  overrideJobs?: string,
+): { readonly xcodeJobs: number; readonly metroWorkers: number } {
+  const cpus = Math.max(1, Math.floor(cpuCount));
+  const memoryGiB = totalMemoryBytes / 1024 ** 3;
+  const maxDefaultJobs = memoryGiB >= 32 ? 8 : 6;
+  const parsedOverride =
+    overrideJobs && /^[1-9]\d*$/.test(overrideJobs.trim())
+      ? Number.parseInt(overrideJobs.trim(), 10)
+      : undefined;
+  const xcodeJobs = parsedOverride ?? Math.max(2, Math.min(cpus - 2, maxDefaultJobs));
+  const metroWorkers = Math.max(2, Math.min(Math.floor(cpus / 2), 4));
+  return { xcodeJobs, metroWorkers };
+}
+
+/**
+ * Splits `git ls-tree -r -z` lines into narrow incremental stamps so JS edits, Swift edits,
+ * module file additions, and dependency updates each invalidate only the stage they affect.
+ */
+export function classifyHaloNativeStamps(treeLines: ReadonlyArray<string>): {
+  readonly depsInputs: ReadonlyArray<string>;
+  readonly nativeProjectInputs: ReadonlyArray<string>;
+  readonly podsInputs: ReadonlyArray<string>;
+} {
+  const depsInputs: string[] = [];
+  const nativeProjectInputs: string[] = [];
+  const modulePodInputs: string[] = [];
+  for (const line of treeLines) {
+    const tab = line.indexOf("\t");
+    if (tab === -1) continue;
+    const name = line.slice(tab + 1);
+    if (
+      NATIVE_INPUTS.has(name) ||
+      name.startsWith("patches/") ||
+      name === "apps/mobile/package.json" ||
+      name.startsWith("apps/mobile/deps/") ||
+      /^apps\/mobile\/modules\/[^/]+\/package\.json$/.test(name) ||
+      /^packages\/[^/]+\/package\.json$/.test(name)
+    ) {
+      depsInputs.push(line);
+    }
+    if (name.startsWith("apps/mobile/native/ios/")) {
+      nativeProjectInputs.push(line);
+    }
+    if (name.startsWith("apps/mobile/modules/")) {
+      // Editing an existing Swift/ObjC file does not change Pods.xcodeproj; adding, removing, or
+      // renaming files (or editing a podspec/module manifest) requires `pod install`.
+      modulePodInputs.push(POD_SPEC_FILE_PATTERN.test(name) ? line : name);
+    }
+  }
+  return {
+    depsInputs,
+    nativeProjectInputs,
+    podsInputs: [...depsInputs, ...nativeProjectInputs, ...modulePodInputs],
+  };
+}
+
+/** Removes superseded 64-hex toolchain lanes in `cacheRoot` that are not locked by another build. */
+export const pruneStaleCacheLanes = Effect.fn("haloNative.pruneStaleCacheLanes")(function* (
+  cacheRoot: string,
+  activeLaneKey: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs.readDirectory(cacheRoot).pipe(Effect.orElseSucceed(() => []));
+  let removed = 0;
+  for (const entry of entries) {
+    if (entry === activeLaneKey || !HEX_LANE_PATTERN.test(entry)) continue;
+    const candidate = path.join(cacheRoot, entry);
+    const stat = yield* fs.stat(candidate).pipe(Effect.option);
+    if (Option.isNone(stat) || stat.value.type !== "Directory") continue;
+    if (yield* fs.exists(path.join(candidate, "native.lock"))) continue;
+    yield* fs.remove(candidate, { recursive: true, force: true }).pipe(Effect.ignore);
+    removed += 1;
+  }
+  if (removed > 0) {
+    yield* Console.log(
+      `Pruned ${removed} superseded Halo TestFlight cache ${removed === 1 ? "lane" : "lanes"}.`,
+    );
+  }
+  return removed;
+});
 const HOST_KEYS = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "DEVELOPER_DIR"];
 const PUBLIC_KEYS = [
   "T3CODE_CLERK_PUBLISHABLE_KEY",
@@ -352,6 +446,12 @@ const prepareContext = Effect.fn("haloNative.prepareContext")(function* (input: 
     catch: () => failure("Could not read Halo's local public build configuration."),
   });
   const publicEnv = Object.fromEntries(PUBLIC_KEYS.map((name) => [name, repoEnv[name]]));
+  const overrideJobs = yield* Config.option(Config.String("HALO_TESTFLIGHT_XCODE_JOBS"));
+  const concurrency = haloArchiveConcurrency(
+    NodeOS.availableParallelism(),
+    NodeOS.totalmem(),
+    Option.getOrUndefined(overrideJobs),
+  );
   const env = {
     ...host,
     // CocoaPods fails on a non-UTF-8 locale.
@@ -363,7 +463,7 @@ const prepareContext = Effect.fn("haloNative.prepareContext")(function* (input: 
     EXPO_NO_TELEMETRY: "1",
     NODE_ENV: "production",
     FORCE_BUNDLING: "1",
-    EXTRA_PACKAGER_ARGS: "--max-workers 2",
+    EXTRA_PACKAGER_ARGS: `--max-workers ${concurrency.metroWorkers}`,
     MOBILE_VERSION_POLICY: "appVersion",
     T3CODE_MOBILE_VERSION: input.version,
     HALO_IOS_BUILD_NUMBER: input.build,
@@ -382,38 +482,44 @@ const prepareContext = Effect.fn("haloNative.prepareContext")(function* (input: 
       ],
       { concurrency: "unbounded" },
     );
-  // Git ls-tree does not support exclude pathspecs. Keep mobile JS and push-only commits in the same native lane.
-  const blobs = inputs.split("\0").filter((line) => {
-    const name = line.slice(line.indexOf("\t") + 1);
-    return (
-      name.endsWith("/package.json") ||
-      NATIVE_INPUTS.has(name) ||
-      name.startsWith("patches/") ||
-      (name.startsWith("apps/mobile/") && !/^apps\/mobile\/(src|push)\//.test(name))
-    );
-  });
-  const key = yield* hash(
-    "SHA-256",
-    new TextEncoder().encode(
-      yield* encodeJson([
-        // Keep staged checked-in projects separate from the old generated-project cache.
-        2,
-        node.trim(),
-        nodeVersion.trim(),
-        xcode.trim(),
-        sdk.trim(),
-        podVersion.trim(),
-        pnpmVersion.trim(),
-        host.DEVELOPER_DIR,
-        publicEnv,
-        blobs,
-      ]),
-    ),
+  const stampBuckets = classifyHaloNativeStamps(inputs.split("\0").filter(Boolean));
+  const [key, depsStamp, nativeProjectStamp, podsStamp, publicEnvStamp] = yield* Effect.all(
+    [
+      // Reuse one incremental lane per toolchain so dependency or native edits stay bounded to
+      // a single directory instead of multiplying 11 GB caches across commits.
+      hash(
+        "SHA-256",
+        new TextEncoder().encode(
+          yield* encodeJson([
+            CACHE_LANE_VERSION,
+            node.trim(),
+            nodeVersion.trim(),
+            xcode.trim(),
+            sdk.trim(),
+            podVersion.trim(),
+            pnpmVersion.trim(),
+            host.DEVELOPER_DIR,
+          ]),
+        ),
+      ),
+      hash(
+        "SHA-256",
+        new TextEncoder().encode(yield* encodeJson([DEPS_FILTER_VERSION, stampBuckets.depsInputs])),
+      ),
+      hash(
+        "SHA-256",
+        new TextEncoder().encode(yield* encodeJson(stampBuckets.nativeProjectInputs)),
+      ),
+      hash("SHA-256", new TextEncoder().encode(yield* encodeJson(stampBuckets.podsInputs))),
+      hash("SHA-256", new TextEncoder().encode(yield* encodeJson(publicEnv))),
+    ],
+    { concurrency: "unbounded" },
   );
   yield* fs.makeDirectory(input.cacheRoot, { recursive: true, mode: 0o700 });
   const cache = yield* fs.realPath(input.cacheRoot);
   const lane = path.join(cache, key);
   yield* fs.makeDirectory(lane, { recursive: true, mode: 0o700 });
+  yield* pruneStaleCacheLanes(cache, key);
   const certificate = yield* signingCertificate(host.HOME);
   return {
     lane,
@@ -422,6 +528,13 @@ const prepareContext = Effect.fn("haloNative.prepareContext")(function* (input: 
     node: node.trim(),
     pnpmVersion: pnpmVersion.trim(),
     certificate,
+    concurrency,
+    stamps: {
+      deps: depsStamp,
+      nativeProject: nativeProjectStamp,
+      pods: podsStamp,
+      publicEnv: publicEnvStamp,
+    },
     source: path.join(lane, "source"),
   };
 });
@@ -519,13 +632,25 @@ const stageProject = Effect.fn("haloNative.stageProject")(function* (
     );
   }
 
+  const readStamp = (name: string) =>
+    fs.readFileString(path.join(ctx.lane, name)).pipe(
+      Effect.map((value) => value.trim()),
+      Effect.orElseSucceed(() => ""),
+    );
+  const writeStamp = (name: string, value: string) =>
+    fs.writeFileString(path.join(ctx.lane, name), `${value}\n`);
+
   const modules = path.join(ctx.source, "node_modules");
-  const installed = yield* Effect.all([
-    fs.exists(path.join(app, "node_modules", "react-native", "scripts", "react_native_pods.rb")),
-    fs.exists(path.join(modules, ".modules.yaml")),
-    fs.exists(path.join(modules, ".pnpm", "lock.yaml")),
+  const [installed, savedDepsStamp] = yield* Effect.all([
+    Effect.all([
+      fs.exists(path.join(app, "node_modules", "react-native", "scripts", "react_native_pods.rb")),
+      fs.exists(path.join(modules, "vite-plus", "package.json")),
+      fs.exists(path.join(modules, ".modules.yaml")),
+      fs.exists(path.join(modules, ".pnpm", "lock.yaml")),
+    ]),
+    readStamp(DEPS_STAMP_NAME),
   ]);
-  if (!installed.every(Boolean)) {
+  if (!installed.every(Boolean) || savedDepsStamp !== ctx.stamps.deps) {
     const rootManifest = object(
       yield* json(
         yield* fs.readFileString(path.join(ctx.source, "package.json")),
@@ -538,14 +663,34 @@ const stageProject = Effect.fn("haloNative.stageProject")(function* (
       );
     }
     yield* run(
-      "Installing locked Halo dependencies",
+      "Installing locked Halo mobile dependencies",
       "pnpm",
-      ["install", "--frozen-lockfile", "--prefer-offline", "--prod=false"],
+      [
+        "install",
+        "--filter",
+        "@t3tools/mobile...",
+        "--filter",
+        "@t3tools/monorepo",
+        "--frozen-lockfile",
+        "--prefer-offline",
+        "--prod=false",
+      ],
       { cwd: ctx.source, env: { ...ctx.env, CI: "true", NODE_ENV: undefined } },
     );
+    yield* writeStamp(DEPS_STAMP_NAME, ctx.stamps.deps);
   }
 
-  const env = { ...ctx.env, NODE_BINARY: ctx.node, PROJECT_ROOT: app };
+  const savedPublicEnvStamp = yield* readStamp(PUBLIC_ENV_STAMP_NAME);
+  const extraPackagerArgs =
+    savedPublicEnvStamp && savedPublicEnvStamp !== ctx.stamps.publicEnv
+      ? `${ctx.env.EXTRA_PACKAGER_ARGS} --reset-cache`
+      : ctx.env.EXTRA_PACKAGER_ARGS;
+  const env = {
+    ...ctx.env,
+    EXTRA_PACKAGER_ARGS: extraPackagerArgs,
+    NODE_BINARY: ctx.node,
+    PROJECT_ROOT: app,
+  };
   const readProject = yield* Effect.try({
     try: () => makeXcodeProjectReader(path.join(app, "package.json")),
     catch: () => failure("Could not load the staged Expo Xcode project parser."),
@@ -565,16 +710,22 @@ const stageProject = Effect.fn("haloNative.stageProject")(function* (
     ),
   );
   const podfile = path.join(ios, "Podfile");
-  const ready = yield* Effect.gen(function* () {
-    yield* validateNativeProject(ios);
-    yield* fs.readFileString(podfile);
-    return yield* appProject;
-  }).pipe(Effect.option);
-  if (Option.isNone(ready)) {
+  const [ready, savedNativeProjectStamp] = yield* Effect.all([
+    Effect.gen(function* () {
+      yield* validateNativeProject(ios);
+      yield* fs.readFileString(podfile);
+      return yield* appProject;
+    }).pipe(Effect.option),
+    readStamp(NATIVE_PROJECT_STAMP_NAME),
+  ]);
+  let refreshedNativeProject = false;
+  if (Option.isNone(ready) || savedNativeProjectStamp !== ctx.stamps.nativeProject) {
     yield* Console.log("Staging Halo’s checked-in production iOS project.");
     yield* fs.copy(projectSource, ios, { overwrite: true });
     yield* validateNativeProject(ios);
     yield* appProject;
+    yield* writeStamp(NATIVE_PROJECT_STAMP_NAME, ctx.stamps.nativeProject);
+    refreshedNativeProject = true;
   }
 
   const registryPath = path.join(ios, "ExpoWidgetsTarget", `${REGISTRY_NAME}.config.json`);
@@ -624,13 +775,26 @@ const stageProject = Effect.fn("haloNative.stageProject")(function* (
     path.join(ios, ".xcode.env.local"),
     `export NODE_BINARY='${ctx.node.replaceAll("'", "'\\''")}'\n`,
   );
-  if (!(yield* checkPods.pipe(Effect.isSuccess))) {
+  const savedPodsStamp = yield* readStamp(PODS_STAMP_NAME);
+  if (
+    refreshedNativeProject ||
+    savedPodsStamp !== ctx.stamps.pods ||
+    !(yield* checkPods.pipe(Effect.isSuccess))
+  ) {
     // CocoaPods cannot repair an unreadable Pods project while its corrupt file exists.
     if (!(yield* parseProject(podProject).pipe(Effect.isSuccess))) {
       yield* fs.remove(podProject, { force: true });
     }
-    yield* run("Preparing Xcode CocoaPods", "pod", ["install"], { cwd: ios, env });
+    yield* run("Preparing Xcode CocoaPods", "pod", ["install", "--no-repo-update"], {
+      cwd: ios,
+      env,
+    }).pipe(
+      Effect.catch(() =>
+        run("Preparing Xcode CocoaPods (updating specs)", "pod", ["install"], { cwd: ios, env }),
+      ),
+    );
     yield* checkPods;
+    yield* writeStamp(PODS_STAMP_NAME, ctx.stamps.pods);
   }
   const entitlementPath = path.join(ios, "Halo", "Halo.entitlements");
   yield* run("Setting production APNs for Halo", "/usr/bin/plutil", [
@@ -936,11 +1100,15 @@ export const archiveHaloNative = Effect.fn("haloNative.archive")(function* (
           "-archivePath",
           temporaryArchive,
           "-jobs",
-          "2",
+          String(ctx.concurrency.xcodeJobs),
           `CURRENT_PROJECT_VERSION=${input.build}`,
           `MARKETING_VERSION=${input.version}`,
         ],
         { cwd: stage.app, env: stage.env },
+      );
+      yield* fs.writeFileString(
+        path.join(ctx.lane, PUBLIC_ENV_STAMP_NAME),
+        `${ctx.stamps.publicEnv}\n`,
       );
       const signed = yield* verifyArchive(temporaryArchive, input, ctx.certificate);
       const launcherIcons = yield* verifyHaloArchiveLauncherIcons(

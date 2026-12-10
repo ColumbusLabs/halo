@@ -614,6 +614,58 @@ const getArchiveHash = Effect.fn("haloRelease.getArchiveHash")(function* (app: s
   return hash;
 });
 
+const RELEASE_DIR_PATTERN = /^halo-testflight-\d+\.\d+\.\d+-[1-9]\d*$/;
+
+/**
+ * Removes bulky `Halo.xcarchive` and `export/` directories from older releases that already reached
+ * `available` with a saved receipt, keeping receipts, state, diffs, notes, and logs intact.
+ */
+export const pruneShippedArchives = Effect.fn("haloRelease.pruneShippedArchives")(function* (
+  buildRoot: string,
+  keepReleaseDir?: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs.readDirectory(buildRoot).pipe(Effect.orElseSucceed(() => []));
+  const keep = keepReleaseDir
+    ? yield* fs.realPath(keepReleaseDir).pipe(Effect.orElseSucceed(() => keepReleaseDir))
+    : undefined;
+  let pruned = 0;
+  for (const entry of entries) {
+    if (!RELEASE_DIR_PATTERN.test(entry)) continue;
+    const directory = path.join(buildRoot, entry);
+    const resolved = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory));
+    if (resolved === keep) {
+      yield* fs
+        .remove(path.join(directory, "export"), { recursive: true, force: true })
+        .pipe(Effect.ignore);
+      continue;
+    }
+    const receiptPath = path.join(directory, ReceiptFile);
+    const statePath = path.join(directory, StateFile);
+    if (!(yield* fs.exists(receiptPath))) continue;
+    const state = yield* fs
+      .readFileString(statePath)
+      .pipe(Effect.flatMap(decodeHaloReleaseState), Effect.option);
+    if (Option.isNone(state) || state.value.progress._tag !== "available") continue;
+    let removedAny = false;
+    for (const artifactName of ["Halo.xcarchive", "export"] as const) {
+      const target = path.join(directory, artifactName);
+      if (yield* fs.exists(target)) {
+        yield* fs.remove(target, { recursive: true, force: true }).pipe(Effect.ignore);
+        removedAny = true;
+      }
+    }
+    if (removedAny) pruned += 1;
+  }
+  if (pruned > 0) {
+    yield* Console.log(
+      `Pruned archived binaries from ${pruned} previously shipped TestFlight ${pruned === 1 ? "release" : "releases"}.`,
+    );
+  }
+  return pruned;
+});
+
 const release = Command.make(
   "halo-testflight-release",
   {
@@ -747,6 +799,7 @@ const release = Command.make(
     const exportOptions = path.join(releaseDir, "ExportOptions.plist");
     const artifact = { archive, version: state.version, build: state.buildNumber, exportOptions };
     if (!options.upload || !uploadStarted(state) || options.retryUpload) {
+      yield* pruneShippedArchives(buildRoot, releaseDir);
       const verified = archiveHashOf(state)
         ? yield* verifyHaloArchive(artifact)
         : yield* archiveHaloNative(native).pipe(
@@ -818,6 +871,7 @@ const release = Command.make(
         internalBuildState: finished.result.internalBuildState,
       }),
     );
+    yield* pruneShippedArchives(buildRoot, releaseDir);
     yield* Console.log(
       `Halo ${releaseLabel(finished.state)} is available in ${InternalGroup}. What to Test verified.`,
     );

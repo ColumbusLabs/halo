@@ -15,6 +15,7 @@ import {
   findComparison,
   generateHaloTestNotes,
   nextHaloBuildNumber,
+  pruneShippedArchives,
   type HaloReleaseState,
 } from "./halo-testflight-release.ts";
 
@@ -502,5 +503,51 @@ it.layer(NodeServices.layer)("pod lock adoption", (it) => {
       assert.strictEqual(yield* run(origin, "rev-parse", "main"), source);
       assert.notStrictEqual(yield* fs.readFileString(lockPath), lock);
     }),
+  );
+});
+
+it.layer(NodeServices.layer)("shipped archive pruning", (it) => {
+  it.effect(
+    "prunes binaries from older available releases while preserving receipts and resumable builds",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped();
+        const shippedOld = path.join(root, "halo-testflight-3.0.0-17");
+        const shippedCurrent = path.join(root, "halo-testflight-3.0.0-18");
+        const resumable = path.join(root, "halo-testflight-3.0.0-19");
+
+        for (const dir of [shippedOld, shippedCurrent, resumable]) {
+          yield* fs.makeDirectory(path.join(dir, "Halo.xcarchive"), { recursive: true });
+          yield* fs.makeDirectory(path.join(dir, "export"), { recursive: true });
+        }
+        const availableState = JSON.stringify({
+          ...candidate,
+          progress: {
+            _tag: "available",
+            archiveHash: "signed-archive",
+            uploadId: "u1",
+            buildId: "b1",
+          },
+        });
+        yield* fs.writeFileString(path.join(shippedOld, "release-state.json"), availableState);
+        yield* fs.writeFileString(path.join(shippedOld, "testflight-receipt.json"), "{}\n");
+        yield* fs.writeFileString(path.join(shippedCurrent, "release-state.json"), availableState);
+        yield* fs.writeFileString(path.join(shippedCurrent, "testflight-receipt.json"), "{}\n");
+        yield* fs.writeFileString(
+          path.join(resumable, "release-state.json"),
+          JSON.stringify(candidate),
+        );
+
+        const pruned = yield* pruneShippedArchives(root, shippedCurrent);
+        assert.strictEqual(pruned, 1);
+        assert.isFalse(yield* fs.exists(path.join(shippedOld, "Halo.xcarchive")));
+        assert.isFalse(yield* fs.exists(path.join(shippedOld, "export")));
+        assert.isTrue(yield* fs.exists(path.join(shippedOld, "testflight-receipt.json")));
+        assert.isTrue(yield* fs.exists(path.join(shippedCurrent, "Halo.xcarchive")));
+        assert.isFalse(yield* fs.exists(path.join(shippedCurrent, "export")));
+        assert.isTrue(yield* fs.exists(path.join(resumable, "Halo.xcarchive")));
+      }),
   );
 });
