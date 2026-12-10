@@ -14573,8 +14573,52 @@
     " % utilisé à ce stade"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " en cours"], "other": [["count"], " en cours"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cours"],
+        "other": [["count"], " en cours"]
+      }
+    ]
   ],
   "0f730fc868df034c": ["Agent ", ["title"], ", dans ", ["chat"]],
-  "8247c9206dca8e1a": "Ouvre la discussion de cet agent."
+  "8247c9206dca8e1a": "Ouvre la discussion de cet agent.",
+  "e2f62104d1427b55": ["Impossible d’enregistrer le réglage ", ["provider"]],
+  "21713861e20ca7df": "Vérifiez l’espace de stockage de l’appareil, puis réessayez.",
+  "96754178fae1b2f2": "Envoyer les enregistrements terminés de ce téléphone à Google.",
+  "176ddb365bb2ac59": ["Ajoutez votre clé d’API ", ["provider"], " pour transcrire avec Google."],
+  "3f3cfe8fe421de0c": "Envoyer l’audio du micro à Google ?",
+  "52c4b70434ff7c3d": [
+    "Les enregistrements terminés partent directement de ce téléphone vers ",
+    ["model"],
+    " avec votre clé d’API. Sélectionnez Cet appareil pour arrêter le partage."
+  ],
+  "764a1d5c4479850b": "Nettoyage intelligent",
+  "9450111c3d7189b4": "Supprime les mots de remplissage et applique les corrections dites à voix haute. Il peut aussi agir sur des phrases comme « supprime la dernière phrase ».",
+  "5b0a41a3a0a0caba": "Remplacer la clé d’API",
+  "dbdc6724e0998dd7": "Supprimer la clé d’API",
+  "15ceddde5eb3d04d": ["Supprimer la clé d’API ", ["provider"], " de ce téléphone ?"],
+  "d27e6691f8dbd688": "La dictée repasse sur Cet appareil.",
+  "ad2195943ab90672": "Impossible d’utiliser cette clé d’API",
+  "6ff78033d7e202a2": "Google a refusé cette clé. Vérifiez que vous l’avez copiée en entier.",
+  "d533ccc94253e203": [
+    "Cette clé ne peut pas utiliser ",
+    ["model"],
+    ". Vérifiez son projet dans Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Impossible de joindre Google. Vérifiez votre connexion, puis réessayez.",
+  "17bb8f6e45794990": "Les enregistrements terminés partent directement de ce téléphone vers Google et sont facturés sur cette clé. La clé n’est stockée que sur ce téléphone.",
+  "0c137c1eb953710f": ["Enregistrer et utiliser ", ["provider"]],
+  "d835449b1fe406fe": ["Obtenir une clé dans ", ["product"]],
+  "5b680f43337dd9b0": "Gemini a refusé votre clé d’API. Remplacez-la dans Paramètres → Voix.",
+  "776a6bd5e39cf11c": "La limite de débit ou le quota de Gemini est atteint. Vérifiez vos crédits dans Google AI Studio, puis réessayez.",
+  "1cb4fc300697eade": "Gemini Transcribe n’est pas disponible pour cette clé d’API.",
+  "9263f08ddb5f5b60": "Gemini est indisponible pour le moment. Réessayez.",
+  "ce41dda0e78e729a": "Gemini n’a pas pu transcrire cet enregistrement.",
+  "81909f7a6f1a58cd": "Gemini a renvoyé une réponse que Halo n’a pas pu lire.",
+  "89dd56beced2fb83": "Gemini a mis trop de temps à répondre. Réessayez.",
+  "7f5ba0df57ece99d": "Impossible de joindre Gemini. Vérifiez votre connexion, puis réessayez.",
+  "85c9c4821264c68d": "Gemini ne peut pas lire ce format d’enregistrement.",
+  "b1f9ee7554be61fc": "Cet enregistrement est trop volumineux pour être envoyé à Gemini."
 }

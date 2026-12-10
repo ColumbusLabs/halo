@@ -14563,8 +14563,56 @@
     " % sollten jetzt verbraucht sein"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " läuft"], "other": [["count"], " laufen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " läuft"],
+        "other": [["count"], " laufen"]
+      }
+    ]
   ],
   "0f730fc868df034c": ["Agent ", ["title"], ", in ", ["chat"]],
-  "8247c9206dca8e1a": "Öffnet den Chat dieses Agenten."
+  "8247c9206dca8e1a": "Öffnet den Chat dieses Agenten.",
+  "e2f62104d1427b55": ["Die ", ["provider"], "-Einstellung konnte nicht gespeichert werden"],
+  "21713861e20ca7df": "Prüfe den Gerätespeicher und versuch es erneut.",
+  "96754178fae1b2f2": "Fertige Aufnahmen von diesem Telefon an Google senden.",
+  "176ddb365bb2ac59": [
+    "Füge deinen ",
+    ["provider"],
+    "-API-Schlüssel hinzu, um mit Google zu transkribieren."
+  ],
+  "3f3cfe8fe421de0c": "Mikrofonaudio an Google senden?",
+  "52c4b70434ff7c3d": [
+    "Fertige Aufnahmen gehen mit deinem API-Schlüssel direkt von diesem Telefon an ",
+    ["model"],
+    ". Wähle „Dieses Gerät“, um das Teilen zu beenden."
+  ],
+  "764a1d5c4479850b": "Intelligente Bereinigung",
+  "9450111c3d7189b4": "Entfernt Füllwörter und übernimmt gesprochene Korrekturen. Es kann auch auf Sätze wie „lösche den letzten Satz“ reagieren.",
+  "5b0a41a3a0a0caba": "API-Schlüssel ersetzen",
+  "dbdc6724e0998dd7": "API-Schlüssel entfernen",
+  "15ceddde5eb3d04d": ["Den ", ["provider"], "-API-Schlüssel von diesem Telefon entfernen?"],
+  "d27e6691f8dbd688": "Diktieren wechselt zurück zu „Dieses Gerät“.",
+  "ad2195943ab90672": "Dieser API-Schlüssel kann nicht verwendet werden",
+  "6ff78033d7e202a2": "Google hat diesen Schlüssel abgelehnt. Prüfe, ob du ihn vollständig kopiert hast.",
+  "d533ccc94253e203": [
+    "Dieser Schlüssel kann ",
+    ["model"],
+    " nicht verwenden. Prüfe sein Projekt in Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Google ist nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.",
+  "17bb8f6e45794990": "Fertige Aufnahmen gehen direkt von diesem Telefon an Google und werden über diesen Schlüssel abgerechnet. Der Schlüssel wird nur auf diesem Telefon gespeichert.",
+  "0c137c1eb953710f": ["Speichern und ", ["provider"], " verwenden"],
+  "d835449b1fe406fe": ["Schlüssel in ", ["product"], " erstellen"],
+  "5b680f43337dd9b0": "Gemini hat deinen API-Schlüssel abgelehnt. Ersetze ihn unter Einstellungen → Spracheingabe.",
+  "776a6bd5e39cf11c": "Das Ratenlimit oder Kontingent von Gemini ist erreicht. Prüfe dein Guthaben in Google AI Studio und versuch es dann erneut.",
+  "1cb4fc300697eade": "Gemini Transcribe ist für diesen API-Schlüssel nicht verfügbar.",
+  "9263f08ddb5f5b60": "Gemini ist gerade nicht verfügbar. Versuch es erneut.",
+  "ce41dda0e78e729a": "Gemini konnte diese Aufnahme nicht transkribieren.",
+  "81909f7a6f1a58cd": "Gemini hat eine Antwort gesendet, die Halo nicht lesen konnte.",
+  "89dd56beced2fb83": "Gemini hat zu lange gebraucht. Versuch es erneut.",
+  "7f5ba0df57ece99d": "Gemini ist nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.",
+  "85c9c4821264c68d": "Gemini kann dieses Aufnahmeformat nicht lesen.",
+  "b1f9ee7554be61fc": "Diese Aufnahme ist zu groß, um sie an Gemini zu senden."
 }

@@ -14370,8 +14370,56 @@
     " % använt vid det här laget"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " körs"], "other": [["count"], " körs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körs"],
+        "other": [["count"], " körs"]
+      }
+    ]
   ],
   "0f730fc868df034c": ["Agent ", ["title"], ", i ", ["chat"]],
-  "8247c9206dca8e1a": "Öppnar den här agentens chatt."
+  "8247c9206dca8e1a": "Öppnar den här agentens chatt.",
+  "e2f62104d1427b55": ["Kunde inte spara inställningen för ", ["provider"]],
+  "21713861e20ca7df": "Kontrollera enhetens lagring och försök igen.",
+  "96754178fae1b2f2": "Skicka färdiga inspelningar från den här telefonen till Google.",
+  "176ddb365bb2ac59": [
+    "Lägg till din API-nyckel för ",
+    ["provider"],
+    " för att transkribera med Google."
+  ],
+  "3f3cfe8fe421de0c": "Skicka mikrofonljud till Google?",
+  "52c4b70434ff7c3d": [
+    "Färdiga inspelningar skickas direkt från den här telefonen till ",
+    ["model"],
+    " med din API-nyckel. Välj Den här enheten för att sluta dela."
+  ],
+  "764a1d5c4479850b": "Smart städning",
+  "9450111c3d7189b4": "Tar bort utfyllnadsord och tillämpar korrigeringar du säger. Den kan också agera på fraser som ”ta bort sista meningen”.",
+  "5b0a41a3a0a0caba": "Byt API-nyckel",
+  "dbdc6724e0998dd7": "Ta bort API-nyckel",
+  "15ceddde5eb3d04d": ["Ta bort API-nyckeln för ", ["provider"], " från den här telefonen?"],
+  "d27e6691f8dbd688": "Dikteringen går tillbaka till Den här enheten.",
+  "ad2195943ab90672": "Kunde inte använda den här API-nyckeln",
+  "6ff78033d7e202a2": "Google avvisade nyckeln. Kontrollera att du kopierade hela.",
+  "d533ccc94253e203": [
+    "Den här nyckeln kan inte använda ",
+    ["model"],
+    ". Kontrollera dess projekt i Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Kunde inte nå Google. Kontrollera anslutningen och försök igen.",
+  "17bb8f6e45794990": "Färdiga inspelningar skickas direkt från den här telefonen till Google och debiteras den här nyckeln. Nyckeln sparas bara på den här telefonen.",
+  "0c137c1eb953710f": ["Spara och använd ", ["provider"]],
+  "d835449b1fe406fe": ["Skaffa en nyckel i ", ["product"]],
+  "5b680f43337dd9b0": "Gemini avvisade din API-nyckel. Byt den under Inställningar → Röst.",
+  "776a6bd5e39cf11c": "Geminis hastighetsgräns eller kvot har nåtts. Kontrollera dina krediter i Google AI Studio och försök igen.",
+  "1cb4fc300697eade": "Gemini Transcribe är inte tillgängligt för den här API-nyckeln.",
+  "9263f08ddb5f5b60": "Gemini är inte tillgängligt just nu. Försök igen.",
+  "ce41dda0e78e729a": "Gemini kunde inte transkribera den här inspelningen.",
+  "81909f7a6f1a58cd": "Gemini skickade ett svar som Halo inte kunde läsa.",
+  "89dd56beced2fb83": "Gemini tog för lång tid att svara. Försök igen.",
+  "7f5ba0df57ece99d": "Kunde inte nå Gemini. Kontrollera anslutningen och försök igen.",
+  "85c9c4821264c68d": "Gemini kan inte läsa det här inspelningsformatet.",
+  "b1f9ee7554be61fc": "Den här inspelningen är för stor för att skicka till Gemini."
 }

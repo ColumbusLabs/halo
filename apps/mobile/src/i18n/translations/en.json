@@ -14296,8 +14296,52 @@
     "% used by now"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " running"], "other": [["count"], " running"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " running"],
+        "other": [["count"], " running"]
+      }
+    ]
   ],
   "0f730fc868df034c": ["Agent ", ["title"], ", in ", ["chat"]],
-  "8247c9206dca8e1a": "Opens this agent's chat."
+  "8247c9206dca8e1a": "Opens this agent's chat.",
+  "e2f62104d1427b55": ["Could not save the ", ["provider"], " setting"],
+  "21713861e20ca7df": "Check device storage and try again.",
+  "96754178fae1b2f2": "Send finished recordings from this phone to Google.",
+  "176ddb365bb2ac59": ["Add your ", ["provider"], " API key to transcribe with Google."],
+  "3f3cfe8fe421de0c": "Send microphone audio to Google?",
+  "52c4b70434ff7c3d": [
+    "Finished recordings go straight from this phone to ",
+    ["model"],
+    " using your API key. Select This device to stop sharing."
+  ],
+  "764a1d5c4479850b": "Smart cleanup",
+  "9450111c3d7189b4": "Removes filler words and applies spoken corrections. It may also act on phrases like “delete the last sentence.”",
+  "5b0a41a3a0a0caba": "Replace API key",
+  "dbdc6724e0998dd7": "Remove API key",
+  "15ceddde5eb3d04d": ["Remove the ", ["provider"], " API key from this phone?"],
+  "d27e6691f8dbd688": "Dictation switches back to This device.",
+  "ad2195943ab90672": "Could not use this API key",
+  "6ff78033d7e202a2": "Google rejected this key. Check that you copied all of it.",
+  "d533ccc94253e203": [
+    "This key can’t use ",
+    ["model"],
+    ". Check its project in Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Couldn’t reach Google. Check your connection and try again.",
+  "17bb8f6e45794990": "Finished recordings go straight from this phone to Google, billed to this key. The key is stored only on this phone.",
+  "0c137c1eb953710f": ["Save and use ", ["provider"]],
+  "d835449b1fe406fe": ["Get a key in ", ["product"]],
+  "5b680f43337dd9b0": "Gemini rejected your API key. Replace it in Settings → Voice.",
+  "776a6bd5e39cf11c": "Gemini’s rate limit or quota was reached. Check your credits in Google AI Studio, then retry.",
+  "1cb4fc300697eade": "Gemini Transcribe isn’t available for this API key.",
+  "9263f08ddb5f5b60": "Gemini is unavailable right now. Try again.",
+  "ce41dda0e78e729a": "Gemini couldn’t transcribe this recording.",
+  "81909f7a6f1a58cd": "Gemini sent a response Halo couldn’t read.",
+  "89dd56beced2fb83": "Gemini took too long to respond. Try again.",
+  "7f5ba0df57ece99d": "Couldn’t reach Gemini. Check your connection and try again.",
+  "85c9c4821264c68d": "Gemini can’t read this recording format.",
+  "b1f9ee7554be61fc": "This recording is too large to send to Gemini."
 }

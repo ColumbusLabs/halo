@@ -14517,9 +14517,53 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " em execução"], "other": [["count"], " em execução"] }
+      {
+        "one": [["count"], " em execução"],
+        "other": [["count"], " em execução"]
+      }
     ]
   ],
   "0f730fc868df034c": ["Agente ", ["title"], ", em ", ["chat"]],
-  "8247c9206dca8e1a": "Abre o chat deste agente."
+  "8247c9206dca8e1a": "Abre o chat deste agente.",
+  "e2f62104d1427b55": ["Não foi possível salvar a configuração do ", ["provider"]],
+  "21713861e20ca7df": "Verifique o armazenamento do dispositivo e tente novamente.",
+  "96754178fae1b2f2": "Envie as gravações concluídas deste telefone para o Google.",
+  "176ddb365bb2ac59": [
+    "Adicione sua chave de API do ",
+    ["provider"],
+    " para transcrever com o Google."
+  ],
+  "3f3cfe8fe421de0c": "Enviar o áudio do microfone para o Google?",
+  "52c4b70434ff7c3d": [
+    "As gravações concluídas vão direto deste telefone para o ",
+    ["model"],
+    " usando sua chave de API. Selecione Este dispositivo para parar de compartilhar."
+  ],
+  "764a1d5c4479850b": "Limpeza inteligente",
+  "9450111c3d7189b4": "Remove palavras de preenchimento e aplica correções faladas. Também pode agir em frases como “apague a última frase”.",
+  "5b0a41a3a0a0caba": "Substituir chave de API",
+  "dbdc6724e0998dd7": "Remover chave de API",
+  "15ceddde5eb3d04d": ["Remover a chave de API do ", ["provider"], " deste telefone?"],
+  "d27e6691f8dbd688": "O ditado volta para Este dispositivo.",
+  "ad2195943ab90672": "Não foi possível usar esta chave de API",
+  "6ff78033d7e202a2": "O Google recusou esta chave. Verifique se você a copiou inteira.",
+  "d533ccc94253e203": [
+    "Esta chave não pode usar o ",
+    ["model"],
+    ". Verifique o projeto dela no Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Não foi possível acessar o Google. Verifique sua conexão e tente novamente.",
+  "17bb8f6e45794990": "As gravações concluídas vão direto deste telefone para o Google e são cobradas nesta chave. A chave fica armazenada só neste telefone.",
+  "0c137c1eb953710f": ["Salvar e usar o ", ["provider"]],
+  "d835449b1fe406fe": ["Obter uma chave no ", ["product"]],
+  "5b680f43337dd9b0": "O Gemini recusou sua chave de API. Substitua-a em Configurações → Voz.",
+  "776a6bd5e39cf11c": "O limite de uso ou a cota do Gemini foi atingido. Verifique seus créditos no Google AI Studio e tente novamente.",
+  "1cb4fc300697eade": "O Gemini Transcribe não está disponível para esta chave de API.",
+  "9263f08ddb5f5b60": "O Gemini está indisponível no momento. Tente novamente.",
+  "ce41dda0e78e729a": "O Gemini não conseguiu transcrever esta gravação.",
+  "81909f7a6f1a58cd": "O Gemini enviou uma resposta que o Halo não conseguiu ler.",
+  "89dd56beced2fb83": "O Gemini demorou demais para responder. Tente novamente.",
+  "7f5ba0df57ece99d": "Não foi possível acessar o Gemini. Verifique sua conexão e tente novamente.",
+  "85c9c4821264c68d": "O Gemini não consegue ler este formato de gravação.",
+  "b1f9ee7554be61fc": "Esta gravação é grande demais para enviar ao Gemini."
 }
