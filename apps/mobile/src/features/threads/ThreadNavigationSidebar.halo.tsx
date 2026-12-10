@@ -51,6 +51,8 @@ export interface HaloThreadNavigationSidebarProps {
   readonly showProjectGroups?: boolean;
   readonly expandedProjects?: ReadonlySet<string>;
   readonly onToggleProject?: (key: string) => void;
+  readonly collapsedSections?: ReadonlySet<string>;
+  readonly onToggleSection?: (key: string) => void;
   /** How the iPhone Chat tab lists conversations; defaults to inside their projects. */
   readonly organization?: DrawerOrganization;
   readonly phoneDrawer?: boolean;
@@ -268,9 +270,10 @@ export function useHaloThreadNavigationDrawer(input: {
   );
   const expandedProjects = props.expandedProjects ?? localExpandedProjects;
   const [showAllProjects, setShowAllProjects] = useState<ReadonlySet<string>>(() => new Set());
-  const [collapsedDrawerSections, setCollapsedDrawerSections] = useState<ReadonlySet<string>>(
+  const [localCollapsedDrawerSections, setCollapsedDrawerSections] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const collapsedDrawerSections = props.collapsedSections ?? localCollapsedDrawerSections;
 
   // Upstream's anchor doesn't know Halo's project rows; a list holding them never anchors.
   const contentPosition = {
@@ -414,13 +417,17 @@ export function useHaloThreadNavigationDrawer(input: {
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ expanded }}
-        onPress={() =>
+        onPress={() => {
+          if (props.onToggleSection) {
+            props.onToggleSection(key);
+            return;
+          }
           setCollapsedDrawerSections((current) => {
             const next = new Set(current);
             if (!next.delete(key)) next.add(key);
             return next;
-          })
-        }
+          });
+        }}
         className={cn(
           "min-h-11 flex-row items-center gap-2 px-3 active:opacity-60",
           prominent && "mt-2",

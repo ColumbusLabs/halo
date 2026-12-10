@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, type TextInputInstance, useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 
@@ -27,6 +27,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { armNewChatAutoFocus } from "../threads/newChatAutoFocus.halo";
+import { toggleRememberedKey } from "./chatTabExpansion";
 
 const ORGANIZATIONS: ReadonlyArray<DrawerOrganization> = ["priority", "project", "chronological"];
 const CHAT_BAR_HEIGHT = 52;
@@ -50,7 +51,15 @@ export function HaloChatsScreen() {
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const organization = saved?.drawerOrganization ?? "project";
-  const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(() => new Set());
+  const loaded = AsyncResult.isSuccess(preferences);
+  const expandedProjects = useMemo<ReadonlySet<string>>(
+    () => new Set(saved?.chatTabExpandedProjects),
+    [saved?.chatTabExpandedProjects],
+  );
+  const collapsedSections = useMemo<ReadonlySet<string>>(
+    () => new Set(saved?.chatTabCollapsedSections),
+    [saved?.chatTabCollapsedSections],
+  );
   const [searching, setSearching] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
   const searchOpen = searching || primarySidebarSearchQuery.length > 0;
@@ -145,14 +154,26 @@ export function HaloChatsScreen() {
           phoneDrawer
           organization={organization}
           expandedProjects={expandedProjects}
-          onToggleProject={(key) =>
-            setExpandedProjects((current) => {
-              const next = new Set(current);
-              if (next.has(key)) next.delete(key);
-              else next.add(key);
-              return next;
-            })
-          }
+          onToggleProject={(key) => {
+            if (!loaded) return;
+            void savePreferences({
+              transform: (current) => ({
+                chatTabExpandedProjects: toggleRememberedKey(current.chatTabExpandedProjects, key),
+              }),
+            });
+          }}
+          collapsedSections={collapsedSections}
+          onToggleSection={(key) => {
+            if (!loaded) return;
+            void savePreferences({
+              transform: (current) => ({
+                chatTabCollapsedSections: toggleRememberedKey(
+                  current.chatTabCollapsedSections,
+                  key,
+                ),
+              }),
+            });
+          }}
           listBottomInset={barClearance}
         />
       </WorkspaceTabsContext>
