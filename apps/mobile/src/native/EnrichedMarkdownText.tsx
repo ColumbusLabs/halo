@@ -29,6 +29,7 @@ import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../lib/appState";
 import { PacedEnrichedMarkdown } from "./PacedEnrichedMarkdown.halo";
+import { useHaloStreamingLinkUrls } from "./streamingMarkdownFastPath.halo";
 import { Menu } from "../components/ui/Menu";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
@@ -321,10 +322,18 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         : "",
     [markdown, textLinkRegex],
   );
-  const linkUrls = textLinkKey
-    ? [...new Set([...parsedLinkUrls, ...textLinkKey.split("\n")])]
-    : parsedLinkUrls;
-  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(linkUrls, props, fileHrefs);
+  const { linkUrls, fileHrefs: stableFileHrefs } = useHaloStreamingLinkUrls({
+    markdown,
+    parsedLinkUrls,
+    textLinkKey,
+    fileHrefs,
+    preextract: props.revealKey !== undefined,
+  });
+  const { linkVariants, linkPillContent } = useEnrichedLinkVariants(
+    linkUrls,
+    props,
+    stableFileHrefs,
+  );
   const linkRecognition = useMemo(() => ({ text: textLinkRegex ?? undefined }), [textLinkRegex]);
   const [activeMenu, setActiveMenu] = useState<{
     url: string;
@@ -411,28 +420,39 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     () => ({ ...baseMarkdownStyle, linkVariants }),
     [baseMarkdownStyle, linkVariants],
   );
-  const renderers = {
-    image: renderImage
-      ? (block: MarkdownImageBlock) => {
-          const element = renderImage({
-            href: block.url,
-            alt: block.altText || null,
-            title: block.title || null,
-          });
-          return isValidElement(element) ? element : undefined;
-        }
-      : undefined,
-    code: (block: MarkdownCodeBlock) =>
-      codeBlockElement(
-        block,
-        props.textStyle,
-        baseMarkdownStyle,
-        mathEnabled,
-        themeAppearance,
-        accessibilityLabels,
-        selectionMenuConfig,
-      ),
-  };
+  const renderers = useMemo(
+    () => ({
+      image: renderImage
+        ? (block: MarkdownImageBlock) => {
+            const element = renderImage({
+              href: block.url,
+              alt: block.altText || null,
+              title: block.title || null,
+            });
+            return isValidElement(element) ? element : undefined;
+          }
+        : undefined,
+      code: (block: MarkdownCodeBlock) =>
+        codeBlockElement(
+          block,
+          props.textStyle,
+          baseMarkdownStyle,
+          mathEnabled,
+          themeAppearance,
+          accessibilityLabels,
+          selectionMenuConfig,
+        ),
+    }),
+    [
+      renderImage,
+      props.textStyle,
+      baseMarkdownStyle,
+      mathEnabled,
+      themeAppearance,
+      accessibilityLabels,
+      selectionMenuConfig,
+    ],
+  );
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =

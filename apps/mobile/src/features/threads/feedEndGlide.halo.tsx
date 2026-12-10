@@ -1,5 +1,12 @@
-import { useEffect, type ComponentPropsWithRef } from "react";
-import type { NativeScrollEvent } from "react-native";
+import {
+  createElement,
+  useEffect,
+  useState,
+  type ComponentPropsWithRef,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { Platform, type NativeScrollEvent, type ViewProps } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   runOnJS,
@@ -17,19 +24,112 @@ import Animated, {
 import { haloRevealActivity } from "../../native/revealActivity.halo";
 import { type FeedScrollSample, feedGlideShift } from "./feedEndGlideDistance.halo";
 
-// While a reply rolls in, the list snaps to its end each time the reply grows a line. The feed
-// shifts back by each snap and lets the shift run out on the UI thread, so the reply glides up
-// the way it does in Claude instead of stepping a line at a time. Scroll position and end
-// following stay the list's own.
+// While a reply rolls in, LegendList snaps to its end each time the reply grows a line. On iOS,
+// `HaloFeedScrollSmoother` intercepts that jump synchronously inside UIScrollView's `bounds` KVO
+// callback (same CATransaction) and decays a `sublayerTransform` on Fabric's content container at
+// 120Hz via CADisplayLink. Older native binaries without that view fall back to the JS glide.
 
 /** Leftover shifts add up but never past this; longer jumps are deliberate and stay. */
 const FEED_GLIDE_MAX_SHIFT = 240;
-// Exponential decay with a time constant near 100 ms, measured from Claude's iOS feed. Each
+// Exponential decay with a time constant near 95 ms, measured from Claude's iOS feed. Each
 // frame's step is capped, so a stall while new rows mount pauses the glide instead of using it up.
-const FEED_GLIDE_TIME_CONSTANT_MS = 100;
+const FEED_GLIDE_TIME_CONSTANT_MS = 95;
 const FEED_GLIDE_MAX_FRAME_MS = 1000 / 60;
-// The last lines of a reveal land a few frames after its leaf reports done.
-const FEED_GLIDE_GRACE_MS = 600;
+// Covers the brief gap between server chunks and the last line landing after a leaf reports done.
+const FEED_GLIDE_GRACE_MS = 800;
+
+interface HaloFeedScrollSmootherNativeProps extends ViewProps {
+  readonly enabled: boolean;
+  readonly armed: boolean;
+  readonly maxShift: number;
+  readonly timeConstantMs: number;
+}
+
+let resolvedFeedScrollSmootherView:
+  | ComponentType<HaloFeedScrollSmootherNativeProps>
+  | null
+  | undefined;
+
+function resolveFeedScrollSmootherView(): ComponentType<HaloFeedScrollSmootherNativeProps> | null {
+  if (resolvedFeedScrollSmootherView !== undefined) return resolvedFeedScrollSmootherView;
+  if (Platform.OS !== "ios") {
+    resolvedFeedScrollSmootherView = null;
+    return null;
+  }
+  try {
+    const expo = require("expo") as typeof import("expo");
+    const module = expo.requireOptionalNativeModule<{
+      readonly ViewPrototypes?: { readonly HaloNativeControls_FeedScrollSmoother?: unknown };
+    }>("HaloNativeControls");
+    if (!module?.ViewPrototypes?.HaloNativeControls_FeedScrollSmoother) {
+      resolvedFeedScrollSmootherView = null;
+      return null;
+    }
+    resolvedFeedScrollSmootherView = expo.requireNativeView<HaloFeedScrollSmootherNativeProps>(
+      "HaloNativeControls",
+      "FeedScrollSmoother",
+    );
+  } catch {
+    resolvedFeedScrollSmootherView = null;
+  }
+  return resolvedFeedScrollSmootherView;
+}
+
+const SMOOTHER_HOST_STYLE = { flex: 1 } as const;
+
+function useRevealGlideArmedState(): boolean {
+  const [armed, setArmed] = useState(() => haloRevealActivity.isAnyActive());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors reveal activity, kept outside React, into the native smoother's armed prop
+  useEffect(() => {
+    let disarm: ReturnType<typeof setTimeout> | null = null;
+    const sync = () => {
+      if (haloRevealActivity.isAnyActive()) {
+        if (disarm !== null) {
+          clearTimeout(disarm);
+          disarm = null;
+        }
+        setArmed(true);
+      } else if (disarm === null) {
+        disarm = setTimeout(() => {
+          disarm = null;
+          setArmed(false);
+        }, FEED_GLIDE_GRACE_MS);
+      }
+    };
+    sync();
+    const unsubscribe = haloRevealActivity.subscribe(sync);
+    return () => {
+      unsubscribe();
+      if (disarm !== null) clearTimeout(disarm);
+    };
+  }, []);
+  return armed;
+}
+
+/**
+ * Wraps `NativeScrollViewMarker` on iOS so the native `FeedScrollSmoother` sits outside
+ * `ScrollViewMarker` (preserving its single-direct-child ScrollView invariant) and smoothly
+ * compensates programmatic end-following snaps synchronously in UIKit.
+ */
+export function HaloFeedScrollSmootherHost(props: { readonly children: ReactNode }) {
+  const NativeSmoother = resolveFeedScrollSmootherView();
+  const reduceMotion = useReducedMotion();
+  const armed = useRevealGlideArmedState();
+  if (!NativeSmoother) {
+    return <>{props.children}</>;
+  }
+  return createElement(
+    NativeSmoother,
+    {
+      enabled: !reduceMotion,
+      armed,
+      maxShift: FEED_GLIDE_MAX_SHIFT,
+      timeConstantMs: FEED_GLIDE_TIME_CONSTANT_MS,
+      style: SMOOTHER_HOST_STYLE,
+    },
+    props.children,
+  );
+}
 
 const NATIVE_SCROLL_EVENT_NAMES = [
   "onScroll",
@@ -40,8 +140,7 @@ const NATIVE_SCROLL_EVENT_NAMES = [
 ];
 
 /**
- * Arms the glide while a reply reveals, and briefly after, so its last lines glide too. Arming
- * starts the glide's frame callback, which stops once disarmed and settled.
+ * Fallback arming for older native binaries without `FeedScrollSmoother`.
  */
 function useRevealGlideArming(
   armed: SharedValue<boolean>,
@@ -80,10 +179,7 @@ interface ScrollEventSubscription {
   };
 }
 
-/** The thread feed's scroll view, gliding the reply up while it reveals. */
-export function HaloGlidingFeedScrollView(
-  props: ComponentPropsWithRef<typeof Animated.ScrollView>,
-) {
+function FallbackGlidingFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
   const { ref: forwardedRef, style, ...rest } = props;
   const animatedRef = useAnimatedRef<Animated.ScrollView>();
   const glide = useSharedValue(0);
@@ -99,7 +195,6 @@ export function HaloGlidingFeedScrollView(
   }, false);
   const setGlideFramesActive = glideFrames.setActive;
   useRevealGlideArming(armed, setGlideFramesActive);
-  // Checked again on the JS thread: a reveal may have re-armed the glide since this was queued.
   const stopGlideFramesIfIdle = () => {
     if (!armed.value && glide.value === 0) setGlideFramesActive(false);
   };
@@ -117,6 +212,7 @@ export function HaloGlidingFeedScrollView(
     const name = event.eventName;
     if (name.endsWith("onScrollBeginDrag") || name.endsWith("onMomentumScrollBegin")) {
       userScrolling.set(true);
+      if (glide.value !== 0) glide.set(0);
     } else if (name.endsWith("onScrollEndDrag") || name.endsWith("onMomentumScrollEnd")) {
       userScrolling.set(false);
     }
@@ -139,9 +235,8 @@ export function HaloGlidingFeedScrollView(
       viewportHeight: event.layoutMeasurement.height,
       insetBottom: event.contentInset.bottom,
       maxShift: FEED_GLIDE_MAX_SHIFT,
+      gliding: glide.value > 0,
     });
-    // A move back toward the start only cancels a glide still running, as when a sent message
-    // holds the top; on its own it would drag the feed past where the list put it.
     const current = glide.value;
     if (shift === 0 || (shift < 0 && current <= 0)) return;
     glide.set(
@@ -167,4 +262,17 @@ export function HaloGlidingFeedScrollView(
     else if (forwardedRef) forwardedRef.current = node;
   };
   return <Animated.ScrollView {...rest} ref={setRef} style={[style, glideStyle]} />;
+}
+
+/**
+ * The thread feed's scroll view. When the native `FeedScrollSmoother` host is present on iOS, it
+ * renders `<Animated.ScrollView>` directly with zero JS/Reanimated scroll overhead.
+ */
+export function HaloGlidingFeedScrollView(
+  props: ComponentPropsWithRef<typeof Animated.ScrollView>,
+) {
+  if (resolveFeedScrollSmootherView() !== null) {
+    return <Animated.ScrollView {...props} />;
+  }
+  return <FallbackGlidingFeedScrollView {...props} />;
 }

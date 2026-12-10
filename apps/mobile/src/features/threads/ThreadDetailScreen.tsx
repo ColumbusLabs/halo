@@ -282,6 +282,8 @@ export interface ThreadDetailScreenProps {
   readonly contentPresentation: ThreadContentPresentation;
   /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
   readonly syncing?: boolean;
+  /** Halo: true once the thread has received a live snapshot (not stale cache). */
+  readonly detailLive?: boolean;
   readonly screenTone: StatusTone;
   readonly connectionError: string | null;
   readonly environmentLabel: string | null;
@@ -1782,6 +1784,7 @@ function ThreadDetailBody(
                     }
                     contentPresentation={props.contentPresentation}
                     syncing={props.syncing}
+                    detailLive={props.detailLive}
                     threadTitle={props.selectedThread.title}
                     latestRun={props.activityRun}
                     activityPauseLabel={activityPauseLabel}

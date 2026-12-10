@@ -56,4 +56,45 @@ describe("createFreshReplyRows", () => {
     fresh.open("b", threadB);
     expect(fresh.itemType("b", threadB, 1, "reply-b", none)).toBeUndefined();
   });
+
+  it("absorbs rows synced while detail is stale before treating live tail replies as fresh", () => {
+    const fresh = createFreshReplyRows();
+    const cached = [message("user-1"), message("reply-1")];
+    fresh.open("t", cached, false);
+
+    const synced = [...cached, message("user-2"), message("reply-2")];
+    fresh.open("t", synced, true);
+    expect(fresh.itemType("t", synced, 3, "reply-2", none)).toBeUndefined();
+
+    const live = [...synced, message("reply-3")];
+    expect(fresh.itemType("t", live, 4, "reply-3", none)).toBe(HALO_FRESH_REPLY_ITEM_TYPE);
+  });
+
+  it("re-arms sync absorption on reconnect without dropping existing fresh tail reply types", () => {
+    const fresh = createFreshReplyRows();
+    const initial = [message("user-1"), message("reply-1")];
+    fresh.open("t", initial, true);
+
+    // A live tail reply arrives and graduates.
+    const withLive = [...initial, message("reply-2")];
+    expect(fresh.itemType("t", withLive, 2, "reply-2", none)).toBe(HALO_FRESH_REPLY_ITEM_TYPE);
+    expect(fresh.settle("reply-2")).toBe(true);
+    const graduated = new Set(["reply-2"]);
+
+    // Thread backgrounds (detailLive -> false), then returns with a catch-up reply.
+    fresh.open("t", withLive, false);
+    expect(fresh.itemType("t", withLive, 2, "reply-2", graduated)).toBe(
+      `${HALO_FRESH_REPLY_ITEM_TYPE}:reply-2`,
+    );
+    const afterReconnect = [...withLive, message("reply-3")];
+    fresh.open("t", afterReconnect, true);
+    expect(fresh.itemType("t", afterReconnect, 2, "reply-2", graduated)).toBe(
+      `${HALO_FRESH_REPLY_ITEM_TYPE}:reply-2`,
+    );
+    expect(fresh.itemType("t", afterReconnect, 3, "reply-3", graduated)).toBeUndefined();
+
+    // Next live reply after resync gets a fresh type again.
+    const nextLive = [...afterReconnect, message("reply-4")];
+    expect(fresh.itemType("t", nextLive, 4, "reply-4", graduated)).toBe(HALO_FRESH_REPLY_ITEM_TYPE);
+  });
 });

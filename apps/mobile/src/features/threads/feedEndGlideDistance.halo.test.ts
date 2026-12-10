@@ -36,6 +36,28 @@ describe("feedGlideShift", () => {
     expect(settle).toBe(-21);
   });
 
+  it("keeps gliding through rapid multi-line bursts while already gliding within maxShift of the end", () => {
+    expect(
+      feedGlideShift({
+        previous: { offset: 1_204, contentHeight: 2_000 },
+        next: { offset: 1_225, contentHeight: 2_021 },
+        ...viewport,
+        gliding: true,
+      }),
+    ).toBe(21);
+  });
+
+  it("does not start a new glide from rest for an offset change above the end", () => {
+    expect(
+      feedGlideShift({
+        previous: { offset: 1_160, contentHeight: 2_000 },
+        next: { offset: 1_181, contentHeight: 2_000 },
+        ...viewport,
+        gliding: false,
+      }),
+    ).toBe(0);
+  });
+
   it("leaves a reader above the end alone", () => {
     expect(
       feedGlideShift({

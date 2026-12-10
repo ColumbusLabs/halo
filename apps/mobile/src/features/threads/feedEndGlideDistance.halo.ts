@@ -1,14 +1,16 @@
-const FEED_GLIDE_AT_END_TOLERANCE = 4;
-
 export interface FeedScrollSample {
   readonly offset: number;
   readonly contentHeight: number;
 }
 
+const START_END_TOLERANCE_PT = 4;
+
 /**
- * How far the list moved the feed on its own at its end, signed, or 0. Snaps toward the end as a
- * reply grows count, and so do the snaps back while a just-sent message holds the top and the
- * space below it shrinks line by line. Jumps longer than `maxShift` are deliberate and stay.
+ * How far an end-following scroll just jumped, in points.
+ *
+ * Starting a new glide requires being anchored at the end (tight 4pt tolerance) so MVCP reflow
+ * adjustments above the end do not trigger false glides. Once gliding (`gliding: true`), the end
+ * band widens to `maxShift` so rapid multi-line bursts keep gliding seamlessly.
  */
 export function feedGlideShift(input: {
   readonly previous: FeedScrollSample | null;
@@ -16,13 +18,17 @@ export function feedGlideShift(input: {
   readonly viewportHeight: number;
   readonly insetBottom: number;
   readonly maxShift: number;
+  readonly gliding?: boolean;
 }): number {
   "worklet";
-  const { previous, next } = input;
-  if (previous === null) return 0;
-  const moved = next.offset - previous.offset;
+  if (!input.previous) return 0;
+  const moved = input.next.offset - input.previous.offset;
   if (moved === 0 || Math.abs(moved) > input.maxShift) return 0;
-  const end = next.contentHeight + input.insetBottom - input.viewportHeight;
-  if (next.offset < end - FEED_GLIDE_AT_END_TOLERANCE) return 0;
-  return moved;
+  const end = input.next.contentHeight + input.insetBottom - input.viewportHeight;
+  const previousEnd = input.previous.contentHeight + input.insetBottom - input.viewportHeight;
+  const nearEnd = input.gliding
+    ? input.next.offset >= end - input.maxShift
+    : input.next.offset >= end - START_END_TOLERANCE_PT ||
+      input.previous.offset >= previousEnd - START_END_TOLERANCE_PT;
+  return nearEnd ? moved : 0;
 }

@@ -302,17 +302,17 @@ export function reconcileRevealOffset(
 }
 
 export const REVEAL_TICK_MS = 33;
-const STREAM_MIN_WPS = 16;
-const STREAM_BASE_WPS = 16;
-const STREAM_CATCHUP_PER_WORD = 1.35;
-const STREAM_MAX_WPS = 90;
+const STREAM_MIN_WPS = 20;
+const STREAM_BASE_WPS = 20;
+const STREAM_CATCHUP_PER_WORD = 1.0;
+const STREAM_MAX_WPS = 72;
 const DRAIN_MIN_WPS = 28;
 const DRAIN_BASE_WPS = 28;
 const DRAIN_CATCHUP_PER_WORD = 2.0;
 const DRAIN_MAX_WPS = 150;
 export const MAX_DRAIN_SECONDS = 1.3;
 const CODE_SPEED_MULTIPLIER = 2.5;
-const RATE_SMOOTHING_HZ = 8;
+const RATE_SMOOTHING_HZ = 5;
 const MAX_DT_MS = 100;
 
 export interface RevealState {
@@ -466,6 +466,13 @@ export function advanceRevealState(state: RevealState, dtMs: number): RevealStat
 export interface RevealProgress {
   readonly revealedOffset: number;
   readonly completed: boolean;
+  /** Identifies one mount of a thread feed so returning to a chat later never replays a stale offset. */
+  readonly visitId?: number | undefined;
+}
+
+let nextVisitId = 1;
+export function nextHaloRevealVisitId(): number {
+  return nextVisitId++;
 }
 
 export interface RevealProgressCache {
@@ -505,6 +512,8 @@ export interface LiveRevealMessage {
 export interface LiveRevealBaseline {
   readonly threadKey: string | null;
   readonly seeded: boolean;
+  /** False while showing cached messages before the first live snapshot lands. */
+  readonly liveSettled: boolean;
   readonly initialIds: ReadonlySet<string>;
   readonly latestCreatedAtMs: number | null;
   readonly threadStartedEmpty: boolean;
@@ -513,6 +522,7 @@ export interface LiveRevealBaseline {
 export const EMPTY_LIVE_REVEAL_BASELINE: LiveRevealBaseline = {
   threadKey: null,
   seeded: false,
+  liveSettled: false,
   initialIds: new Set(),
   latestCreatedAtMs: null,
   threadStartedEmpty: false,
@@ -528,8 +538,9 @@ function latestCreatedAt(messages: ReadonlyArray<LiveRevealMessage>): number | n
 }
 
 /**
- * Seeds the baseline from the first messages a thread shows. A feed that loads empty first waits
- * for its messages; only a brand-new exchange leaves its assistant reply out, so it animates.
+ * Seeds the baseline from the first live messages a thread shows. Cached messages shown while
+ * syncing absorb into the baseline until the first live snapshot lands, so opening a chat from a
+ * notification or switching into an updated chat never collapses already-received replies to word 1.
  * Returns `previous` when nothing changes.
  */
 export function updateLiveRevealBaseline(
@@ -537,37 +548,68 @@ export function updateLiveRevealBaseline(
   threadKey: string,
   messages: () => ReadonlyArray<LiveRevealMessage>,
   nowMs: number = Date.now(),
+  detailLive: boolean = true,
 ): LiveRevealBaseline {
-  if (previous.threadKey === threadKey && previous.seeded) return previous;
-  const current =
-    previous.threadKey === threadKey
-      ? previous
-      : { ...EMPTY_LIVE_REVEAL_BASELINE, threadKey, initialIds: new Set<string>() };
+  if (previous.threadKey === threadKey && previous.seeded && previous.liveSettled && detailLive) {
+    return previous;
+  }
+  const sameThread = previous.threadKey === threadKey;
+  const current = sameThread
+    ? previous
+    : { ...EMPTY_LIVE_REVEAL_BASELINE, threadKey, initialIds: new Set<string>() };
   const shown = messages();
-  if (shown.length === 0) return current;
+  if (shown.length === 0) {
+    if (!detailLive && current.liveSettled) {
+      return { ...current, liveSettled: false };
+    }
+    return current;
+  }
+  const wasSyncingCache = sameThread && previous.seeded && !previous.liveSettled;
+  const syncDeliveredAssistant =
+    wasSyncingCache &&
+    shown.some((message) => message.role === "assistant" && !previous.initialIds.has(message.id));
   const history =
+    !detailLive ||
+    syncDeliveredAssistant ||
     shown.length > 2 ||
     shown.some((message) => {
       const time = Date.parse(message.createdAt);
       return !Number.isFinite(time) || nowMs - time >= LIVE_REVEAL_FRESH_WINDOW_MS;
     });
   if (history) {
+    const allKnown =
+      sameThread &&
+      previous.seeded &&
+      shown.every((message) => previous.initialIds.has(message.id));
+    if (allKnown && previous.liveSettled === detailLive && !previous.threadStartedEmpty) {
+      return previous;
+    }
+    const mergedIds = sameThread ? new Set(previous.initialIds) : new Set<string>();
+    for (const message of shown) mergedIds.add(message.id);
+    const nextLatest = latestCreatedAt(shown);
+    const mergedLatest =
+      sameThread && previous.latestCreatedAtMs !== null
+        ? nextLatest === null
+          ? previous.latestCreatedAtMs
+          : Math.max(previous.latestCreatedAtMs, nextLatest)
+        : nextLatest;
     return {
       threadKey,
       seeded: true,
-      initialIds: new Set(shown.map((message) => message.id)),
-      latestCreatedAtMs: latestCreatedAt(shown),
+      liveSettled: detailLive,
+      initialIds: mergedIds,
+      latestCreatedAtMs: mergedLatest,
       threadStartedEmpty: false,
     };
   }
+  const userIds = shown.filter((message) => message.role === "user").map((message) => message.id);
   // No time floor: a new thread has no earlier history to load, and the user's message can carry
   // the device clock while the reply carries the server's.
   return {
     threadKey,
     seeded: true,
-    initialIds: new Set(
-      shown.filter((message) => message.role === "user").map((message) => message.id),
-    ),
+    liveSettled: detailLive,
+    initialIds: new Set(userIds),
     latestCreatedAtMs: null,
     threadStartedEmpty: true,
   };
