@@ -218,6 +218,9 @@ vi.mock("../state/entities", () => ({
 }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
+vi.mock("../features/workspace-hub/haloWorkspacePages", () => ({
+  openHaloWorkspacePage: () => false,
+}));
 vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));
 vi.mock("../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThread: null }),
@@ -1363,6 +1366,7 @@ describe("ThreadInlineFilePreview playback", () => {
       }
       await act(async () => button.click());
       expect(audio.player.play).toHaveBeenCalledTimes(isLoaded ? 2 : 1);
+      audio.refresh.mockResolvedValue("https://example.com/sound.mp3");
       audio.status = { ...audio.status, isLoaded: true, didJustFinish: true, currentTime: 10 };
       await act(async () =>
         root!.render(createElement(ThreadInlineFilePreview, { ...preview.props })),
