@@ -14519,5 +14519,7 @@
       "plural",
       { "one": [["count"], " em execução"], "other": [["count"], " em execução"] }
     ]
-  ]
+  ],
+  "0f730fc868df034c": ["Agente ", ["title"], ", em ", ["chat"]],
+  "8247c9206dca8e1a": "Abre o chat deste agente."
 }

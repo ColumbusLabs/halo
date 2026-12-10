@@ -14371,5 +14371,7 @@
   ],
   "7a101aceb8045610": [
     ["count", "plural", { "one": [["count"], " körs"], "other": [["count"], " körs"] }]
-  ]
+  ],
+  "0f730fc868df034c": ["Agent ", ["title"], ", i ", ["chat"]],
+  "8247c9206dca8e1a": "Öppnar den här agentens chatt."
 }

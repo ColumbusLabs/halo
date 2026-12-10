@@ -22,6 +22,7 @@ import { sortHomeProjectScopes, type HomeProjectScope } from "../home/homeThread
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
 import { useProjectPin } from "../projects/useProjectPin";
 import { openSettings } from "../settings/settings-navigation";
+import type { OpenThread } from "../home/HostPressurePill";
 import {
   chronologicalDrawerItems,
   drawerListOptions,
@@ -31,6 +32,12 @@ import {
   type DrawerProjectItem,
 } from "./drawer-project-items";
 import { LiveActivityVisibleContext } from "./live-activity-dots";
+import { LiveAgentRow, useLiveAgentRows } from "./liveAgentRow.halo";
+import {
+  liveAgentListItemsAreEqual,
+  withLiveAgentRows,
+  type LiveAgentListItem,
+} from "./liveAgentRows.halo";
 import { ThreadListV2ShowMoreRow } from "./thread-list-v2-items";
 import type { SidebarListItem } from "./ThreadNavigationSidebar";
 import {
@@ -56,10 +63,11 @@ interface HaloSidebarHostProps extends HaloThreadNavigationSidebarProps {
   readonly width: number;
   readonly visible: boolean;
   readonly searchQuery: string;
+  readonly onOpenThread: OpenThread;
 }
 
 /** Halo's iPhone chat list adds project, date, and history rows to upstream's sidebar list. */
-type HaloSidebarListItem = SidebarListItem | DrawerProjectItem;
+type HaloSidebarListItem = SidebarListItem | DrawerProjectItem | LiveAgentListItem;
 
 /** A thread row the iPhone chat list shows inside a project folder is indented under it. */
 export interface HaloSidebarRenderInfo {
@@ -172,6 +180,9 @@ export function HaloSidebarClearSearch(props: {
 }
 
 function drawerItemsAreEqual(previous: HaloSidebarListItem, item: HaloSidebarListItem): boolean {
+  if (previous.type === "drawer-agent" && item.type === "drawer-agent") {
+    return liveAgentListItemsAreEqual(previous, item);
+  }
   if (previous.type === "drawer-project" && item.type === "drawer-project") {
     return (
       previous.key === item.key &&
@@ -320,6 +331,24 @@ export function useHaloThreadNavigationDrawer(input: {
       ),
     ];
   }
+  // Browsing the iPhone chat list shows each chat's running agents under it; search does not.
+  const liveAgents = useLiveAgentRows(props.visible && phoneDrawer && browseDrawer);
+  items = withLiveAgentRows(items, liveAgents, (item) => {
+    const thread =
+      item.type === "v2-thread"
+        ? item
+        : (item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread") &&
+            item.item.type === "v2-thread"
+          ? item.item
+          : null;
+    if (thread === null) return null;
+    const shell = thread.item.thread;
+    return {
+      key: scopedThreadKey(shell.environmentId, shell.id),
+      title: shell.title,
+      indented: item.type === "drawer-project-thread",
+    };
+  });
   const shortcutItems = browseDrawer
     ? items.flatMap((item) =>
         item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread"
@@ -407,7 +436,7 @@ export function useHaloThreadNavigationDrawer(input: {
     );
   };
   const renderDrawerItem = (
-    item: DrawerProjectItem,
+    item: DrawerProjectItem | LiveAgentListItem,
     renderListItem: (info: HaloSidebarRenderInfo) => ReactNode,
   ): ReactNode => {
     switch (item.type) {
@@ -566,6 +595,8 @@ export function useHaloThreadNavigationDrawer(input: {
         );
       case "drawer-chrono-thread":
         return <View testID={item.key}>{renderListItem({ item: item.item })}</View>;
+      case "drawer-agent":
+        return <LiveAgentRow item={item} onOpenThread={props.onOpenThread} />;
       case "drawer-history":
         return (
           <Pressable
