@@ -48,7 +48,7 @@ export function HaloAgentsOrchestrator(props: AgentsTarget) {
     <View
       accessible
       accessibilityLabel={gt`Orchestrated by ${{ label }}`}
-      className="mb-4 mt-2 flex-row items-center gap-3 rounded-2xl bg-subtle px-3.5 py-3"
+      className="flex-row items-center gap-3 rounded-2xl bg-subtle px-3.5 py-3"
     >
       <ProviderIcon provider={provider?.driver} iconUrl={provider?.iconUrl} size={28} />
       <View className="min-w-0 flex-1">
@@ -65,7 +65,7 @@ export function HaloAgentsOrchestrator(props: AgentsTarget) {
 
 export function HaloAgentsSectionLabel() {
   return (
-    <Text className="pb-1 text-xs font-t3-bold uppercase tracking-wide text-foreground-muted">
+    <Text className="-mb-2 px-2 text-xs font-t3-bold uppercase tracking-wide text-foreground-muted">
       <T context="agents sheet section">Subagents</T>
     </Text>
   );
