@@ -83,11 +83,13 @@ export function AppBar(props: AppBarProps) {
     (parentRouteName === "Thread" || parentRouteName === "AgentActivity");
   const listBeside = layout.usesSplitView && props.onBackToList !== undefined && !threadParent;
   const rootBack =
-    !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
-      ? props.onBackToList
-      : props.guardBack && props.onBack
-        ? props.onBack
-        : null;
+    ownsInspectorBar && props.onBack
+      ? props.onBack
+      : !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
+        ? props.onBackToList
+        : props.guardBack && props.onBack
+          ? props.onBack
+          : null;
   const { themeVariables } = useAppearancePreferences();
   const { colors } = useControlTheme();
   const usesNativeMailSearchToolbar = useNativeMailSearchToolbar();
@@ -171,7 +173,8 @@ export function AppBar(props: AppBarProps) {
             splitBack === null &&
             !listBeside &&
             !(props.guardBack && props.onBack),
-          ...(props.guardBack ? { gestureEnabled: false } : undefined),
+          // Header options merge, so a guard that ends must turn swipe-back on again.
+          ...(props.guardBack !== undefined ? { gestureEnabled: !props.guardBack } : undefined),
           title: props.title,
           ...(props.titleContent ? { headerTitle: () => props.titleContent } : undefined),
           ...(props.compactTitle

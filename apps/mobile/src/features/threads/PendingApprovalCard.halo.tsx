@@ -409,8 +409,9 @@ function ApprovalTextScroll(props: {
   return (
     <ScrollView
       ref={box}
-      className="max-h-36"
+      className="max-h-36 grow-0"
       nestedScrollEnabled
+      alwaysBounceVertical={false}
       showsVerticalScrollIndicator={false}
       onContentSizeChange={
         props.fromEnd ? () => box.current?.scrollToEnd({ animated: false }) : undefined
