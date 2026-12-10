@@ -35,6 +35,8 @@ import {
 } from "../voice-input/voiceDestination";
 import { LocalModelChoice } from "./VoiceModelSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
+import { GeminiVoiceChoice, GeminiVoiceSection } from "./GeminiVoiceSection.halo";
+import { geminiVoiceAtom } from "../voice-input/geminiVoice.halo";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
@@ -222,6 +224,7 @@ export function SettingsVoiceRouteScreen() {
   const m = useMessages();
   const transcriber = useAtomValue(localVoiceTranscriberAtom);
   const grant = useAtomValue(voiceGrantAtom);
+  const geminiEnabled = useAtomValue(geminiVoiceAtom)?.enabled === true;
   const { environments, isReady } = useEnvironments();
   const grantEnvironment = grant
     ? environments.find(
@@ -298,7 +301,7 @@ export function SettingsVoiceRouteScreen() {
           <ListChoiceRow
             label={gt`This device`}
             description={gt`Audio stays on this device and is transcribed here.`}
-            selected={!grant && !sheetEnvironment}
+            selected={!grant && !sheetEnvironment && !geminiEnabled}
             onPress={() => {
               setCloudSheet(null);
               saveDestination(null);
@@ -317,6 +320,10 @@ export function SettingsVoiceRouteScreen() {
                 onCloudOnly={() => setCloudSheet(environment.environmentId)}
               />
             ))}
+          <GeminiVoiceChoice
+            selected={geminiEnabled && !sheetEnvironment}
+            onChoose={() => setCloudSheet(null)}
+          />
           {isReady && grant && !grantEnvironment ? (
             <ListChoiceRow
               label={gt`Previously selected environment`}
@@ -338,7 +345,8 @@ export function SettingsVoiceRouteScreen() {
             }
           />
         ) : null}
-        {!grant && transcriber === null ? (
+        <GeminiVoiceSection />
+        {!grant && !geminiEnabled && transcriber === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
         ) : null}
         {permission === "ask" || permission === "denied" ? (

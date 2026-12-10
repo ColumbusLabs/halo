@@ -34,6 +34,7 @@ import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { uuidv4 } from "../../lib/uuid";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
+import { disableGeminiVoice, geminiVoiceRouteAtom } from "./geminiVoice.halo";
 import { readVoiceGrant, writeVoiceGrant, type VoiceGrant } from "./voiceGrantStorage";
 
 const storedGrant = Atom.make(Effect.promise(readVoiceGrant)).pipe(Atom.keepAlive);
@@ -64,6 +65,7 @@ export function chooseVoiceDestination(
   model?: CloudSpeechModelId,
 ) {
   choiceRevision++;
+  disableGeminiVoice();
   // A failed change must not leave the old destination armed in this session.
   appAtomRegistry.set(choice, null);
   const destination: VoiceTranscriptionDestination | null =
@@ -247,6 +249,8 @@ export const voiceSpeechBenchmarksAtom = Atom.family((id: EnvironmentId) =>
 
 // null selects on-device; a grant with no usable transcriber must never fall back.
 export const voiceRouteAtom = Atom.make((get) => {
+  const gemini = get(geminiVoiceRouteAtom);
+  if (gemini) return gemini;
   const grant = get(voiceGrantAtom);
   if (!grant) return null;
   const cloud = grant.destination.kind === "cloud" ? grant.destination : undefined;

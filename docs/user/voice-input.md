@@ -9,6 +9,7 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
   - **A connected environment**: Sends audio over your authenticated connection to transcribe locally on that host and discards the audio. Never silently fails over to another host.
   - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter, ElevenLabs)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. For OpenRouter you can choose **Sign in with OpenRouter** instead of pasting a key. Dictation starts on a default OpenRouter model; each user can pick another from its live STT catalog in **Settings → Voice**, and T3 Code requests zero data retention.
 - **Mobile (iOS and Android)**: Transcribes on-device by default (iOS 26+ or Android 12+ with compatible Google speech services; first use may download a speech model, then works offline). To transcribe on a paired environment or cloud provider instead, configure **Settings → Voice → Transcribe on**. Keep T3 Code open while dictating on Android.
+  - **Gemini** (Halo): Sends finished recordings straight from your phone to Google's Gemini Transcribe with your own [Gemini API key](https://aistudio.google.com/apikey), with no environment needed. The key is stored only on that phone. **Smart cleanup** removes filler words and applies spoken corrections, but may also act on phrases like "delete the last sentence", so it's off by default. Environment dictionaries and cleanup don't apply.
 
 ## Set up a local transcription model
 

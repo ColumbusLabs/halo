@@ -15647,5 +15647,42 @@
     ]
   ],
   "0f730fc868df034c": ["Agent ", ["title"], ", w ", ["chat"]],
-  "8247c9206dca8e1a": "Otwiera czat tego agenta."
+  "8247c9206dca8e1a": "Otwiera czat tego agenta.",
+  "e2f62104d1427b55": ["Nie udało się zapisać ustawienia ", ["provider"]],
+  "21713861e20ca7df": "Sprawdź pamięć urządzenia i spróbuj ponownie.",
+  "96754178fae1b2f2": "Wysyłaj gotowe nagrania z tego telefonu do Google.",
+  "176ddb365bb2ac59": ["Dodaj swój klucz API ", ["provider"], ", aby transkrybować przez Google."],
+  "3f3cfe8fe421de0c": "Wysłać dźwięk z mikrofonu do Google?",
+  "52c4b70434ff7c3d": [
+    "Gotowe nagrania trafiają z tego telefonu bezpośrednio do ",
+    ["model"],
+    " z użyciem Twojego klucza API. Wybierz To urządzenie, aby zakończyć udostępnianie."
+  ],
+  "764a1d5c4479850b": "Inteligentne porządkowanie",
+  "9450111c3d7189b4": "Usuwa wypełniacze i stosuje poprawki wypowiedziane na głos. Może też zareagować na zwroty typu „usuń ostatnie zdanie”.",
+  "5b0a41a3a0a0caba": "Zastąp klucz API",
+  "dbdc6724e0998dd7": "Usuń klucz API",
+  "15ceddde5eb3d04d": ["Usunąć klucz API ", ["provider"], " z tego telefonu?"],
+  "d27e6691f8dbd688": "Dyktowanie wróci do opcji To urządzenie.",
+  "ad2195943ab90672": "Nie można użyć tego klucza API",
+  "6ff78033d7e202a2": "Google odrzucił ten klucz. Sprawdź, czy skopiowano go w całości.",
+  "d533ccc94253e203": [
+    "Ten klucz nie może używać ",
+    ["model"],
+    ". Sprawdź jego projekt w Google AI Studio."
+  ],
+  "8f50de5275dd7a69": "Nie można połączyć się z Google. Sprawdź połączenie i spróbuj ponownie.",
+  "17bb8f6e45794990": "Gotowe nagrania trafiają z tego telefonu bezpośrednio do Google, a opłaty są naliczane dla tego klucza. Klucz jest przechowywany tylko na tym telefonie.",
+  "0c137c1eb953710f": ["Zapisz i użyj ", ["provider"]],
+  "d835449b1fe406fe": ["Uzyskaj klucz w ", ["product"]],
+  "5b680f43337dd9b0": "Gemini odrzucił Twój klucz API. Zastąp go w Ustawienia → Głos.",
+  "776a6bd5e39cf11c": "Osiągnięto limit lub przydział Gemini. Sprawdź swoje środki w Google AI Studio i spróbuj ponownie.",
+  "1cb4fc300697eade": "Gemini Transcribe nie jest dostępny dla tego klucza API.",
+  "9263f08ddb5f5b60": "Gemini jest teraz niedostępny. Spróbuj ponownie.",
+  "ce41dda0e78e729a": "Gemini nie mógł przetranskrybować tego nagrania.",
+  "81909f7a6f1a58cd": "Gemini wysłał odpowiedź, której Halo nie mógł odczytać.",
+  "89dd56beced2fb83": "Gemini odpowiadał zbyt długo. Spróbuj ponownie.",
+  "7f5ba0df57ece99d": "Nie można połączyć się z Gemini. Sprawdź połączenie i spróbuj ponownie.",
+  "85c9c4821264c68d": "Gemini nie obsługuje tego formatu nagrania.",
+  "b1f9ee7554be61fc": "To nagranie jest za duże, aby wysłać je do Gemini."
 }

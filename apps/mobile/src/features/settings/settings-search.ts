@@ -90,6 +90,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`this device`,
     msg({ context: "settings search keyword" })`environment`,
     msg({ context: "settings search keyword" })`on-device`,
+    "Gemini",
     msg({ context: "settings search keyword" })`audio input`,
     msg({ context: "settings search keyword" })`preferred microphone`,
     msg({ context: "settings search keyword" })`microphone order`,
