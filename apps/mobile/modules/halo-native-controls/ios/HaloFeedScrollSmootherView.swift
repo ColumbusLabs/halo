@@ -16,13 +16,13 @@ private final class HaloDisplayLinkProxy: NSObject {
   }
 }
 
-/// Smooths programmatic end-following jumps of a descendant `UIScrollView` synchronously on the
-/// UIKit main thread by applying a decaying `sublayerTransform` to Fabric's `containerView`.
+/// Smooths programmatic end-following jumps of the descendant Fabric scroll view synchronously on
+/// the UIKit main thread by applying a decaying `sublayerTransform` to its `containerView`.
 ///
-/// Running inside the `bounds` KVO callback compensates `setContentOffset:` in the exact same
-/// `CATransaction` (no 1-frame sawtooth), leaves `UIScrollView.frame`, scroll indicators, and
-/// header scroll-edge effects untouched, and never mutates `UIView.transform` alongside `.frame`.
-final class HaloFeedScrollSmootherView: ExpoView {
+/// It listens through RN's `addScrollListener:`, whose `scrollViewDidScroll:` runs inside
+/// `setContentOffset:`, so the compensation lands in the same `CATransaction` (no 1-frame sawtooth).
+/// Never KVO-observe the RN scroll view: in build 19 that corrupted memory and crashed on send.
+final class HaloFeedScrollSmootherView: ExpoView, UIScrollViewDelegate {
   var smoothingEnabled: Bool = true {
     didSet {
       if !smoothingEnabled {
@@ -42,9 +42,14 @@ final class HaloFeedScrollSmootherView: ExpoView {
   private static let maxFrameStepSeconds: Double = 1.0 / 60.0
   private static let keyboardMovingSafetySeconds: TimeInterval = 0.65
 
+  private static let scrollComponentClass: AnyClass? = NSClassFromString("RCTScrollViewComponentView")
+  private static let addScrollListenerSelector = NSSelectorFromString("addScrollListener:")
+  private static let removeScrollListenerSelector = NSSelectorFromString("removeScrollListener:")
+
+  private weak var observedScrollComponent: UIView?
   private weak var observedScrollView: UIScrollView?
   private weak var observedContainerView: UIView?
-  private var boundsObservation: NSKeyValueObservation?
+  private var lastBounds: CGRect = .zero
   private var displayLink: CADisplayLink?
   private var lastFrameTimestamp: CFTimeInterval = 0
   private var glideOffset: CGFloat = 0
@@ -60,9 +65,10 @@ final class HaloFeedScrollSmootherView: ExpoView {
   }
 
   deinit {
+    // RN's listener table is weak; handing a deallocating self back to it is unsafe.
     MainActor.assumeIsolated {
       removeKeyboardObservers()
-      detachScrollView()
+      resetGlide()
     }
   }
 
@@ -72,7 +78,7 @@ final class HaloFeedScrollSmootherView: ExpoView {
   }
 
   override func willRemoveSubview(_ subview: UIView) {
-    if let scrollView = observedScrollView, scrollView.isDescendant(of: subview) {
+    if let component = observedScrollComponent, component.isDescendant(of: subview) {
       detachScrollView()
     }
     super.willRemoveSubview(subview)
@@ -97,44 +103,61 @@ final class HaloFeedScrollSmootherView: ExpoView {
 
   private func attachIfNeeded() {
     guard window != nil else { return }
-    guard let (scrollView, containerView) = resolveScrollTarget() else { return }
-    if observedScrollView === scrollView && observedContainerView === containerView {
+    guard let target = resolveScrollTarget() else { return }
+    if observedScrollComponent === target.component
+      && observedScrollView === target.scrollView
+      && observedContainerView === target.containerView
+    {
       return
     }
     detachScrollView()
-    observedScrollView = scrollView
-    observedContainerView = containerView
-    lastContentHeight = scrollView.contentSize.height
-    lastInsetBottom = scrollView.adjustedContentInset.bottom
-    scrollView.panGestureRecognizer.addTarget(self, action: #selector(handleScrollViewPan(_:)))
-    boundsObservation = scrollView.observe(\.bounds, options: [.old, .new]) { [weak self] scrollView, change in
-      MainActor.assumeIsolated {
-        self?.handleBoundsChange(scrollView: scrollView, oldBounds: change.oldValue, newBounds: change.newValue)
-      }
-    }
+    observedScrollComponent = target.component
+    observedScrollView = target.scrollView
+    observedContainerView = target.containerView
+    lastBounds = target.scrollView.bounds
+    lastContentHeight = target.scrollView.contentSize.height
+    lastInsetBottom = target.scrollView.adjustedContentInset.bottom
+    _ = target.component.perform(Self.addScrollListenerSelector, with: self)
   }
 
   private func detachScrollView() {
-    boundsObservation?.invalidate()
-    boundsObservation = nil
-    if let scrollView = observedScrollView {
-      scrollView.panGestureRecognizer.removeTarget(self, action: #selector(handleScrollViewPan(_:)))
+    if let component = observedScrollComponent {
+      _ = component.perform(Self.removeScrollListenerSelector, with: self)
     }
     resetGlide()
+    observedScrollComponent = nil
     observedScrollView = nil
     observedContainerView = nil
+    lastBounds = .zero
     lastContentHeight = 0
     lastInsetBottom = 0
   }
 
-  @objc private func handleScrollViewPan(_ recognizer: UIGestureRecognizer) {
-    if recognizer.state == .began || recognizer.state == .changed {
-      resetGlide()
-    }
+  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    resetGlide()
   }
 
-  private func handleBoundsChange(scrollView: UIScrollView, oldBounds: CGRect?, newBounds: CGRect?) {
-    guard window != nil, let oldBounds, let newBounds else { return }
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    // A recycled scroll component keeps our listener. Detach after this callback: the splitter is
+    // still enumerating its delegates.
+    guard scrollView === observedScrollView,
+          let component = observedScrollComponent,
+          component.isDescendant(of: self)
+    else {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let component = self.observedScrollComponent, !component.isDescendant(of: self) else { return }
+        self.detachScrollView()
+      }
+      return
+    }
+    let oldBounds = lastBounds
+    let newBounds = scrollView.bounds
+    lastBounds = newBounds
+    handleBoundsChange(scrollView: scrollView, oldBounds: oldBounds, newBounds: newBounds)
+  }
+
+  private func handleBoundsChange(scrollView: UIScrollView, oldBounds: CGRect, newBounds: CGRect) {
+    guard window != nil else { return }
 
     let contentHeight = scrollView.contentSize.height
     let insetBottom = scrollView.adjustedContentInset.bottom
@@ -267,11 +290,10 @@ final class HaloFeedScrollSmootherView: ExpoView {
     CATransaction.commit()
   }
 
-  /// Finds the descendant Fabric `RCTScrollViewComponentView` (just below `NativeScrollViewMarker`)
-  /// and returns its `scrollView` and content `containerView`.
-  private func resolveScrollTarget() -> (UIScrollView, UIView)? {
-    let scrollViewSelector = Selector(("scrollView"))
-    let containerViewSelector = Selector(("containerView"))
+  /// Finds the descendant Fabric `RCTScrollViewComponentView` (just below `NativeScrollViewMarker`).
+  /// Reads its declared object properties through KVC rather than probing unknown views.
+  private func resolveScrollTarget() -> (component: UIView, scrollView: UIScrollView, containerView: UIView)? {
+    guard let componentClass = Self.scrollComponentClass else { return nil }
     var queue: [(UIView, Int)] = subviews.map { ($0, 0) }
     var cursor = 0
 
@@ -279,38 +301,21 @@ final class HaloFeedScrollSmootherView: ExpoView {
       let (candidate, depth) = queue[cursor]
       cursor += 1
 
-      if candidate.responds(to: scrollViewSelector),
-         candidate.responds(to: containerViewSelector),
-         let scrollView = candidate.perform(scrollViewSelector)?.takeUnretainedValue() as? UIScrollView,
-         let containerView = candidate.perform(containerViewSelector)?.takeUnretainedValue() as? UIView
-      {
-        return (scrollView, containerView)
+      if candidate.isKind(of: componentClass) {
+        guard candidate.responds(to: Self.addScrollListenerSelector),
+              let scrollView = candidate.value(forKey: "scrollView") as? UIScrollView,
+              let containerView = candidate.value(forKey: "containerView") as? UIView
+        else { return nil }
+        return (candidate, scrollView, containerView)
       }
 
-      if let scrollView = candidate as? UIScrollView, !(candidate is UITextView) {
-        if let containerView = fallbackContainerView(for: scrollView) {
-          return (scrollView, containerView)
-        }
-      }
-
-      if depth < 6 {
+      if depth < 3 {
         for child in candidate.subviews {
           queue.append((child, depth + 1))
         }
       }
     }
 
-    return nil
-  }
-
-  private func fallbackContainerView(for scrollView: UIScrollView) -> UIView? {
-    for subview in scrollView.subviews {
-      let className = NSStringFromClass(type(of: subview))
-      if className.contains("ScrollIndicator") || className.hasPrefix("_UI") {
-        continue
-      }
-      return subview
-    }
     return nil
   }
 
