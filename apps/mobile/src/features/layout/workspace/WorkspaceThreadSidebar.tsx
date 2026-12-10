@@ -50,6 +50,8 @@ export function WorkspaceThreadSidebar(
     readonly showProjectGroups?: boolean;
     readonly expandedProjects?: ReadonlySet<string>;
     readonly onToggleProject?: (key: string) => void;
+    readonly collapsedSections?: ReadonlySet<string>;
+    readonly onToggleSection?: (key: string) => void;
     readonly organization?: DrawerOrganization;
     readonly phoneDrawer?: boolean;
     readonly listBottomInset?: number;
@@ -77,6 +79,8 @@ export function WorkspaceThreadSidebar(
       showProjectGroups={props.showProjectGroups}
       expandedProjects={props.expandedProjects}
       onToggleProject={props.onToggleProject}
+      collapsedSections={props.collapsedSections}
+      onToggleSection={props.onToggleSection}
       organization={props.organization}
       phoneDrawer={props.phoneDrawer}
       listBottomInset={props.listBottomInset}

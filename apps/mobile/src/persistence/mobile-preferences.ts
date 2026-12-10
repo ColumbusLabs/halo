@@ -34,6 +34,7 @@ import { sanitizeModelPresets, type ModelPreset } from "../lib/modelPresets";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import { sanitizeUsageLimitsPreferences } from "../features/usage/usageLimitsPreferences";
+import { sanitizeChatTabExpansionPreferences } from "../features/chats/chatTabExpansion";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -206,6 +207,8 @@ export interface Preferences {
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
   readonly usageLimitsProviderOrder?: readonly string[];
   readonly hiddenUsageLimitWindows?: readonly string[];
+  readonly chatTabCollapsedSections?: readonly string[];
+  readonly chatTabExpandedProjects?: readonly string[];
 }
 
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
@@ -312,6 +315,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
     usageLimitsProviderOrder?: readonly string[];
     hiddenUsageLimitWindows?: readonly string[];
+    chatTabCollapsedSections?: readonly string[];
+    chatTabExpandedProjects?: readonly string[];
   } = {};
 
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
@@ -546,6 +551,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (usageLimitsPrefs.hiddenUsageLimitWindows !== undefined) {
     preferences.hiddenUsageLimitWindows = usageLimitsPrefs.hiddenUsageLimitWindows;
   }
+  Object.assign(preferences, sanitizeChatTabExpansionPreferences(parsed));
   return preferences;
 }
 
