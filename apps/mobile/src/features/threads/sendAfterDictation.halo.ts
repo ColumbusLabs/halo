@@ -28,11 +28,13 @@ export function useSendAfterDictation(props: {
       props.onSubmit(held.followUp);
     }
   });
+  // Dictation is idle by now, so a block has another cause; holding the send would fire it later
+  // when that clears (e.g. removing a failed upload), so drop it instead.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- submits from the render where the transcript joined the draft
   useEffect(() => {
-    if (!releasedSend || props.blocked || consumedSend.current === releasedSend) return;
+    if (!releasedSend || consumedSend.current === releasedSend) return;
     consumedSend.current = releasedSend;
-    sendReleased(releasedSend);
+    if (!props.blocked) sendReleased(releasedSend);
   }, [releasedSend, props.blocked]);
   return {
     sendAfterDictation: (followUp?: ActiveTurnComposerAction) => {

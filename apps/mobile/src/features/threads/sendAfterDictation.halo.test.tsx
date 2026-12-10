@@ -4,7 +4,7 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { useSendAfterDictation } from "./sendAfterDictation.halo";
 
-function mountComposer() {
+function mountComposer(blocked: boolean) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const draft = { text: "hello" };
   const dictation = Promise.withResolvers<void>();
@@ -25,7 +25,7 @@ function mountComposer() {
   const container = document.createElement("div");
   const root = createRoot(container);
   const render = (blocked: boolean) => act(() => root.render(<Composer blocked={blocked} />));
-  render(true);
+  render(blocked);
   act(() => container.querySelector("button")!.click());
 
   return {
@@ -41,13 +41,10 @@ function mountComposer() {
   };
 }
 
-it("sends once, with the follow-up action, after the transcript lands and sending unblocks", async () => {
-  const composer = mountComposer();
+it("sends once, with the follow-up action, after the transcript lands", async () => {
+  const composer = mountComposer(false);
   composer.draft.text = "hello spoken words";
   await composer.finishDictation();
-  expect(composer.onSubmit).not.toHaveBeenCalled();
-
-  composer.render(false);
   composer.render(true);
   composer.render(false);
   expect(composer.onSubmit.mock.calls).toEqual([["steer"]]);
@@ -55,18 +52,17 @@ it("sends once, with the follow-up action, after the transcript lands and sendin
 });
 
 it("sends nothing when dictation leaves the draft unchanged", async () => {
-  const composer = mountComposer();
+  const composer = mountComposer(false);
   await composer.finishDictation();
   composer.render(false);
   expect(composer.onSubmit).not.toHaveBeenCalled();
   composer.unmount();
 });
 
-it("sends nothing when the draft is edited before sending unblocks", async () => {
-  const composer = mountComposer();
+it("drops the send instead of holding it when sending is blocked as the transcript lands", async () => {
+  const composer = mountComposer(true);
   composer.draft.text = "hello spoken words";
   await composer.finishDictation();
-  composer.draft.text = "something else";
   composer.render(false);
   expect(composer.onSubmit).not.toHaveBeenCalled();
   composer.unmount();
