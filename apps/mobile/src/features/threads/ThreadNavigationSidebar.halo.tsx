@@ -206,7 +206,10 @@ function drawerItemsAreEqual(previous: HaloSidebarListItem, item: HaloSidebarLis
     (previous.type === "drawer-project-empty" && item.type === "drawer-project-empty")
   )
     return previous.key === item.key;
-  if (previous.type === "drawer-project-more" && item.type === "drawer-project-more") {
+  if (
+    (previous.type === "drawer-project-more" && item.type === "drawer-project-more") ||
+    (previous.type === "drawer-section-more" && item.type === "drawer-section-more")
+  ) {
     return (
       previous.key === item.key &&
       previous.hiddenCount === item.hiddenCount &&
@@ -269,7 +272,7 @@ export function useHaloThreadNavigationDrawer(input: {
     () => new Set(),
   );
   const expandedProjects = props.expandedProjects ?? localExpandedProjects;
-  const [showAllProjects, setShowAllProjects] = useState<ReadonlySet<string>>(() => new Set());
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
   const [localCollapsedDrawerSections, setCollapsedDrawerSections] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -307,17 +310,18 @@ export function useHaloThreadNavigationDrawer(input: {
     catalog: input.olderSettledCatalog,
   });
 
+  const isSelectedChat = (item: ThreadListV2ListItem) =>
+    item.type === "v2-thread" &&
+    scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) ===
+      input.selectedThreadKey;
   let items: readonly HaloSidebarListItem[] = listItems;
   if (showProjects) {
     items = drawerProjectItems(
       drawerScopes,
       threadListV2Items,
       expandedProjects,
-      showAllProjects,
-      (item) =>
-        item.type === "v2-thread" &&
-        scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) ===
-          input.selectedThreadKey,
+      showAll,
+      isSelectedChat,
       drawerHistory.history,
     );
   } else if (browseDrawer) {
@@ -327,6 +331,8 @@ export function useHaloThreadNavigationDrawer(input: {
         new Date(now),
         organization === "priority",
         collapsedDrawerSections,
+        showAll,
+        isSelectedChat,
       ),
       ...threadListV2Items.filter(
         (item) =>
@@ -383,15 +389,19 @@ export function useHaloThreadNavigationDrawer(input: {
     }
   };
 
+  const toggleShowAll = (key: string) =>
+    setShowAll((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const forgetShowAll = (key: string) => {
+    if (showAll.has(key)) toggleShowAll(key);
+  };
+
   const toggleProject = (key: string) => {
     if (expandedProjects.has(key)) drawerHistory.close(key);
-    if (expandedProjects.has(key) && showAllProjects.has(key)) {
-      setShowAllProjects((current) => {
-        const next = new Set(current);
-        next.delete(key);
-        return next;
-      });
-    }
+    if (expandedProjects.has(key)) forgetShowAll(key);
     if (props.onToggleProject) {
       props.onToggleProject(key);
       return;
@@ -418,6 +428,7 @@ export function useHaloThreadNavigationDrawer(input: {
         accessibilityLabel={label}
         accessibilityState={{ expanded }}
         onPress={() => {
+          if (expanded) forgetShowAll(key);
           if (props.onToggleSection) {
             props.onToggleSection(key);
             return;
@@ -442,6 +453,28 @@ export function useHaloThreadNavigationDrawer(input: {
       </Pressable>
     );
   };
+  const renderShowMoreRow = (
+    key: string,
+    groupKey: string,
+    hiddenCount: number,
+    showingAll: boolean,
+    indented: boolean,
+  ) => (
+    <Pressable
+      testID={key}
+      accessibilityRole="button"
+      onPress={() => toggleShowAll(groupKey)}
+      className={cn(
+        phoneDrawer ? "min-h-[52px]" : "min-h-11",
+        "justify-center pr-3 active:opacity-60",
+        indented ? "pl-10" : "pl-3",
+      )}
+    >
+      <Text className={cn(phoneDrawer ? "text-base" : "text-sm", "text-drawer-foreground-muted")}>
+        {showingAll ? gt`Show less` : gt`Show ${{ count: hiddenCount }} more`}
+      </Text>
+    </Pressable>
+  );
   const renderDrawerItem = (
     item: DrawerProjectItem | LiveAgentListItem,
     renderListItem: (info: HaloSidebarRenderInfo) => ReactNode,
@@ -638,29 +671,20 @@ export function useHaloThreadNavigationDrawer(input: {
           </View>
         );
       case "drawer-project-more":
-        return (
-          <Pressable
-            testID={item.key}
-            accessibilityRole="button"
-            onPress={() =>
-              setShowAllProjects((current) => {
-                const next = new Set(current);
-                if (next.has(item.projectKey)) next.delete(item.projectKey);
-                else next.add(item.projectKey);
-                return next;
-              })
-            }
-            className={cn(
-              phoneDrawer ? "min-h-[52px]" : "min-h-11",
-              "justify-center pl-10 pr-3 active:opacity-60",
-            )}
-          >
-            <Text
-              className={cn(phoneDrawer ? "text-base" : "text-sm", "text-drawer-foreground-muted")}
-            >
-              {item.showingAll ? gt`Show less` : gt`Show ${{ count: item.hiddenCount }} more`}
-            </Text>
-          </Pressable>
+        return renderShowMoreRow(
+          item.key,
+          item.projectKey,
+          item.hiddenCount,
+          item.showingAll,
+          true,
+        );
+      case "drawer-section-more":
+        return renderShowMoreRow(
+          item.key,
+          item.sectionKey,
+          item.hiddenCount,
+          item.showingAll,
+          false,
         );
     }
   };
@@ -677,7 +701,7 @@ export function useHaloThreadNavigationDrawer(input: {
     items,
     contentPosition,
     shortcutItems,
-    extraData: { expandedProjects, showAllProjects, collapsedDrawerSections, phoneDrawer },
+    extraData: { expandedProjects, showAll, collapsedDrawerSections, phoneDrawer },
     openNewEnvironment: () => openSettings(navigation, "SettingsEnvironmentNew"),
     renderItem:
       (renderListItem: (info: HaloSidebarRenderInfo) => ReactNode) =>

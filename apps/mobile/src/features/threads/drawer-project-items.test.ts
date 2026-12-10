@@ -45,6 +45,9 @@ const pending = (key: string, projectId: string): ThreadListV2ListItem =>
     pendingTask: { environmentId, projectId: ProjectId.make(projectId) },
   }) as ThreadListV2ListItem;
 
+const chronoKeys = (rows: ReturnType<typeof drawerProjectItems>) =>
+  rows.flatMap((row) => (row.type === "drawer-chrono-thread" ? [row.item.key] : []));
+
 describe("drawer project groups", () => {
   it("hides project copies for non-empty search queries", () => {
     expect(showDrawerProjectGroups(true, "review")).toBe(false);
@@ -455,6 +458,136 @@ describe("drawer project groups", () => {
       "drawer-chrono:pinned",
       "drawer-chrono:new",
     ]);
+  });
+
+  it("shows five chats under a date heading with a row to reveal the rest", () => {
+    const now = new Date(2026, 11, 5, 18);
+    const today = new Date(2026, 11, 5, 10).toISOString();
+    const chats = Array.from({ length: 8 }, (_, index) => thread(`chat-${index}`, "a", today));
+    const capped = chronologicalDrawerItems(chats, now);
+    expect(chronoKeys(capped)).toEqual(["chat-0", "chat-1", "chat-2", "chat-3", "chat-4"]);
+    expect(capped.at(-1)).toEqual({
+      type: "drawer-section-more",
+      key: "drawer-section-more:drawer-date:today",
+      sectionKey: "drawer-date:today",
+      hiddenCount: 3,
+      showingAll: false,
+    });
+
+    const all = chronologicalDrawerItems(
+      chats,
+      now,
+      false,
+      new Set(),
+      new Set(["drawer-date:today"]),
+    );
+    expect(chronoKeys(all)).toHaveLength(8);
+    expect(all.at(-1)).toMatchObject({
+      type: "drawer-section-more",
+      hiddenCount: 0,
+      showingAll: true,
+    });
+  });
+
+  it("limits each date heading on its own", () => {
+    const now = new Date(2026, 11, 5, 18);
+    const chats = [4, 5].flatMap((day) =>
+      Array.from({ length: 7 }, (_, index) =>
+        thread(`chat-${day}-${index}`, "a", new Date(2026, 11, day, 10).toISOString()),
+      ),
+    );
+    const rows = chronologicalDrawerItems(
+      chats,
+      now,
+      false,
+      new Set(),
+      new Set(["drawer-date:yesterday"]),
+    );
+    expect(
+      rows.flatMap((row) =>
+        row.type === "drawer-section-more"
+          ? [[row.sectionKey, row.hiddenCount, row.showingAll]]
+          : [],
+      ),
+    ).toEqual([
+      ["drawer-date:today", 2, false],
+      ["drawer-date:yesterday", 0, true],
+    ]);
+    expect(chronoKeys(rows)).toHaveLength(12);
+  });
+
+  it("keeps the open chat visible past a section's limit", () => {
+    const now = new Date(2026, 11, 5, 18);
+    const today = new Date(2026, 11, 5, 10).toISOString();
+    const chats = Array.from({ length: 8 }, (_, index) => thread(`chat-${index}`, "a", today));
+    const rows = chronologicalDrawerItems(
+      chats,
+      now,
+      false,
+      new Set(),
+      new Set(),
+      (item) => item.key === "chat-7",
+    );
+    expect(chronoKeys(rows)).toEqual(["chat-0", "chat-1", "chat-2", "chat-3", "chat-4", "chat-7"]);
+    expect(rows.at(-1)).toMatchObject({ type: "drawer-section-more", hiddenCount: 2 });
+  });
+
+  it("adds no row for a section of five and none under a collapsed heading", () => {
+    const now = new Date(2026, 11, 5, 18);
+    const today = new Date(2026, 11, 5, 10).toISOString();
+    const chats = Array.from({ length: 8 }, (_, index) => thread(`chat-${index}`, "a", today));
+    expect(
+      chronologicalDrawerItems(chats.slice(0, 5), now).some(
+        (row) => row.type === "drawer-section-more",
+      ),
+    ).toBe(false);
+    expect(
+      chronologicalDrawerItems(chats, now, false, new Set(["drawer-date:today"])).map(
+        (row) => row.key,
+      ),
+    ).toEqual(["drawer-date:today"]);
+  });
+
+  it("limits the Priority section", () => {
+    const drafts = Array.from({ length: 6 }, (_, index) => pending(`draft-${index}`, "a"));
+    const rows = chronologicalDrawerItems(drafts, new Date(2026, 11, 5, 18), true);
+    expect(chronoKeys(rows)).toEqual(["draft-0", "draft-1", "draft-2", "draft-3", "draft-4"]);
+    expect(rows.at(-1)).toMatchObject({
+      type: "drawer-section-more",
+      sectionKey: "drawer-section:priority",
+      hiddenCount: 1,
+    });
+  });
+
+  it("limits pinned and standalone chats in the project view", () => {
+    const scratch = {
+      ...project("scratch", ["scratch"]),
+      representative: { isScratch: true },
+    } as HomeProjectScope;
+    const chats = ["a", "scratch"].flatMap((ref) =>
+      Array.from({ length: 7 }, (_, index) =>
+        thread(`${ref}-${index}`, ref, undefined, ref === "a"),
+      ),
+    );
+    const projects = [project("p", ["a"]), scratch];
+    const rows = drawerProjectItems(projects, chats, new Set());
+    expect(chronoKeys(rows)).toHaveLength(10);
+    expect(
+      rows.flatMap((row) =>
+        row.type === "drawer-section-more" ? [[row.sectionKey, row.hiddenCount]] : [],
+      ),
+    ).toEqual([
+      ["drawer-section:pinned", 2],
+      ["drawer-section:standalone", 2],
+    ]);
+
+    const all = drawerProjectItems(
+      projects,
+      chats,
+      new Set(),
+      new Set(["drawer-section:pinned", "drawer-section:standalone"]),
+    );
+    expect(chronoKeys(all)).toHaveLength(14);
   });
 
   it("handles DST spring-forward and fall-back boundaries using local calendar dates", () => {
