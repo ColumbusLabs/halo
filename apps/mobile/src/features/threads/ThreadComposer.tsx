@@ -109,6 +109,7 @@ import {
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
+import { useSendAfterDictation } from "./sendAfterDictation.halo";
 import {
   composerCommandMenuSubmitProps,
   highlightedComposerCommandItem,
@@ -124,12 +125,15 @@ import {
   ComposerDictationDraftContent,
   ComposerDictationError,
   ComposerDictationPrimaryAction,
-  ComposerDictationStartAction,
   ComposerDictationStatus,
   ComposerDictationToolbar,
   useDictationAccessibilityFocus,
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
+import {
+  HaloComposerDictationAction,
+  useInlineDictation,
+} from "../voice-input/inlineDictation.halo";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
@@ -505,6 +509,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onChangeDraftMessage: (text) => setComposerDraftText(composerDraftKey, text),
     onChangeSelection: composerMenu.onSelectionChange,
   });
+  const inlineDictation = useInlineDictation();
+  const inlineDictationBusy = inlineDictation && voiceInput.blocksSubmission;
+  const sendsDictation =
+    inlineDictation &&
+    voiceInput.state.phase === "recording" &&
+    props.interactionLocked !== true &&
+    queuedEdit?.saving !== true;
   const isSubmissionLocked =
     props.interactionLocked === true || queuedEdit?.saving === true || voiceInput.blocksSubmission;
   const voicePresentation = resolveVoiceComposerPresentation(
@@ -512,7 +523,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.elapsedSeconds,
     messages,
   );
-  const isVoiceInputPresented = voicePresentation.statusKind === "active";
+  const isVoiceInputPresented = !inlineDictation && voicePresentation.statusKind === "active";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const [compactRowWidth, setCompactRowWidth] = useState(0);
@@ -570,9 +581,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   });
   const canSend =
     (props.canOperateThread || props.connectionState !== "connected") &&
-    hasContent &&
+    (hasContent || sendsDictation) &&
     !contextImports[composerDraftKey] &&
-    !isSubmissionLocked &&
+    (!isSubmissionLocked || sendsDictation) &&
     !props.modelSwitcherOpen &&
     sendBlockedReason === null &&
     !modelUnavailable;
@@ -680,6 +691,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onPasteImages: props.onNativePasteImages,
     onSubmit: (followUp) => void handleSend(followUp),
   });
+  const dictationSend = useSendAfterDictation({
+    draftKey: composerDraftKey,
+    readResetGeneration,
+    readDraftText: () => getComposerDraftSnapshot(composerDraftKey).text,
+    blocked: isSubmissionLocked || props.modelSwitcherOpen || sendBlockedReason !== null,
+    finishDictation: voiceInput.stop,
+    onSubmit: (followUp) => void handleSend(followUp),
+  });
+  const onPressSend = (followUp?: ActiveTurnComposerAction) => {
+    if (sendsDictation) dictationSend.sendAfterDictation(followUp);
+    else void handleSend(followUp);
+  };
 
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
@@ -1113,7 +1136,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onFocus={handleFocus}
                   onBlur={editorFocus.onBlur}
                   onSubmit={(alternate) =>
-                    void handleSend(
+                    onPressSend(
                       alternate && sendPresentation.alternate !== null
                         ? sendPresentation.alternate
                         : undefined,
@@ -1201,17 +1224,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     />
                   </>
                 ) : null}
-                <ComposerDictationStartAction
+                <HaloComposerDictationAction
                   ref={dictationStartRef}
+                  inline={inlineDictation}
                   size={usesLargeControls ? "large" : "regular"}
                   compact={!usesLargeControls}
                   state={voiceInput.state}
                   isAvailable={voiceInput.isAvailable}
                   disabled={isSubmissionLocked}
+                  audioLevels={voiceInput.audioLevels}
                   onStart={voiceInput.start}
+                  onStop={() => void voiceInput.stop()}
                   onCancel={voiceInput.cancel}
                 />
-                {showStopAction ? (
+                {showStopAction && !inlineDictationBusy ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={gt`Stop agent`}
@@ -1220,7 +1246,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     disabled={!props.canOperateThread}
                     onPress={props.onStopThread}
                   />
-                ) : showResumeAction ? (
+                ) : showResumeAction && !inlineDictationBusy ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={gt`Resume thread`}
@@ -1234,7 +1260,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
                     disabled={!canSend}
-                    onSend={handleSend}
+                    onSend={onPressSend}
                   />
                 )}
               </View>

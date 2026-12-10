@@ -30,6 +30,7 @@ export const haloReactTests = [
   "src/features/threads/ThreadHeaderTitle.test.tsx",
   "src/features/threads/ThreadHeaderUsageRing.test.tsx",
   "src/features/threads/new-task-flow-provider.halo.test.tsx",
+  "src/features/threads/sendAfterDictation.halo.test.tsx",
   "src/features/threads/use-interrupted-composer-focus.test.tsx",
   "src/features/voice-input/useVoiceInputController.halo.test.tsx",
   "src/lib/filePreview.halo.test.ts",
