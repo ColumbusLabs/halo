@@ -10,8 +10,11 @@ import { expect, it as viteIt } from "vite-plus/test";
 import {
   assertNativeHaloPlist,
   canonicalWidgetImports,
+  classifyHaloNativeStamps,
+  haloArchiveConcurrency,
   matchesHaloPodLock,
   parseAppleDistributionIdentities,
+  pruneStaleCacheLanes,
   verifyArchivedHaloLauncherHashes,
 } from "./halo-testflight-native.ts";
 import { HALO_TARGETS } from "./halo-testflight-archive.ts";
@@ -220,4 +223,71 @@ it.effect("parses and validates the checked-in Halo Xcode project", () =>
       "expo-sharing-extension",
     ]);
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it("sizes Xcode jobs and Metro workers to host hardware with optional override", () => {
+  const GiB = 1024 ** 3;
+  expect(haloArchiveConcurrency(10, 16 * GiB)).toEqual({ xcodeJobs: 6, metroWorkers: 4 });
+  expect(haloArchiveConcurrency(14, 36 * GiB)).toEqual({ xcodeJobs: 8, metroWorkers: 4 });
+  expect(haloArchiveConcurrency(4, 8 * GiB)).toEqual({ xcodeJobs: 2, metroWorkers: 2 });
+  expect(haloArchiveConcurrency(10, 16 * GiB, "3")).toEqual({ xcodeJobs: 3, metroWorkers: 4 });
+});
+
+it("isolates deps, native project, and pod stamps from unrelated edits and existing Swift edits", () => {
+  const base = [
+    "100644 blob aaa\tpnpm-lock.yaml",
+    "100644 blob bbb\tapps/web/package.json",
+    "100644 blob ccc\tapps/mobile/package.json",
+    "100644 blob ddd\tapps/mobile/src/App.tsx",
+    "100644 blob eee\tapps/mobile/native/ios/Halo/Info.plist",
+    "100644 blob fff\tapps/mobile/modules/halo-native-controls/ios/HaloNativeControls.podspec",
+    "100644 blob 111\tapps/mobile/modules/halo-native-controls/ios/HaloFeedScrollSmootherView.swift",
+  ];
+  const initial = classifyHaloNativeStamps(base);
+
+  // Unrelated web package.json, mobile JS, and in-place Swift content edits keep all stamps equal.
+  const inPlaceEdit = classifyHaloNativeStamps([
+    "100644 blob aaa\tpnpm-lock.yaml",
+    "100644 blob zzz\tapps/web/package.json",
+    "100644 blob ccc\tapps/mobile/package.json",
+    "100644 blob yyy\tapps/mobile/src/App.tsx",
+    "100644 blob eee\tapps/mobile/native/ios/Halo/Info.plist",
+    "100644 blob fff\tapps/mobile/modules/halo-native-controls/ios/HaloNativeControls.podspec",
+    "100644 blob 999\tapps/mobile/modules/halo-native-controls/ios/HaloFeedScrollSmootherView.swift",
+  ]);
+  expect(inPlaceEdit).toEqual(initial);
+
+  // Adding a new Swift file to a local module invalidates only podsInputs (needs pod install).
+  const addedSwift = classifyHaloNativeStamps([
+    ...base,
+    "100644 blob 222\tapps/mobile/modules/halo-native-controls/ios/NewHelper.swift",
+  ]);
+  expect(addedSwift.depsInputs).toEqual(initial.depsInputs);
+  expect(addedSwift.nativeProjectInputs).toEqual(initial.nativeProjectInputs);
+  expect(addedSwift.podsInputs).not.toEqual(initial.podsInputs);
+});
+
+it.effect(
+  "prunes superseded unlocked cache lanes while preserving active, locked, and lock files",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "halo-cache-prune-" });
+      const active = "a".repeat(64);
+      const stale = "b".repeat(64);
+      const locked = "c".repeat(64);
+      yield* fs.makeDirectory(path.join(root, active));
+      yield* fs.makeDirectory(path.join(root, stale));
+      yield* fs.makeDirectory(path.join(root, locked));
+      yield* fs.writeFileString(path.join(root, locked, "native.lock"), "123\n");
+      yield* fs.writeFileString(path.join(root, "dev-runner.sqlite"), "");
+
+      const removed = yield* pruneStaleCacheLanes(root, active);
+      expect(removed).toBe(1);
+      expect(yield* fs.exists(path.join(root, active))).toBe(true);
+      expect(yield* fs.exists(path.join(root, stale))).toBe(false);
+      expect(yield* fs.exists(path.join(root, locked))).toBe(true);
+      expect(yield* fs.exists(path.join(root, "dev-runner.sqlite"))).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
