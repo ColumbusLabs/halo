@@ -14564,5 +14564,7 @@
   ],
   "7a101aceb8045610": [
     ["count", "plural", { "one": [["count"], " läuft"], "other": [["count"], " laufen"] }]
-  ]
+  ],
+  "0f730fc868df034c": ["Agent ", ["title"], ", in ", ["chat"]],
+  "8247c9206dca8e1a": "Öffnet den Chat dieses Agenten."
 }

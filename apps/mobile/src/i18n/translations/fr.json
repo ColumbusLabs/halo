@@ -14574,5 +14574,7 @@
   ],
   "7a101aceb8045610": [
     ["count", "plural", { "one": [["count"], " en cours"], "other": [["count"], " en cours"] }]
-  ]
+  ],
+  "0f730fc868df034c": ["Agent ", ["title"], ", dans ", ["chat"]],
+  "8247c9206dca8e1a": "Ouvre la discussion de cet agent."
 }

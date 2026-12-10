@@ -15645,5 +15645,7 @@
         "other": [["count"], " działa"]
       }
     ]
-  ]
+  ],
+  "0f730fc868df034c": ["Agent ", ["title"], ", w ", ["chat"]],
+  "8247c9206dca8e1a": "Otwiera czat tego agenta."
 }
