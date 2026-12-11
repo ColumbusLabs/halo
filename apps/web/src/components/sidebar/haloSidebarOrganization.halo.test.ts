@@ -512,6 +512,7 @@ describe("running agents", () => {
         ref: { environmentId: remoteEnv, threadId: remoteThreadId },
         title: "Linked build",
         status: "working",
+        model: "gpt-6",
       },
     ]);
 
@@ -540,6 +541,7 @@ describe("running agents", () => {
         ref: { environmentId: remoteEnv, threadId: remoteThreadId },
         title: "Linked build",
         status: "working",
+        model: remoteShell.modelSelection.model,
       },
     ]);
   });

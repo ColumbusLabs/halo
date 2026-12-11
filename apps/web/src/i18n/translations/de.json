@@ -23394,7 +23394,14 @@
   ],
   "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 Video angehängt", "other": [["count"], " Videos angehängt"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 Video angehängt",
+        "other": [["count"], " Videos angehängt"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Modellvorgaben",
   "3a6cc2ccead5e6d8": "Alle Modelle",
@@ -23407,5 +23414,16 @@
   "d01cbbcbbb3545c6": "Nach oben",
   "020d18c320e5dd3f": "Nach unten",
   "f57f53a4cd075b4f": "Vorgabe entfernen",
-  "1950ba02bf457b08": "Vorgabe hinzufügen"
+  "1950ba02bf457b08": "Vorgabe hinzufügen",
+  "90078c14e75a9abf": "Auf Standard zurücksetzen",
+  "44b6021353512d47": "Limits anpassen",
+  "3bd4dd3a061b32c1": "5-Stunden-Limits anzeigen",
+  "7929f030d5ef0bef": "Ausgeblendet",
+  "c5e1ebd3f229e282": "Alle Limits angezeigt",
+  "a17993c45c9a1203": [["visible"], " von ", ["total"], " angezeigt"],
+  "5c67614c47c0bcbe": "Alle Limits sind ausgeblendet",
+  "1f089b88d8447eb6": [["provider"], " nach oben verschieben"],
+  "224edbc635c7b80f": [["provider"], " nach unten verschieben"],
+  "8411212fae10917c": ["+", ["percent"], "%"],
+  "6e8aef0f9abf4baa": ["−", ["percent"], "%"]
 }

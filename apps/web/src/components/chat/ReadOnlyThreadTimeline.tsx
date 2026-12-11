@@ -19,7 +19,9 @@ import { deriveActiveWorkStartedAt, derivePhase } from "~/session-logic";
 import type { ChatFileAttachment } from "~/types";
 
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
+import { HaloLiveAccentProvider } from "./HaloWorkingDots.halo";
 import { MessagesTimeline, type MessagesTimelineHistoryControls } from "./MessagesTimeline";
+import { haloModelAccentColor } from "./modelPresets.halo";
 import { ScrollToEndButton } from "./TimelineOverlays";
 import type { TimelineRow, TurnItemSource } from "./timelineRowContext";
 import { useTimelineFollow } from "./useTimelineFollow";
@@ -94,7 +96,11 @@ export function ReadOnlyThreadTimeline(props: {
   return (
     <>
       <div className="relative min-h-0 flex-1">
-        <SideThreadsOpenContext value={false}>
+        <HaloLiveAccentProvider
+          as={SideThreadsOpenContext}
+          value={false}
+          accentColor={haloModelAccentColor(projection.thread.modelSelection.model, undefined)}
+        >
           <MessagesTimeline
             listRef={listRef}
             timelineEntries={entries}
@@ -131,7 +137,7 @@ export function ReadOnlyThreadTimeline(props: {
             onFooterGrow={follow.onTimelineFooterGrowStable}
             footer={props.renderFooter?.(items) ?? null}
           />
-        </SideThreadsOpenContext>
+        </HaloLiveAccentProvider>
         {follow.showScrollToBottom ? (
           <ScrollToEndButton
             summary={null}

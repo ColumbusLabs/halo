@@ -1,7 +1,5 @@
-import {
-  NAVIGATION_ENTRY_LABELS,
-  OPTIONAL_NAVIGATION_ENTRIES,
-} from "@t3tools/client-runtime/navigation-entries";
+import { NAVIGATION_ENTRY_LABELS } from "@t3tools/client-runtime/navigation-entries";
+import { HALO_OPTIONAL_NAVIGATION_ENTRIES as OPTIONAL_NAVIGATION_ENTRIES } from "./haloNavigationEntries.halo";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChartNoAxesColumnIcon, ChevronDownIcon } from "lucide-react";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -37,7 +35,7 @@ export function SidebarNavigationSettings() {
         </T>
       }
       resetAction={
-        hidden.length > 0 ? (
+        visibleCount < OPTIONAL_NAVIGATION_ENTRIES.length ? (
           <SettingResetButton
             ariaLabel={gt`Show all navigation entries`}
             onClick={() => setHidden([])}

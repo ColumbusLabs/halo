@@ -53,6 +53,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import { m, type MessageResolver } from "./i18n/messages";
+import { isHaloHiddenSystemNotice } from "./haloHiddenNotices.halo";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
@@ -628,6 +629,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
     if (item.type === "checkpoint") continue;
+    if (isHaloHiddenSystemNotice(item)) continue;
     if (turnItemIsWithdrawnReply(item)) continue;
     if (
       item.type === "user_message" &&
