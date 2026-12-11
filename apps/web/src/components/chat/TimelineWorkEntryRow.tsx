@@ -30,7 +30,15 @@ import {
 } from "@t3tools/client-runtime/work-log/item-detail";
 import { claudeSkillInvocation } from "@t3tools/shared/toolActivity";
 import { msg, T, useGT, useMessages, Var, select, part } from "gt-react";
-import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  memo,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   workEntryDisplayIndicatesToolFailure,
   workEntrySignalsSevereFailure,
@@ -70,6 +78,8 @@ import type { MessageResolver } from "~/i18n/messages";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2ItemInspector";
 import { SubagentNotificationLink } from "./V2LifecycleRow";
+import { haloDelegatedTaskId } from "./haloDelegatedTaskLabel.halo";
+import { useHaloDelegatedTaskRow } from "./HaloDelegatedTaskRow.halo";
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
@@ -343,9 +353,27 @@ type WorkEntryRowProps = {
   workspaceRoot: string | undefined;
   displayLabel?: string | undefined;
   groupAnchorKey?: string;
+  /** Halo's outcome icon for a delegated task row. */
+  haloIcon?: ReactNode;
 };
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
+  const item = props.workEntry.projectedItem?.item;
+  if (haloDelegatedTaskId(item) !== null) return <HaloDelegatedTaskEntry {...props} />;
+  return <NotificationEntryRow {...props} />;
+});
+
+function HaloDelegatedTaskEntry(props: WorkEntryRowProps) {
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  const task = useHaloDelegatedTaskRow(
+    activeThreadEnvironmentId,
+    props.workEntry.projectedItem!.item,
+  );
+  if (task === null) return <NotificationEntryRow {...props} />;
+  return <WorkEntryLogRow {...props} displayLabel={task.label} haloIcon={task.icon} />;
+}
+
+function NotificationEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
@@ -365,7 +393,7 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
       fallback={<WorkEntryLogRow {...props} />}
     />
   );
-});
+}
 
 export function ViewedImagesTimelineRow({
   row,
@@ -400,7 +428,7 @@ export function ViewedImagesTimelineRow({
 }
 
 function WorkEntryLogRow(props: WorkEntryRowProps) {
-  const { workEntry, workspaceRoot, displayLabel, groupAnchorKey } = props;
+  const { workEntry, workspaceRoot, displayLabel, groupAnchorKey, haloIcon } = props;
   const ctx = use(TimelineRowCtx);
   const serverIcon = useMcpServerIcon(workEntry.toolSource?.key);
   const gt = useGT();
@@ -711,12 +739,14 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           role={showFailedIndicator ? "img" : undefined}
           aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
         >
-          <ToolActivityIconView
-            icon={entryToolIcon}
-            fallbackName={entryIconName}
-            className="block size-4 shrink-0 stroke-2"
-            muted
-          />
+          {haloIcon ?? (
+            <ToolActivityIconView
+              icon={entryToolIcon}
+              fallbackName={entryIconName}
+              className="block size-4 shrink-0 stroke-2"
+              muted
+            />
+          )}
         </span>
       }
       label={
