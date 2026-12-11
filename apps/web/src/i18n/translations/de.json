@@ -23351,5 +23351,8 @@
     },
     " kann keine Kopplungscodes erstellen."
   ],
-  "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden"
+  "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
+  "9aa90ed77edb372b": [
+    ["count", "plural", { "one": "1 Video angehängt", "other": [["count"], " Videos angehängt"] }]
+  ]
 }
