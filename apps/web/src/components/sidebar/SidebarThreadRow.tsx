@@ -133,6 +133,7 @@ import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
+import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
@@ -665,6 +666,9 @@ const TOP_STATUS_ICONS = {
 } as const;
 
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+  if (props.icon === "working") {
+    return <HaloWorkingStatusIcon className={cn("shrink-0", props.className)} />;
+  }
   const Icon = TOP_STATUS_ICONS[props.icon];
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
 }
@@ -1745,6 +1749,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    const statusInTimeSlot = inFolder || variant === "slim";
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1908,7 +1913,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       {props.snoozeWakeLabelText}
                     </span>
-                  ) : (inFolder ? isWokeStatus : isWoke) ? (
+                  ) : (statusInTimeSlot ? isWokeStatus : isWoke) ? (
                     <SharedTooltipTrigger
                       holdPositionOnExit
                       render={
@@ -1930,8 +1935,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
-                  ) : inFolder && topStatus ? (
-                    // Folder rows have no status line, so the status takes the time slot.
+                  ) : statusInTimeSlot && topStatus ? (
+                    // One-line rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span
                       className={cn(

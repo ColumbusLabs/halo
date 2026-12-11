@@ -1,7 +1,14 @@
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  haloUsageProviders,
   haloUsageReserve,
   haloUsageRingRow,
   haloUsageRows,
@@ -82,5 +89,61 @@ describe("Halo usage card rows", () => {
     { remaining: 0, tone: "danger" },
   ])("tones $remaining% left as $tone", ({ remaining, tone }) => {
     expect(haloUsageTone(remaining)).toBe(tone);
+  });
+});
+
+describe("Halo usage card providers", () => {
+  const driverOrder = [ProviderDriverKind.make("codex"), ProviderDriverKind.make("claudeAgent")];
+  const provider = (id: string, overrides: Partial<ServerProvider> = {}): ServerProvider => ({
+    instanceId: ProviderInstanceId.make(id),
+    driver: ProviderDriverKind.make(id),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-10-30T11:59:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+    usageLimits: { checkedAt: "2026-10-30T11:59:00.000Z", windows: [session] },
+    ...overrides,
+  });
+  const listed = (providers: ServerProvider[], currentInstanceId: string | null) =>
+    haloUsageProviders({
+      currentInstanceId:
+        currentInstanceId === null ? null : ProviderInstanceId.make(currentInstanceId),
+      model: null,
+      providers,
+      sources: [],
+      now,
+      driverOrder,
+    }).map((card) => card.provider.instanceId);
+
+  it("lists every provider, the thread's first", () => {
+    const providers = [provider("claudeAgent"), provider("codex")];
+    expect(listed(providers, "claudeAgent")).toEqual(["claudeAgent", "codex"]);
+    expect(listed(providers, null)).toEqual(["codex", "claudeAgent"]);
+  });
+
+  it("skips disabled providers and those with no windows", () => {
+    const providers = [
+      provider("claudeAgent"),
+      provider("codex", { enabled: false }),
+      provider("grok", { usageLimits: { checkedAt: "2026-10-30T11:59:00.000Z", windows: [] } }),
+    ];
+    expect(listed(providers, "codex")).toEqual(["claudeAgent"]);
+  });
+
+  it("draws one card for an account two instances share, keeping the thread's", () => {
+    const auth = { status: "authenticated" as const, email: "dev@example.com" };
+    const providers = [
+      provider("codex", { auth }),
+      provider("codex", {
+        instanceId: ProviderInstanceId.make("codex-work"),
+        auth: { ...auth, email: "Dev@example.com" },
+      }),
+    ];
+    expect(listed(providers, "codex-work")).toEqual(["codex-work"]);
   });
 });

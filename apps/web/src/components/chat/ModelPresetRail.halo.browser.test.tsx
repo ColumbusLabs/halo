@@ -116,6 +116,10 @@ it("previews with the arrow keys, applies with Enter and closes with Escape", as
 
   await userEvent.keyboard("{ArrowRight}");
   await expect.element(stop("Second")).toHaveFocus();
+  await expect
+    .element(page.getByRole("button", { name: "All models" }).getByText("Second"))
+    .toBeVisible();
+  expect(document.querySelector("[data-model-preset-thumb]")).not.toBeNull();
   await expect.element(selected).toHaveTextContent("alpha");
   await userEvent.keyboard("{Escape}");
   await expect.element(rail()).not.toBeInTheDocument();
@@ -136,7 +140,7 @@ it("closes on a second chip click and opens the full picker from All models", as
   await expect.element(rail()).not.toBeInTheDocument();
 
   await chip().click();
-  await page.getByRole("button", { name: "All models…" }).click();
+  await page.getByRole("button", { name: "All models" }).click();
   await expect.element(page.getByPlaceholder("Search models...")).toBeVisible();
   await expect.element(rail()).not.toBeInTheDocument();
 });

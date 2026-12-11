@@ -3818,7 +3818,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ? folderRowsMultiline
                             ? "folder-multiline"
                             : "folder"
-                          : isCard
+                          : isCard && !HALO_SIDEBAR
                             ? "card"
                             : "slim";
                       return (

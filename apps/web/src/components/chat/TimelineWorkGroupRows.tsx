@@ -43,7 +43,7 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
-import { HaloReasoningRunningContext } from "./HaloWorkingDots.halo";
+import { HaloLiveThoughtIcon, HaloReasoningRunningContext } from "./HaloWorkingDots.halo";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
@@ -653,12 +653,14 @@ export function LiveWorkEntryTimelineRow({
         <WorkLogRow
           icon={
             <span className="flex size-4 items-center justify-center text-icon-muted">
-              <ToolActivityIconView
-                icon={undefined}
-                fallbackName="brain"
-                className="block size-4 shrink-0 stroke-2"
-                muted
-              />
+              <HaloLiveThoughtIcon active={row.active}>
+                <ToolActivityIconView
+                  icon={undefined}
+                  fallbackName="brain"
+                  className="block size-4 shrink-0 stroke-2"
+                  muted
+                />
+              </HaloLiveThoughtIcon>
             </span>
           }
           label={
