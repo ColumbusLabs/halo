@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Resolve the exact Expo Xcode parser installed inside the staged checkout.
 import * as NodeModule from "node:module";
 
 interface XcodeTarget {
