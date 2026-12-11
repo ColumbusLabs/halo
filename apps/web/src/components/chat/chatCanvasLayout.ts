@@ -6,6 +6,7 @@ import {
   type PreviewMiniPlayerObstacles,
 } from "../preview/previewMiniPlayerLayout";
 import type { PreviewMiniPlayerPosition, PreviewMiniPlayerSize } from "~/previewMiniPlayerStore";
+import { resolveHaloChatCenterLeft } from "./haloCanvasLayout.halo";
 
 export interface ChatCanvasPreview {
   readonly key: string;
@@ -43,7 +44,7 @@ export function resolveChatCanvasLayout({
     ? detailsCard.left - DETAILS_CARD_CLEARANCE
     : container.width - padding;
   const normalWidth = Math.max(0, Math.min(centeredWidth, laneRight - padding));
-  const canvasCenterLeft = (container.width - normalWidth) / 2;
+  const canvasCenterLeft = resolveHaloChatCenterLeft(container.width, normalWidth, detailsCard);
   const normalLeft = Math.max(padding, Math.min(canvasCenterLeft, laneRight - normalWidth));
   let chat = {
     left: normalLeft,
