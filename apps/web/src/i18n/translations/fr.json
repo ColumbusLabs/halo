@@ -23433,7 +23433,14 @@
   ],
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 vidéo jointe", "other": [["count"], " vidéos jointes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 vidéo jointe",
+        "other": [["count"], " vidéos jointes"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Préréglages de modèles",
   "3a6cc2ccead5e6d8": "Tous les modèles",
@@ -23446,5 +23453,14 @@
   "d01cbbcbbb3545c6": "Monter",
   "020d18c320e5dd3f": "Descendre",
   "f57f53a4cd075b4f": "Supprimer le préréglage",
-  "1950ba02bf457b08": "Ajouter un préréglage"
+  "1950ba02bf457b08": "Ajouter un préréglage",
+  "90078c14e75a9abf": "Réinitialiser par défaut",
+  "44b6021353512d47": "Personnaliser les limites",
+  "3bd4dd3a061b32c1": "Afficher les limites de 5 heures",
+  "7929f030d5ef0bef": "Masqué",
+  "c5e1ebd3f229e282": "Toutes les limites affichées",
+  "a17993c45c9a1203": [["visible"], " sur ", ["total"], " affichées"],
+  "5c67614c47c0bcbe": "Toutes les limites sont masquées",
+  "1f089b88d8447eb6": ["Monter ", ["provider"]],
+  "224edbc635c7b80f": ["Descendre ", ["provider"]]
 }

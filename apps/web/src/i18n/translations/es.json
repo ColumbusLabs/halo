@@ -23322,7 +23322,14 @@
   ],
   "906ff163a619191c": "Usar un código de emparejamiento en su lugar",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 vídeo adjunto", "other": [["count"], " vídeos adjuntos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 vídeo adjunto",
+        "other": [["count"], " vídeos adjuntos"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Preajustes de modelos",
   "3a6cc2ccead5e6d8": "Todos los modelos",
@@ -23335,5 +23342,14 @@
   "d01cbbcbbb3545c6": "Subir",
   "020d18c320e5dd3f": "Bajar",
   "f57f53a4cd075b4f": "Quitar preajuste",
-  "1950ba02bf457b08": "Añadir preajuste"
+  "1950ba02bf457b08": "Añadir preajuste",
+  "90078c14e75a9abf": "Restablecer valores predeterminados",
+  "44b6021353512d47": "Personalizar límites",
+  "3bd4dd3a061b32c1": "Mostrar límites de 5 horas",
+  "7929f030d5ef0bef": "Oculto",
+  "c5e1ebd3f229e282": "Todos los límites visibles",
+  "a17993c45c9a1203": [["visible"], " de ", ["total"], " visibles"],
+  "5c67614c47c0bcbe": "Todos los límites están ocultos",
+  "1f089b88d8447eb6": ["Subir ", ["provider"]],
+  "224edbc635c7b80f": ["Bajar ", ["provider"]]
 }

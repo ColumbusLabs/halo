@@ -23334,7 +23334,14 @@
   ],
   "906ff163a619191c": "Usar um código de pareamento em vez disso",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 vídeo anexado", "other": [["count"], " vídeos anexados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 vídeo anexado",
+        "other": [["count"], " vídeos anexados"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Predefinições de modelos",
   "3a6cc2ccead5e6d8": "Todos os modelos",
@@ -23347,5 +23354,14 @@
   "d01cbbcbbb3545c6": "Mover para cima",
   "020d18c320e5dd3f": "Mover para baixo",
   "f57f53a4cd075b4f": "Remover predefinição",
-  "1950ba02bf457b08": "Adicionar predefinição"
+  "1950ba02bf457b08": "Adicionar predefinição",
+  "90078c14e75a9abf": "Restaurar padrões",
+  "44b6021353512d47": "Personalizar limites",
+  "3bd4dd3a061b32c1": "Mostrar limites de 5 horas",
+  "7929f030d5ef0bef": "Oculto",
+  "c5e1ebd3f229e282": "Todos os limites visíveis",
+  "a17993c45c9a1203": [["visible"], " de ", ["total"], " visíveis"],
+  "5c67614c47c0bcbe": "Todos os limites estão ocultos",
+  "1f089b88d8447eb6": ["Mover ", ["provider"], " para cima"],
+  "224edbc635c7b80f": ["Mover ", ["provider"], " para baixo"]
 }

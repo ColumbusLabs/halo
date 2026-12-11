@@ -23022,7 +23022,14 @@
   ],
   "906ff163a619191c": "Use a pairing code instead",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 video attached", "other": [["count"], " videos attached"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 video attached",
+        "other": [["count"], " videos attached"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Model presets",
   "3a6cc2ccead5e6d8": "All models",
@@ -23035,5 +23042,14 @@
   "d01cbbcbbb3545c6": "Move up",
   "020d18c320e5dd3f": "Move down",
   "f57f53a4cd075b4f": "Remove preset",
-  "1950ba02bf457b08": "Add preset"
+  "1950ba02bf457b08": "Add preset",
+  "90078c14e75a9abf": "Reset to defaults",
+  "44b6021353512d47": "Customize limits",
+  "3bd4dd3a061b32c1": "Show 5-hour limits",
+  "7929f030d5ef0bef": "Hidden",
+  "c5e1ebd3f229e282": "All limits shown",
+  "a17993c45c9a1203": [["visible"], " of ", ["total"], " shown"],
+  "5c67614c47c0bcbe": "All limits are hidden",
+  "1f089b88d8447eb6": ["Move ", ["provider"], " up"],
+  "224edbc635c7b80f": ["Move ", ["provider"], " down"]
 }
