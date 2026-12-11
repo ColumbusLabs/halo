@@ -1,7 +1,9 @@
 import { BrainIcon } from "lucide-react";
-import { createContext, use } from "react";
+import { createContext, use, type ReactNode } from "react";
 
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
+import { TimelineRowActivityCtx, type TimelineWorkEntry } from "./timelineRowContext";
 
 /** True inside a live row whose reasoning is still running. */
 export const HaloReasoningRunningContext = createContext(false);
@@ -12,6 +14,22 @@ export function HaloReasoningIcon({ className }: { readonly className: string })
     <HaloWorkingDots className={className} />
   ) : (
     <BrainIcon className={className} aria-hidden />
+  );
+}
+
+/** A thought listed in opened live work: dots while its run is still thinking. */
+export function HaloLiveReasoningIcon(props: {
+  readonly runId: TimelineWorkEntry["runId"];
+  readonly children: ReactNode;
+}) {
+  const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
+  const running = isWorking && props.runId === latestRunId;
+  return (
+    <HaloReasoningRunningContext value={running}>
+      <span ref={running ? observeVisibleAnimation : undefined} className="flex shrink-0">
+        {props.children}
+      </span>
+    </HaloReasoningRunningContext>
   );
 }
 
