@@ -251,7 +251,7 @@ export function SettingsVoiceRouteScreen() {
   const insets = useSafeAreaInsets();
   const { permission, request: requestPermission } = useMicrophonePermission();
   const destination = grant?.destination;
-  const status = !destination && geminiEnabled ? null : !destination ? (
+  const status = !destination ? (
     <VoiceStatusRow
       label={gt`On-device transcription`}
       description={
@@ -319,7 +319,7 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
-        {status ? (
+        {status && (destination || !geminiEnabled) ? (
           <SettingsSection
             footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}
           >

@@ -157,7 +157,9 @@ const notificationStatusAtom = makePermissionStatusAtom<NotificationStatus>({
     if (result.value.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL)
       return "quiet";
     if (result.value.granted) return "enabled";
-    return result.value.status === "undetermined" ? "undetermined" : "disabled";
+    return result.value.status === Notifications.PermissionStatus.UNDETERMINED
+      ? "undetermined"
+      : "disabled";
   },
 });
 

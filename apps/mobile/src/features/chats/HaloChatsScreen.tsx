@@ -63,8 +63,10 @@ export function HaloChatsScreen() {
   const [searching, setSearching] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
   const searchOpen = searching || primarySidebarSearchQuery.length > 0;
+  const reuseLastProject =
+    AsyncResult.isSuccess(preferences) && preferences.value.useLastProjectForNewThreads !== false;
   const lastProject =
-    saved?.useLastProjectForNewThreads === false || !saved?.lastThreadProject
+    !reuseLastProject || !saved?.lastThreadProject
       ? undefined
       : projects.find(
           (project) =>
