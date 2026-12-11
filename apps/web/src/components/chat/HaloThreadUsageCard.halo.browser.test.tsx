@@ -16,6 +16,7 @@ vi.mock(import("../../state/use-atom-command"), () => ({
 
 import { render } from "../../../test/render";
 import { HaloThreadUsageCard } from "./HaloThreadUsageCard.halo";
+import { HALO_USAGE_AUTO_REFRESH_MS } from "./haloThreadUsageRefresh.halo";
 
 function setup() {
   window.localStorage.clear();
@@ -265,4 +266,43 @@ it("still renders the Usage link when no provider reports limits", async () => {
   await expect
     .element(screen.getByRole("button", { name: "Customize limits" }))
     .not.toBeInTheDocument();
+});
+
+it("reads every provider's limits fresh when Refresh usage is pressed", async () => {
+  setup();
+  state.refresh.mockResolvedValue(undefined);
+  await using screen = await render(card("full"));
+
+  await userEvent.click(screen.getByRole("button", { name: "Refresh usage" }));
+  await vi.waitFor(() =>
+    expect(state.refresh).toHaveBeenCalledWith({
+      environmentId: "usage-card",
+      input: { limitsOnly: true, fresh: true },
+    }),
+  );
+});
+
+it("reads limits fresh again every 4 minutes while the card is shown", async () => {
+  setup();
+  state.refresh.mockResolvedValue(undefined);
+  const setIntervalSpy = vi.spyOn(window, "setInterval");
+  try {
+    await using screen = await render(card("full"));
+    await expect.element(screen.getByText("72% left")).toBeVisible();
+
+    const tick = setIntervalSpy.mock.calls.find(
+      ([, delay]) => delay === HALO_USAGE_AUTO_REFRESH_MS,
+    )?.[0];
+    expect(tick).toBeTypeOf("function");
+    expect(state.refresh).not.toHaveBeenCalled();
+    (tick as () => void)();
+    await vi.waitFor(() =>
+      expect(state.refresh).toHaveBeenCalledWith({
+        environmentId: "usage-card",
+        input: { limitsOnly: true, fresh: true },
+      }),
+    );
+  } finally {
+    setIntervalSpy.mockRestore();
+  }
 });
