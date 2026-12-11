@@ -308,10 +308,7 @@ const RunContextSelector = memo(function RunContextSelector({
       <div
         data-halo-workspace-folder
         onContextMenu={handleContextMenu}
-        className={cn(
-          "flex h-6 w-full min-w-0 items-center gap-1.5 px-1.75 text-xs text-muted-foreground",
-          THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
-        )}
+        className={cn("flex items-center", THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS)}
       >
         <WorkspaceIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
         {workspacePath ? (
