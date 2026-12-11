@@ -5753,6 +5753,11 @@
   "5ce2e1997e265e92": "Ce lien désigne une pull request que T3 Code ne peut pas lire.",
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
   "a1c2c8fb58478ef7": "Ce lien désigne un dépôt que T3 Code ne peut pas lire.",
+  "e38006d246c29405": [
+    "Une fois l’enregistrement arrêté, ",
+    ["environment"],
+    " envoie l’enregistrement à Google."
+  ],
   "f6dd82054d2c8b75": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
@@ -17251,6 +17256,14 @@
   "6a328224de0502b9": "par défaut",
   "3a6db4ed8fb7bb53": "Rechercher des polices…",
   "ea08337bcadd35b4": "Aucune police trouvée.",
+  "41a72b423e7e1d09": [
+    "Mettez à jour ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " pour utiliser la dictée Gemini."
+  ],
   "552e844450a93349": "Aucune donnée de profil de navigateur à effacer.",
   "80015361e96c9fa9": "Système",
   "a5e20701f9d2dcdd": "Clair",

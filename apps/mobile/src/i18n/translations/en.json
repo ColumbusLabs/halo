@@ -9918,6 +9918,7 @@
   "5ce2e1997e265e92": "This link names a pull request T3 Code cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "a1c2c8fb58478ef7": "This link names a repository T3 Code cannot read.",
+  "e38006d246c29405": ["After you stop, ", ["environment"], " sends the recording to Google."],
   "f6dd82054d2c8b75": [
     "After you stop, ",
     ["environment"],

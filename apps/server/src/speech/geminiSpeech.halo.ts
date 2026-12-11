@@ -1,0 +1,68 @@
+import { CloudSpeechError } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { HttpClientRequest, HttpClientResponse } from "effect/http";
+
+// Gemini transcription through the Interactions API, as the mobile app's direct transcriber does.
+const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-1";
+export const GEMINI_TRANSCRIBE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+export const authorizeGemini = (key: string) => HttpClientRequest.setHeader("x-goog-api-key", key);
+
+export function geminiAudioBody(wav: ArrayBuffer) {
+  return HttpClientRequest.bodyJsonUnsafe({
+    model: GEMINI_TRANSCRIBE_MODEL,
+    // Keep the recording and transcript out of Google's stored interactions.
+    store: false,
+    input: [{ type: "audio", data: Buffer.from(wav).toString("base64"), mime_type: "audio/wav" }],
+    generation_config: { transcription_config: { language_codes: [], mode: "verbatim" } },
+  });
+}
+
+const Interaction = Schema.Struct({
+  status: Schema.String,
+  steps: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        content: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              type: Schema.optionalKey(Schema.String),
+              text: Schema.optionalKey(Schema.String),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+});
+
+function failureReason(status: number, body: string): CloudSpeechError["reason"] {
+  // Google answers a malformed or revoked key with 400 rather than 401.
+  if (status === 401 || status === 403 || (status === 400 && body.includes("API_KEY_INVALID")))
+    return "rejected-key";
+  if (status === 429) return "rate-limit";
+  if (status === 404) return "model-unavailable";
+  return "unavailable";
+}
+
+export const readGeminiTranscription = Effect.fn("CloudSpeech.readGeminiTranscription")(function* (
+  response: HttpClientResponse.HttpClientResponse,
+) {
+  const failure = (reason: CloudSpeechError["reason"]) =>
+    new CloudSpeechError({ provider: "gemini", reason });
+  if (response.status < 200 || response.status >= 300) {
+    const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+    return yield* failure(failureReason(response.status, body));
+  }
+  const interaction = yield* HttpClientResponse.schemaBodyJson(Interaction)(response).pipe(
+    Effect.mapError(() => failure("unavailable")),
+  );
+  if (interaction.status !== "completed") return yield* failure("unavailable");
+  const text = (interaction.steps ?? [])
+    .flatMap((step) => step.content ?? [])
+    .flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : []))
+    .join("\n");
+  return { text };
+});

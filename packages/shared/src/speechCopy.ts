@@ -1,6 +1,7 @@
 import { CLOUD_SPEECH_PROVIDER_NAMES, type CloudSpeechProvider } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { geminiSpeechDisclosure } from "./speechCopy.halo.ts";
 
 /** @public */
 export function cloudSpeechDisclosure(
@@ -8,6 +9,7 @@ export function cloudSpeechDisclosure(
   environment: string,
   resolve: M = mFallback,
 ) {
+  if (provider === "gemini") return geminiSpeechDisclosure(environment, resolve);
   return provider === "openrouter"
     ? resolve(
         msg`After you stop, ${{ environment }} sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention.`,
