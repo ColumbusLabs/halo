@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - sizes archive parallelism with node:os.
 import * as NodeOS from "node:os";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -889,15 +888,15 @@ export const verifyHaloArchiveLauncherIcons = Effect.fn("haloNative.verifyLaunch
     const catalog = path.join(ios, "Halo", "Images.xcassets");
     const exactLogo = path.join(app, "assets", "halo", "icon.png");
     const stagedLogo = path.join(catalog, "AppIcon.appiconset", "App-Icon-1024x1024@1x.png");
-    const icons = yield* Effect.tryPromise({
-      try: () =>
-        Promise.all(
-          [exactLogo, stagedLogo].map((file) =>
-            sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
-          ),
-        ),
-      catch: () => failure("Could not read the committed and generated Halo app icons."),
-    });
+    const icons = yield* Effect.forEach(
+      [exactLogo, stagedLogo],
+      (file) =>
+        Effect.tryPromise({
+          try: () => sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+          catch: () => failure("Could not read the committed and generated Halo app icons."),
+        }),
+      { concurrency: 2 },
+    );
     const [source, staged] = icons;
     if (
       !source ||
