@@ -32,6 +32,7 @@ import { serverEnvironment } from "../state/server";
 import { environmentSession, sessionHasScope } from "../state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { toastManager } from "./ui/toast";
+import { isHaloApp } from "~/i18n/haloProductName.halo";
 
 // Separate keys so a count written by another tab can never undo a dismissal.
 const SENT_KEY = "t3code:github-star-prompt:sent";
@@ -163,6 +164,8 @@ export function startGitHubStarPromptSync(): () => void {
 
 // Every close path (buttons, swipe, Escape, cross-tab sync) runs `onClose`; `dismiss` is idempotent.
 function showStarPrompt(environmentId: EnvironmentId) {
+  // It asks for a star on T3 Code's repository.
+  if (isHaloApp()) return;
   let closed = false;
   const close = () => toastManager.close(id);
   const openInBrowser = () => {

@@ -11,6 +11,7 @@ import {
   timelineEntryStartsResponse,
 } from "./MessagesTimeline.logic";
 import { markdownPlainText } from "./timelineMinimapItems";
+import { haloAppText } from "~/i18n/haloProductName.halo";
 
 export interface TurnMessage {
   readonly id: string;
@@ -238,7 +239,7 @@ export function nextTurnDetailAnnouncement(
           : m(msg`${{ text: markdownPlainText(cut) }} More in the thread.`);
       })
       .filter((text) => text !== "")
-      .map((text) => `${MESSAGE_AUTHOR}: ${text}`),
+      .map((text) => `${haloAppText(MESSAGE_AUTHOR)}: ${text}`),
     activity:
       next.level === "everything" && memory.activity !== previous.activity ? memory.activity : null,
   };

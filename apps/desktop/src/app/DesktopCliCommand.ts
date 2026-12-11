@@ -20,6 +20,7 @@ import { pathSetup, readUserLoginShell } from "@t3tools/shared/shell";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
+import { haloAppText } from "../i18n/haloProductName.halo.ts";
 
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-command");
 
@@ -93,7 +94,7 @@ export const make = Effect.gen(function* () {
   const pendingPathMarker = path.join(environment.stateDir, "cli-command-path-entry-pending");
   const firstLaunchMarker = path.join(environment.stateDir, "cli-command-first-launch");
 
-  const fail = (message: string) => new DesktopCliCommandError({ message });
+  const fail = (message: string) => new DesktopCliCommandError({ message: haloAppText(message) });
   const exists = (target: string) => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
   // Read before this launch writes either one: an app that ran before left its launcher or
   // settings. Its user may have removed t3 or chosen another, so only Settings installs there.

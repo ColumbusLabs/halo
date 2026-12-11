@@ -20,6 +20,7 @@ import {
 } from "./ThreadDetailsMachineLoad.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
+import { haloAppText } from "~/i18n/haloProductName.halo";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
@@ -127,7 +128,9 @@ function DiskTooltip({
               <span className="flex min-w-0 items-baseline gap-1.5">
                 <span className="truncate text-foreground">{disk.displayName}</span>
                 {disk.isT3Storage ? (
-                  <span className="shrink-0 text-3xs text-muted-foreground">T3</span>
+                  <span className="shrink-0 text-3xs text-muted-foreground">
+                    {haloAppText("T3")}
+                  </span>
                 ) : null}
               </span>
               <span className="whitespace-nowrap text-end text-foreground/80">

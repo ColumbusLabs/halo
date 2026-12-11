@@ -1,0 +1,118 @@
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+const state = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock(import("../../state/use-atom-command"), () => ({
+  useAtomCommand: (() => state.refresh) as never,
+}));
+
+import { render } from "../../../test/render";
+import { HaloThreadUsageCard } from "./HaloThreadUsageCard.halo";
+
+const driver = ProviderDriverKind.make("claudeAgent");
+const instanceId = ProviderInstanceId.make("claudeAgent");
+const MINUTE = 60_000;
+const NOW = Date.UTC(2026, 6, 1, 12);
+vi.setSystemTime(NOW);
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+const ahead = (ms: number) => new Date(NOW + ms).toISOString();
+
+function provider(checkedAt: string): ServerProvider {
+  return {
+    instanceId,
+    driver,
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt,
+    models: [],
+    slashCommands: [],
+    skills: [],
+    usageLimits: {
+      checkedAt,
+      windows: [
+        {
+          id: "five_hour",
+          kind: "session",
+          label: "Session",
+          usedPercent: 28,
+          windowDurationMins: 300,
+          resetsAt: ahead(150 * MINUTE),
+        },
+        {
+          id: "seven_day",
+          kind: "weekly",
+          label: "Weekly",
+          usedPercent: 92,
+          windowDurationMins: 10_080,
+          resetsAt: ahead(5_000 * MINUTE),
+        },
+      ],
+    },
+  };
+}
+
+function card(density: "full" | "compact" | "essential", checkedAt = ago(2 * MINUTE)) {
+  return (
+    <HaloThreadUsageCard
+      environmentId={EnvironmentId.make("usage-card")}
+      density={density}
+      usage={{
+        providerInstanceId: instanceId,
+        model: null,
+        providers: [provider(checkedAt)],
+        sources: [],
+        contextWindow: null,
+      }}
+    />
+  );
+}
+
+it("fills in the ring, each window and its pace", async () => {
+  state.refresh.mockReset();
+  await using screen = await render(card("full"));
+
+  await expect.element(page.getByRole("img", { name: "Session: 72% left" })).toBeVisible();
+  await expect.element(screen.getByText("Claude Code", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(/^Updated /)).toBeVisible();
+  await expect.element(screen.getByText("72% left")).toBeVisible();
+  await expect.element(screen.getByText("8% left")).toBeVisible();
+  await expect.element(screen.getByText(/% in reserve$/)).toBeVisible();
+  await expect.element(screen.getByText(/% deficit$/)).toBeVisible();
+  await expect.element(screen.getByText(/^Resets in /).first()).toBeVisible();
+  await expect.element(screen.getByRole("link")).toHaveAttribute("href", "/usage");
+  expect(state.refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  { density: "compact" as const, windows: 1 },
+  { density: "essential" as const, windows: 0 },
+])("shows $windows windows under the ring when $density", async ({ density, windows }) => {
+  await using screen = await render(card(density));
+
+  await expect.element(page.getByRole("img", { name: "Session: 72% left" })).toBeVisible();
+  expect(screen.container.querySelectorAll("[data-halo-usage-window]")).toHaveLength(windows);
+});
+
+it("asks for a fresh reading instead of pacing an old one", async () => {
+  state.refresh.mockReset().mockResolvedValue(undefined);
+  await using screen = await render(card("full", ago(60 * MINUTE)));
+
+  await expect.element(screen.getByText("72% left")).toBeVisible();
+  expect(screen.container.querySelector("[data-halo-usage-pace]")).toBeNull();
+  await vi.waitFor(() =>
+    expect(state.refresh).toHaveBeenCalledWith({
+      environmentId: "usage-card",
+      input: { limitsOnly: true, fresh: false },
+    }),
+  );
+});
