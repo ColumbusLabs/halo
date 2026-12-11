@@ -298,7 +298,7 @@ function AgentRow(props: {
           .join(", ")}
         onClick={() => props.onOpenThread(agent.ref)}
         className={cn(
-          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           indented ? "ps-10" : "ps-4",
           props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
         )}
