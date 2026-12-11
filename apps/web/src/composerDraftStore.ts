@@ -57,6 +57,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
+import { isHaloStripOnlyMedia } from "./components/chat/haloComposerMedia.halo";
 import { getLocalStorageItem } from "./hooks/useLocalStorage";
 import { readThreadPreviewState } from "./previewStateStore";
 import {
@@ -2810,7 +2811,7 @@ function toHydratedThreadDraft(
       ...(persistedDraft.previewAnnotations ?? []).map(previewAnnotationContextReference),
       ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
       ...(persistedDraft.environmentContexts ?? []).map(environmentContextReference),
-      ...files.map(fileContextReference),
+      ...files.filter((file) => !isHaloStripOnlyMedia(file)).map(fileContextReference),
     ]),
     images: hydrateImagesFromPersisted(persistedDraft.attachments),
     files,
@@ -3892,7 +3893,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   prompt: options?.appendReference
                     ? ensureInlineContextReferences(
                         prompt,
-                        [...accepted, ...replacements.values()].map(fileContextReference),
+                        [...accepted, ...replacements.values()]
+                          .filter((file) => !isHaloStripOnlyMedia(file))
+                          .map(fileContextReference),
                       )
                     : prompt,
                   files: [...retained, ...accepted],

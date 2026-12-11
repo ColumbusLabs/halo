@@ -1,0 +1,45 @@
+import { BrainIcon } from "lucide-react";
+import { createContext, use } from "react";
+
+import { cn } from "~/lib/utils";
+
+/** True inside a live row whose reasoning is still running. */
+export const HaloReasoningRunningContext = createContext(false);
+
+/** The reasoning icon: moving dots while the model thinks, the brain once it has. */
+export function HaloReasoningIcon({ className }: { readonly className: string }) {
+  return use(HaloReasoningRunningContext) ? (
+    <HaloWorkingDots className={className} />
+  ) : (
+    <BrainIcon className={className} aria-hidden />
+  );
+}
+
+// Negative delays start the wave mid-cycle, so no dot waits for its first dim.
+const DOT_DELAYS = ["-1.2s", "-0.9s", "-0.6s"];
+
+/**
+ * Three dots dimming in turn. The stepped pulse only repaints between holds, and it pauses with
+ * the row's other animations when off screen; reduced motion leaves the dots still.
+ */
+function HaloWorkingDots({ className }: { readonly className?: string }) {
+  return (
+    <span
+      data-halo-working-dots
+      aria-hidden
+      className={cn(className, "flex items-center justify-center gap-0.5")}
+    >
+      {DOT_DELAYS.map((delay) => (
+        <span
+          key={delay}
+          className="size-[3px] shrink-0 rounded-full bg-current motion-safe:animate-status-pulse"
+          // Inline, so the class's animation shorthand can't reset it.
+          style={{
+            animationDelay: delay,
+            animationPlayState: "var(--visible-animation-state, paused)",
+          }}
+        />
+      ))}
+    </span>
+  );
+}

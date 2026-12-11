@@ -11,6 +11,7 @@ import type { ComposerFileAttachment, ComposerImageAttachment } from "../../comp
 import { fileContextReference, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
+import { isHaloStripOnlyMedia } from "./haloComposerMedia.halo";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./queuedMessageEdit";
 
 interface RetainedPreviewAnnotation {
@@ -94,7 +95,8 @@ export function reconcileAttachmentContextReferences(input: {
   const filesToRemove: string[] = [];
   for (const file of input.files) {
     const contextId = fileContextReference(file).contextId;
-    if (input.referencedContextIds.has(contextId)) continue;
+    // Halo's pictures and videos live in the strip, chip or no chip.
+    if (input.referencedContextIds.has(contextId) || isHaloStripOnlyMedia(file)) continue;
     input.retained.files.set(contextId, file);
     filesToRemove.push(file.id);
   }
@@ -109,7 +111,9 @@ export function reconcileAttachmentContextReferences(input: {
   const restoredImageIds = input.retained.restoredQueuedImageIds;
   const queuedAttachmentIdsToRemove = (input.queuedAttachments ?? []).flatMap((entry) => {
     if (entry.contextIds.length === 0 || isReferenced(entry)) return [];
-    if (isQueuedFileAttachment(entry.attachment)) return [entry.attachment.id];
+    if (isQueuedFileAttachment(entry.attachment)) {
+      return isHaloStripOnlyMedia(entry.attachment) ? [] : [entry.attachment.id];
+    }
     // Like draft images, a queued image outlives its deleted chip, unless undo or redo
     // takes away a chip whose return had brought the image back.
     const wasRestored = restoredImageIds.delete(entry.attachment.id);

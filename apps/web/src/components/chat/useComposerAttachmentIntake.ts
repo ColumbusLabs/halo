@@ -36,6 +36,7 @@ import {
   normalizeComposerImageFileMimeType,
   rememberComposerImageSource,
 } from "./composerAttachmentFiles";
+import { isHaloStripOnlyMedia } from "./haloComposerMedia.halo";
 import {
   fileAttachmentTooLargeMessage,
   formatAttachmentSize,
@@ -186,6 +187,7 @@ export function useComposerAttachmentIntake(input: {
     // to the thread the paste happened in.
     const threadId = activeThreadId;
     const imageAttachmentsGetChips =
+      !isHaloStripOnlyMedia({ type: "image" }) &&
       !options?.skipImageInlineChip &&
       (options?.selection !== undefined ||
         pendingUserInputs.length > 0 ||
@@ -330,10 +332,11 @@ export function useComposerAttachmentIntake(input: {
       const storedIds = new Set(addedIds);
       const storedFiles = files.filter((file) => storedIds.has(file.id));
       stagedCount += committedIds.length;
-      if (storedFiles.length > 0) {
+      const linkedFiles = storedFiles.filter((file) => !isHaloStripOnlyMedia(file));
+      if (linkedFiles.length > 0) {
         insertedAny =
           insertAttachmentReferences(
-            storedFiles.map(fileContextReference),
+            linkedFiles.map(fileContextReference),
             selection,
             undefined,
             options?.focus,
