@@ -42,6 +42,22 @@ describe("applyServerSettingsPatch with Halo model presets", () => {
     expect(next.haloModelPresets).toEqual(saved.haloModelPresets);
   });
 
+  it("takes a phone's own presets only while the server has none", () => {
+    const migrated = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      migrateHaloModelPresets: [preset("phone")],
+    });
+    expect(migrated.haloModelPresets).toEqual([preset("phone")]);
+    expect("migrateHaloModelPresets" in migrated).toBe(false);
+
+    // A list another device saved first, even an emptied one, wins over a late migration.
+    for (const current of [saved, applyServerSettingsPatch(saved, { haloModelPresets: [] })]) {
+      const next = applyServerSettingsPatch(current, {
+        migrateHaloModelPresets: [preset("phone")],
+      });
+      expect(next.haloModelPresets).toEqual(current.haloModelPresets);
+    }
+  });
+
   it("decodes over the wire", () => {
     const patch = decodePatch({ haloModelPresets: [preset("a")] });
 

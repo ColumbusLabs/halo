@@ -14,7 +14,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useS
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import { useEnvironment } from "../../state/environments";
+import { useConnectedEnvironmentIds } from "../../state/environments";
 import { cn } from "~/lib/utils";
 import { AntigravityIcon, ClaudeAI, OpenAI } from "../Icons";
 import { Button } from "../ui/button";
@@ -274,6 +274,7 @@ export function haloPresetRailInput(input: {
 
 interface HaloPresetPickerState {
   readonly environmentId: EnvironmentId | null;
+  readonly disabled?: boolean | undefined;
   readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   readonly lockedProvider: ProviderDriverKind | null;
@@ -360,8 +361,13 @@ export function useHaloPresetRail(input: {
   readonly popover: ReactNode;
 } {
   const { rail, picker, triggerRef } = input;
-  const connected = useEnvironment(picker.environmentId)?.connection.phase === "connected";
-  const available = rail !== undefined && picker.environmentId !== null && connected;
+  // The connected set changes only on connects and drops, unlike the environment's whole state.
+  const connectedIds = useConnectedEnvironmentIds();
+  const available =
+    rail !== undefined &&
+    picker.environmentId !== null &&
+    picker.disabled !== true &&
+    connectedIds.includes(picker.environmentId);
   const [open, setOpen] = useState(false);
   const [openingFullPicker, setOpeningFullPicker] = useState(false);
   const initialFocusRef = useRef<HTMLButtonElement | null>(null);
@@ -393,7 +399,7 @@ export function useHaloPresetRail(input: {
       <PopoverPopup
         {...menuProps}
         // The picker takes focus itself, so the closing rail must not pull it to the composer.
-        {...(openingFullPicker ? { finalFocus: false } : {})}
+        {...(openingFullPicker || input.fullPickerOpen ? { finalFocus: false } : {})}
         anchor={triggerRef}
         side="top"
         align="start"

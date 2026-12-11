@@ -33,3 +33,16 @@ export function sanitizeHaloModelPresets(value: unknown): HaloModelPreset[] {
   }
   return presets;
 }
+
+/**
+ * A client's own presets, applied under the settings write lock only while the server has none,
+ * so a list another device saved first always wins.
+ */
+export function haloModelPresetMigration(
+  saved: ReadonlyArray<HaloModelPreset> | null,
+  migrate: ReadonlyArray<HaloModelPreset> | undefined,
+): { readonly haloModelPresets?: ReadonlyArray<HaloModelPreset> } {
+  return migrate !== undefined && saved === null
+    ? { haloModelPresets: sanitizeHaloModelPresets(migrate) }
+    : {};
+}

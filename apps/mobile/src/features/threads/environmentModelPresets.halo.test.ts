@@ -10,16 +10,22 @@ import type { ModelPreset } from "../../lib/modelPresets";
 const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   connected: vi.fn<() => boolean>(),
+  generation: vi.fn<() => number>(),
+  canWrite: vi.fn<() => boolean>(),
   write: vi.fn(),
   save: vi.fn(),
 }));
 
 vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: mocks.config }));
-vi.mock("../../state/presentation", () => ({
-  useEnvironmentPresentation: () => ({
-    presentation: { connection: { phase: mocks.connected() ? "connected" : "offline" } },
+vi.mock("../../connection/catalog", () => ({ environmentCatalog: { stateAtom: () => ({}) } }));
+vi.mock("../../state/query", () => ({
+  useEnvironmentQuery: () => ({
+    data: mocks.connected()
+      ? { phase: "connected", generation: mocks.generation() }
+      : { phase: "offline" },
   }),
 }));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => mocks.canWrite() }));
 vi.mock("../../state/preferences", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   return {
@@ -100,6 +106,8 @@ describe("useEnvironmentModelPresets", () => {
     vi.mocked(appAtomRegistry.get).mockImplementation((atom) => registry.get(atom));
     mocks.write.mockReset().mockResolvedValue({ _tag: "Success" });
     mocks.connected.mockReturnValue(true);
+    mocks.generation.mockReturnValue(1);
+    mocks.canWrite.mockReturnValue(true);
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -111,7 +119,7 @@ describe("useEnvironmentModelPresets", () => {
     mocks.config.mockReturnValue({ settings: { haloModelPresets } });
   };
 
-  it("moves the phone's presets to an environment with none, once", async () => {
+  it("offers the phone's presets to an environment with none, once per connection", async () => {
     const id = EnvironmentId.make("one");
     config(null);
 
@@ -120,10 +128,27 @@ describe("useEnvironmentModelPresets", () => {
 
     expect(latest.presets).toEqual([local[0]]);
     expect(mocks.write).toHaveBeenCalledTimes(1);
+    // The server keeps a list another device saved first; this one lands only while none is.
     expect(mocks.write).toHaveBeenCalledWith({
       environmentId: id,
-      input: { patch: { haloModelPresets: [{ id: "phone", selection, isDefault: true }] } },
+      input: {
+        patch: { migrateHaloModelPresets: [{ id: "phone", selection, isDefault: true }] },
+      },
     });
+
+    // An older server drops the offer; the next connection tries again.
+    mocks.generation.mockReturnValue(2);
+    await render(id);
+    expect(mocks.write).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not offer presets without permission to change settings", async () => {
+    config(null);
+    mocks.canWrite.mockReturnValue(false);
+
+    await render(EnvironmentId.make("three"));
+
+    expect(mocks.write).not.toHaveBeenCalled();
   });
 
   it("leaves an environment's saved list alone, even an empty one", async () => {
