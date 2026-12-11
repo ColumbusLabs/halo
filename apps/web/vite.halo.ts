@@ -16,4 +16,7 @@ export const haloSkippedUpstreamTests = [
   // Halo centers chat symmetrically between the sidebar and an inline details card
   // (haloCanvasLayout.halo.test.ts).
   "src/components/chat/chatCanvasLayout.test.ts",
+  // Halo opens Usage from the thread details header instead of the sidebar footer
+  // (SidebarNavigationSettings.halo.browser.test.tsx).
+  "src/components/settings/SidebarNavigationSettings.browser.test.tsx",
 ];

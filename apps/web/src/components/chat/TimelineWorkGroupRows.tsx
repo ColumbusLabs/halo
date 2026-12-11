@@ -43,7 +43,7 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
-import { HaloLiveThoughtIcon, HaloReasoningRunningContext } from "./HaloWorkingDots.halo";
+import { HaloLiveActivityBox, HaloLiveThoughtIcon } from "./HaloWorkingDots.halo";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
@@ -490,6 +490,7 @@ function LiveActivityRow({
   failed = false,
   active = false,
   shimmer = false,
+  hidden = false,
 }: {
   label: ReactNode;
   iconName?: WorkEntryIconName;
@@ -499,37 +500,38 @@ function LiveActivityRow({
   failed?: boolean;
   active?: boolean;
   shimmer?: boolean;
+  hidden?: boolean;
 }) {
+  if (hidden) return null;
   const animated = active && !failed;
   const showShimmer = animated && shimmer;
   return (
-    <div
+    <HaloLiveActivityBox
+      animated={animated}
       ref={animated ? observeVisibleAnimation : undefined}
       className="relative min-h-6 w-fit max-w-full min-w-0 overflow-hidden rounded-md text-sm leading-relaxed"
     >
-      <HaloReasoningRunningContext value={animated}>
-        <LiveActivityContent
-          label={label}
-          iconName={iconName}
-          iconNode={iconNode}
-          toolIcon={toolIcon}
-          failed={failed}
-          announceFailure={failed}
-          active={animated && !shimmer}
-        />
-        {showShimmer ? (
-          <ActivityShimmerOverlay>
-            <LiveActivityContent
-              label={label}
-              iconName={iconName}
-              iconNode={iconNode}
-              toolIcon={toolIcon}
-              highlighted
-            />
-          </ActivityShimmerOverlay>
-        ) : null}
-      </HaloReasoningRunningContext>
-    </div>
+      <LiveActivityContent
+        label={label}
+        iconName={iconName}
+        iconNode={iconNode}
+        toolIcon={toolIcon}
+        failed={failed}
+        announceFailure={failed}
+        active={animated && !shimmer}
+      />
+      {showShimmer ? (
+        <ActivityShimmerOverlay>
+          <LiveActivityContent
+            label={label}
+            iconName={iconName}
+            iconNode={iconNode}
+            toolIcon={toolIcon}
+            highlighted
+          />
+        </ActivityShimmerOverlay>
+      ) : null}
+    </HaloLiveActivityBox>
   );
 }
 
@@ -652,16 +654,17 @@ export function LiveWorkEntryTimelineRow({
       {thoughtLine ? (
         <WorkLogRow
           icon={
-            <span className="flex size-4 items-center justify-center text-icon-muted">
-              <HaloLiveThoughtIcon active={row.active}>
-                <ToolActivityIconView
-                  icon={undefined}
-                  fallbackName="brain"
-                  className="block size-4 shrink-0 stroke-2"
-                  muted
-                />
-              </HaloLiveThoughtIcon>
-            </span>
+            <HaloLiveThoughtIcon
+              active={row.active}
+              className="flex size-4 items-center justify-center text-icon-muted"
+            >
+              <ToolActivityIconView
+                icon={undefined}
+                fallbackName="brain"
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
+            </HaloLiveThoughtIcon>
           }
           label={
             <span className="line-clamp-4">
@@ -677,39 +680,38 @@ export function LiveWorkEntryTimelineRow({
           wrapLabel
         />
       ) : null}
-      {!(thoughtIsStatus && !failed) ? (
-        <LiveActivityRow
-          label={
-            thoughtIsStatus ? (
-              row.active ? (
-                gt`Thinking`
-              ) : (
-                gt`Thought`
-              )
-            ) : row.entry.itemType === "reasoning" ? (
-              <ChatMarkdown
-                inline
-                text={sliceThoughtPreviewSource(row.entry.detail ?? label)}
-                cwd={ctx.markdownCwd}
-                parseRawHtml={false}
-                extensions={
-                  row.active
-                    ? thoughtPreviewMarkdown(gt`Thinking`)
-                    : thoughtPreviewMarkdown(gt`Thought`)
-                }
-              />
-            ) : threadLabel ? (
-              <ThreadReadLabel label={threadLabel} linked={false} />
+      <LiveActivityRow
+        label={
+          thoughtIsStatus ? (
+            row.active ? (
+              gt`Thinking`
             ) : (
-              label
+              gt`Thought`
             )
-          }
-          iconName={workEntryIconName(row.entry)}
-          toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
-          failed={failed}
-          active={row.active}
-        />
-      ) : null}
+          ) : row.entry.itemType === "reasoning" ? (
+            <ChatMarkdown
+              inline
+              text={sliceThoughtPreviewSource(row.entry.detail ?? label)}
+              cwd={ctx.markdownCwd}
+              parseRawHtml={false}
+              extensions={
+                row.active
+                  ? thoughtPreviewMarkdown(gt`Thinking`)
+                  : thoughtPreviewMarkdown(gt`Thought`)
+              }
+            />
+          ) : threadLabel ? (
+            <ThreadReadLabel label={threadLabel} linked={false} />
+          ) : (
+            label
+          )
+        }
+        iconName={workEntryIconName(row.entry)}
+        toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
+        failed={failed}
+        active={row.active}
+        hidden={thoughtIsStatus && !failed}
+      />
     </button>
   );
 }

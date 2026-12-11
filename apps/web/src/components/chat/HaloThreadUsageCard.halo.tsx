@@ -115,7 +115,7 @@ export function HaloThreadUsageCard({
     !allCards.some((card) => card.provider.instanceId === providerInstanceId) &&
     (resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now) !== null ||
       resolveThreadHttpQuotas(providerInstanceId, sources).length > 0);
-  if (allCards.length === 0 && !currentFallback) return null;
+  const hasBody = allCards.length > 0 || currentFallback;
 
   return (
     // Counts as card content, so "Choose what to show" stays away while usage is up.
@@ -126,7 +126,9 @@ export function HaloThreadUsageCard({
     >
       <AnimatedHeight>
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 px-3 pt-2">
+          <div
+            className={cn("flex items-center justify-between gap-2 px-3 pt-2", !hasBody && "pb-2")}
+          >
             <Link
               to="/usage"
               className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
