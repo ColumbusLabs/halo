@@ -7,7 +7,7 @@ import "./haloWorkingDots.halo.css";
 import { TimelineRowActivityCtx, type TimelineWorkEntry } from "./timelineRowContext";
 
 /** True inside a live row whose reasoning is still running. */
-export const HaloReasoningRunningContext = createContext(false);
+const HaloReasoningRunningContext = createContext(false);
 
 /** Model/provider accent tint for active 3×3 working dots inside a thread timeline. */
 export const HaloLiveAccentColorContext = createContext<string | undefined>(undefined);
