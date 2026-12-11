@@ -20,10 +20,9 @@ import { AnimatedHeight } from "../AnimatedHeight";
 import { PROVIDER_PRESENTATION, PROVIDER_ORDER } from "../usage/usageProviders";
 import {
   type HaloUsageRow,
-  haloUsageOutdated,
+  haloUsageProviders,
+  haloUsageReadingsOutdated,
   haloUsageReserve,
-  haloUsageRingRow,
-  haloUsageRows,
   haloUsageTone,
 } from "./haloThreadUsageRows.halo";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -34,6 +33,7 @@ const RING_SIZE = 30;
 const RING_STROKE = 2.6;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+const DRIVER_ORDER = PROVIDER_ORDER.map((kind) => PROVIDER_PRESENTATION[kind].driverKind);
 
 function presentationOf(driver: ServerProvider["driver"]) {
   const kind = PROVIDER_ORDER.find((entry) => PROVIDER_PRESENTATION[entry].driverKind === driver);
@@ -53,10 +53,9 @@ export function HaloThreadUsageCard({
   const { providerInstanceId, model, providers, sources } = usage;
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
-  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
-  const checkedAt = resolved?.kind === "instance" ? resolved.limits.checkedAt : null;
-  const outdated = checkedAt !== null && haloUsageOutdated(checkedAt, now);
+  const usageInput = { currentInstanceId: providerInstanceId, model, providers, sources, now };
+  const cards = haloUsageProviders({ ...usageInput, driverOrder: DRIVER_ORDER });
+  const outdated = haloUsageReadingsOutdated(usageInput);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -70,10 +69,13 @@ export function HaloThreadUsageCard({
     );
   }, [environmentId, outdated, refreshProviders]);
 
-  if (!resolved && quotas.length === 0) return null;
-  const rows = haloUsageRows(resolved, quotas, now);
-  const ringRow = haloUsageRingRow(rows);
-  const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
+  // The thread's provider keeps the plain block when it draws no card: it explains limits that
+  // need permission or could not be read.
+  const currentFallback =
+    !cards.some((card) => card.provider.instanceId === providerInstanceId) &&
+    (resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now) !== null ||
+      resolveThreadHttpQuotas(providerInstanceId, sources).length > 0);
+  if (cards.length === 0 && !currentFallback) return null;
 
   return (
     // Counts as card content, so "Choose what to show" stays away while usage is up.
@@ -83,30 +85,34 @@ export function HaloThreadUsageCard({
       className="border-border/65 [div:has([data-thread-details-block]:not(:empty))~&]:border-t"
     >
       <AnimatedHeight>
-        {ringRow && provider ? (
-          <UsageCard
-            provider={provider}
-            ringRow={ringRow}
-            rows={density === "full" ? rows : density === "compact" ? [ringRow] : []}
-            checkedAt={checkedAt}
-            now={now}
-          />
-        ) : (
-          // Limits that need permission, or could not be read, keep the plain block.
-          <ThreadDetailsUsage {...usage} environmentId={environmentId} />
-        )}
+        <div className="flex flex-col gap-2">
+          {cards.map(({ provider, rows, ringRow, checkedAt }) => (
+            <UsageCard
+              key={provider.instanceId}
+              headingId={`thread-details-usage-heading-${provider.instanceId}`}
+              provider={provider}
+              ringRow={ringRow}
+              rows={density === "full" ? rows : density === "compact" ? [ringRow] : []}
+              checkedAt={checkedAt}
+              now={now}
+            />
+          ))}
+          {currentFallback ? <ThreadDetailsUsage {...usage} environmentId={environmentId} /> : null}
+        </div>
       </AnimatedHeight>
     </div>
   );
 }
 
 function UsageCard({
+  headingId,
   provider,
   ringRow,
   rows,
   checkedAt,
   now,
 }: {
+  readonly headingId: string;
   readonly provider: ServerProvider;
   readonly ringRow: HaloUsageRow;
   readonly rows: ReadonlyArray<HaloUsageRow>;
@@ -124,7 +130,7 @@ function UsageCard({
   const updated = useRelativeTimeState(checkedAt);
   return (
     <ThreadDetailsSection
-      headingId="thread-details-usage-heading"
+      headingId={headingId}
       title={gt`Usage limits`}
       showHeading={false}
       separated={false}

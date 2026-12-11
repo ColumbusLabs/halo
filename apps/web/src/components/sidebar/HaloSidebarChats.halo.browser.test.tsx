@@ -96,7 +96,7 @@ type Screen = Awaited<ReturnType<typeof renderSidebar>>;
 
 const listedTitles = (screen: Screen) =>
   [...screen.container.querySelectorAll<HTMLElement>("[data-thread-item]")].map(
-    (row) => /chat-\d+|done|needs-input/.exec(row.textContent ?? "")?.[0],
+    (row) => /chat-\d|done|needs-input/.exec(row.textContent ?? "")?.[0],
   );
 
 const folder = (screen: Screen) => screen.getByRole("button", { name: /^halo/ }).first();

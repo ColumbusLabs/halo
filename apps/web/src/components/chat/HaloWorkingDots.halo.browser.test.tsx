@@ -5,6 +5,8 @@ import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { ToolActivityIconView } from "./TimelineToolActivityIcon";
+import { HaloLiveThoughtIcon, HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
@@ -142,4 +144,26 @@ it("keeps the dots on a streaming thought when the live work is opened", async (
   await vi.waitFor(() => expect(thought()).not.toBeNull());
   expect(thought()!.querySelector("[data-halo-working-dots]")).not.toBeNull();
   expect(thought()!.querySelector(".lucide-brain")).toBeNull();
+});
+
+it.each([
+  { active: true, dots: true },
+  { active: false, dots: false },
+])("shows dots over a live thought line only while active=$active", async ({ active, dots }) => {
+  await using screen = await render(
+    <HaloLiveThoughtIcon active={active}>
+      <ToolActivityIconView icon={undefined} fallbackName="brain" className="size-4" muted />
+    </HaloLiveThoughtIcon>,
+  );
+
+  await vi.waitFor(() => {
+    expect(screen.container.querySelector("[data-halo-working-dots]") !== null).toBe(dots);
+    expect(screen.container.querySelector(".lucide-brain") !== null).toBe(!dots);
+  });
+});
+
+it("draws the sidebar's working status as dots", async () => {
+  await using screen = await render(<HaloWorkingStatusIcon className="size-3" />);
+
+  expect(screen.container.querySelector("[data-halo-working-dots]")).not.toBeNull();
 });
