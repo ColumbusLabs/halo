@@ -419,7 +419,7 @@ export const VoiceTranscriptionDestination = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("cloud"),
     environmentId: EnvironmentId,
-    provider: Schema.Literals(["openai", "xai", "elevenlabs"]),
+    provider: Schema.Literals(["openai", "xai", "elevenlabs", "gemini"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("cloud"),
@@ -1449,6 +1449,8 @@ export const CloudSpeechCredentials = Schema.Struct({
   xai: CloudSpeechCredential,
   openrouter: CloudSpeechCredential,
   elevenlabs: CloudSpeechCredential,
+  // Halo: absent means no key, so upstream's full credential fixtures and defaults stay valid.
+  gemini: Schema.optionalKey(SettingsSecretValue),
 });
 
 export const ServerSettings = Schema.Struct({
@@ -2228,6 +2230,7 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       elevenlabs: Schema.optionalKey(SettingsSecretValue),
+      gemini: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),

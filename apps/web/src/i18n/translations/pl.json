@@ -6435,6 +6435,7 @@
   "5ce2e1997e265e92": "Ten link wskazuje pull request, którego T3 Code nie może odczytać.",
   "7e2a2a42f64ae9aa": "Ten link nie ma promptu.",
   "a1c2c8fb58478ef7": "Ten link wskazuje repozytorium, którego T3 Code nie może odczytać.",
+  "e38006d246c29405": ["Po zatrzymaniu ", ["environment"], " wysyła nagranie do Google."],
   "f6dd82054d2c8b75": [
     "Po zatrzymaniu ",
     ["environment"],
@@ -18586,6 +18587,14 @@
   "6a328224de0502b9": "domyślna",
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
+  "41a72b423e7e1d09": [
+    "Zaktualizuj ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " aby korzystać z dyktowania Gemini."
+  ],
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",

@@ -5625,6 +5625,7 @@
   "5ce2e1997e265e92": "This link names a pull request T3 Code cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "a1c2c8fb58478ef7": "This link names a repository T3 Code cannot read.",
+  "e38006d246c29405": ["After you stop, ", ["environment"], " sends the recording to Google."],
   "f6dd82054d2c8b75": [
     "After you stop, ",
     ["environment"],
@@ -16964,6 +16965,14 @@
   "6a328224de0502b9": "default",
   "3a6db4ed8fb7bb53": "Search fonts…",
   "ea08337bcadd35b4": "No fonts found.",
+  "41a72b423e7e1d09": [
+    "Update ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to use Gemini dictation."
+  ],
   "552e844450a93349": "Browser profile data is not available to clear.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Light",

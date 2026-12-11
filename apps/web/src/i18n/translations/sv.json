@@ -5695,6 +5695,7 @@
   "5ce2e1997e265e92": "Den här länken pekar på en pull request som T3 Code inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "a1c2c8fb58478ef7": "Den här länken pekar på ett repo som T3 Code inte kan läsa.",
+  "e38006d246c29405": ["När du stoppar skickar ", ["environment"], " inspelningen till Google."],
   "f6dd82054d2c8b75": [
     "När du stoppar skickar ",
     ["environment"],
@@ -17075,6 +17076,14 @@
   "6a328224de0502b9": "standard",
   "3a6db4ed8fb7bb53": "Sök teckensnitt…",
   "ea08337bcadd35b4": "Inga teckensnitt hittades.",
+  "41a72b423e7e1d09": [
+    "Uppdatera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att använda diktering med Gemini."
+  ],
   "552e844450a93349": "Det finns inga webbläsarprofildata att rensa.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Ljust",

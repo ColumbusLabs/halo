@@ -10843,6 +10843,7 @@
   "5ce2e1997e265e92": "Ten link wskazuje pull request, którego T3 Code nie może odczytać.",
   "7e2a2a42f64ae9aa": "Ten link nie ma promptu.",
   "a1c2c8fb58478ef7": "Ten link wskazuje repozytorium, którego T3 Code nie może odczytać.",
+  "e38006d246c29405": ["Po zatrzymaniu ", ["environment"], " wysyła nagranie do Google."],
   "f6dd82054d2c8b75": [
     "Po zatrzymaniu ",
     ["environment"],

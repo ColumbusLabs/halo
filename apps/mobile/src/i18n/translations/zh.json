@@ -9295,6 +9295,7 @@
   "5ce2e1997e265e92": "此链接指向 T3 Code 无法读取的 pull request。",
   "7e2a2a42f64ae9aa": "此链接不包含提示词。",
   "a1c2c8fb58478ef7": "此链接指向 T3 Code 无法读取的仓库。",
+  "e38006d246c29405": ["停止后，", ["environment"], " 会将录音发送到 Google。"],
   "f6dd82054d2c8b75": [
     "停止录音后，",
     ["environment"],

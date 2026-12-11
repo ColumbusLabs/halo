@@ -57,6 +57,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { HaloGeminiUnavailable } from "./HaloGeminiUnavailable.halo";
 import { OpenRouterSignIn } from "./OpenRouterSignIn";
 import { SecretInput } from "./SecretInput";
 import { SecretSourceSelect } from "./SecretSourceInput";
@@ -363,6 +364,11 @@ export function CloudVoiceConfiguration({
               <Button size="sm" variant="outline" onClick={refresh}>
                 <T>Retry loading API key</T>
               </Button>
+            ) : provider === "gemini" &&
+              AsyncResult.isSuccess(presence) &&
+              presence.value &&
+              saved === undefined ? (
+              <HaloGeminiUnavailable environment={environment.label} />
             ) : routed &&
               AsyncResult.isSuccess(presence) &&
               presence.value &&
