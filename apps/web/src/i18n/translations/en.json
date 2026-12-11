@@ -22981,5 +22981,8 @@
     },
     " cannot create pairing codes."
   ],
-  "906ff163a619191c": "Use a pairing code instead"
+  "906ff163a619191c": "Use a pairing code instead",
+  "9aa90ed77edb372b": [
+    ["count", "plural", { "one": "1 video attached", "other": [["count"], " videos attached"] }]
+  ]
 }

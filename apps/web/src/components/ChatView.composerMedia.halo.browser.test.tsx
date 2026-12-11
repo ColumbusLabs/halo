@@ -77,6 +77,7 @@ it("keeps pictures and videos in the strip and links only documents from the pro
   );
   await vi.waitFor(() => expect(draft()?.files.map((file) => file.name)).toEqual(["clip.mp4"]));
   expect(draft()?.prompt).toBe("Look at this");
+  await expect.element(page.getByRole("button", { name: "Play clip.mp4" })).toBeVisible();
 
   // Typing reconciles the draft against its chips; the unchipped video has to survive that.
   await userEvent.click(editor);

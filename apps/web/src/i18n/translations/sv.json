@@ -23122,5 +23122,8 @@
     },
     " kan inte skapa parkopplingskoder."
   ],
-  "906ff163a619191c": "Använd en parkopplingskod i stället"
+  "906ff163a619191c": "Använd en parkopplingskod i stället",
+  "9aa90ed77edb372b": [
+    ["count", "plural", { "one": "1 video bifogad", "other": [["count"], " videor bifogade"] }]
+  ]
 }

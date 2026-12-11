@@ -24915,5 +24915,17 @@
     },
     " nie może tworzyć kodów parowania."
   ],
-  "906ff163a619191c": "Użyj zamiast tego kodu parowania"
+  "906ff163a619191c": "Użyj zamiast tego kodu parowania",
+  "9aa90ed77edb372b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 film załączony",
+        "few": [["count"], " filmy załączone"],
+        "many": [["count"], " filmów załączonych"],
+        "other": [["count"], " filmu załączonego"]
+      }
+    ]
+  ]
 }

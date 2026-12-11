@@ -111,8 +111,8 @@ export function reconcileAttachmentContextReferences(input: {
   const restoredImageIds = input.retained.restoredQueuedImageIds;
   const queuedAttachmentIdsToRemove = (input.queuedAttachments ?? []).flatMap((entry) => {
     if (entry.contextIds.length === 0 || isReferenced(entry)) return [];
-    if (isQueuedFileAttachment(entry.attachment)) {
-      return isHaloStripOnlyMedia(entry.attachment) ? [] : [entry.attachment.id];
+    if (isQueuedFileAttachment(entry.attachment) && !isHaloStripOnlyMedia(entry.attachment)) {
+      return [entry.attachment.id];
     }
     // Like draft images, a queued image outlives its deleted chip, unless undo or redo
     // takes away a chip whose return had brought the image back.
@@ -121,8 +121,14 @@ export function reconcileAttachmentContextReferences(input: {
   });
   const queuedAttachmentsToRestore = (input.removedQueuedAttachments ?? []).flatMap((entry) => {
     if (!isReferenced(entry)) return [];
-    if (isQueuedImageAttachment(entry.attachment)) restoredImageIds.add(entry.attachment.id);
-    return [entry.attachment];
+    const { attachment } = entry;
+    if (
+      isQueuedImageAttachment(attachment) ||
+      (isQueuedFileAttachment(attachment) && isHaloStripOnlyMedia(attachment))
+    ) {
+      restoredImageIds.add(attachment.id);
+    }
+    return [attachment];
   });
 
   const imagesById = new Map(input.images.map((image) => [image.id, image]));

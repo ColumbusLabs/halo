@@ -23388,5 +23388,8 @@
     },
     " ne peut pas créer de codes d’appairage."
   ],
-  "906ff163a619191c": "Utiliser plutôt un code d’appairage"
+  "906ff163a619191c": "Utiliser plutôt un code d’appairage",
+  "9aa90ed77edb372b": [
+    ["count", "plural", { "one": "1 vidéo jointe", "other": [["count"], " vidéos jointes"] }]
+  ]
 }
