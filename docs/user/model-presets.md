@@ -4,13 +4,13 @@ Presets are the models you switch between most, each with its reasoning effort a
 
 ## Switch models
 
-Click the model button in the composer to open your presets, then pick one. **All models…** opens the full model picker, which also holds effort, speed, and **Permissions**. The keyboard shortcuts for the model, effort, and permissions open the full picker directly.
+Click the model button in the composer to open your presets, then pick one. Click the model name above the presets to open the full model picker, which also holds effort, speed, and **Permissions**. The keyboard shortcuts for the model, effort, and permissions open the full picker directly.
 
 Until you save any presets, the composer suggests a few models instead.
 
 ## Edit presets
 
-Open **Settings → Providers** (or **Edit presets** at the end of the preset list). Add up to seven presets, rename them, reorder them, and star one as the default. The default preset picks the model for new threads, unless the project sets its own default model.
+Open **Settings → Providers** (or **Edit presets** in the corner of the preset list). Add up to seven presets, rename them, reorder them, and star one as the default. The default preset picks the model for new threads, unless the project sets its own default model.
 
 Saving presets needs permission to change settings on that server.
 

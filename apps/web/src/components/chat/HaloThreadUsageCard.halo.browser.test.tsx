@@ -116,3 +116,60 @@ it("asks for a fresh reading instead of pacing an old one", async () => {
     }),
   );
 });
+
+it("draws a card for every connected provider", async () => {
+  state.refresh.mockReset();
+  const codex: ServerProvider = {
+    ...provider(ago(2 * MINUTE)),
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+  };
+  await using screen = await render(
+    <HaloThreadUsageCard
+      environmentId={EnvironmentId.make("usage-card")}
+      density="full"
+      usage={{
+        providerInstanceId: instanceId,
+        model: null,
+        providers: [codex, provider(ago(2 * MINUTE))],
+        sources: [],
+        contextWindow: null,
+      }}
+    />,
+  );
+
+  await expect.element(screen.getByText("Claude Code", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Codex", { exact: true })).toBeVisible();
+});
+
+it("keeps the thread's unreadable limits beside the other providers' cards", async () => {
+  state.refresh.mockReset();
+  const codex: ServerProvider = {
+    ...provider(ago(2 * MINUTE)),
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+  };
+  const claude = provider(ago(2 * MINUTE));
+  await using screen = await render(
+    <HaloThreadUsageCard
+      environmentId={EnvironmentId.make("usage-card")}
+      density="full"
+      usage={{
+        providerInstanceId: instanceId,
+        model: null,
+        providers: [
+          codex,
+          {
+            ...claude,
+            usageLimits: { ...claude.usageLimits!, unavailable: { reason: "probeFailed" } },
+          },
+        ],
+        sources: [],
+        contextWindow: null,
+      }}
+    />,
+  );
+
+  await expect.element(screen.getByText("Codex", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Unavailable", { exact: true })).toBeVisible();
+});

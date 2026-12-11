@@ -9,7 +9,7 @@ import type {
 import { sanitizeHaloModelPresets } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { BoxIcon, SlidersHorizontalIcon } from "lucide-react";
+import { BoxIcon, ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
@@ -34,8 +34,9 @@ import {
 } from "./modelPresets.halo";
 import type { ModelEsque } from "./providerIconUtils";
 
-/** A stop is `size-10` with a `gap-2` between stops, so the thumb moves 48px per stop. */
-const STOP_PITCH = 48;
+// Track geometry in px. The thumb stays PAD inside the track at both ends.
+const THUMB = 24;
+const PAD = 4;
 
 function GeminiMark({ className }: { className?: string }) {
   const gradient = useId();
@@ -131,46 +132,75 @@ function ModelPresetRail(props: {
     buttons.current.get(next.id)?.focus();
   };
 
+  const color = accent ?? "var(--color-update-foreground)";
+  const span = `(100% - ${2 * PAD + THUMB}px)`;
+  const fraction = (index: number) => (stops.length === 1 ? 0.5 : index / (stops.length - 1));
+  const centerOf = (index: number) => `calc(${PAD + THUMB / 2}px + ${span} * ${fraction(index)})`;
+  const status =
+    preview?.available === false ? (
+      <span className="text-muted-foreground">{unavailable}</span>
+    ) : shown.effort ? (
+      <span style={{ color }}>{shown.effort}</span>
+    ) : null;
+
   return (
-    <div
-      className="flex min-w-72 flex-col items-center gap-2"
-      data-model-preset-rail
-      onKeyDown={onKeyDown}
-    >
-      {/* Adds no width of its own: a longer name must not move the stops under the pointer. */}
-      <div
-        className="flex min-h-6 w-0 min-w-full items-center justify-center gap-2 px-2 text-sm"
-        aria-live="polite"
-      >
-        <HaloModelBrandIcon model={shown.model} driverKind={shown.driverKind} />
-        <span className="min-w-0 truncate font-medium">{shown.label}</span>
-        {preview?.available === false ? (
-          <span className="shrink-0 text-muted-foreground">{unavailable}</span>
-        ) : shown.effort ? (
-          <span
-            className="shrink-0 text-muted-foreground"
-            style={accent ? { color: accent } : undefined}
-          >
-            {shown.effort}
+    <div className="flex w-72 flex-col gap-3" data-model-preset-rail onKeyDown={onKeyDown}>
+      <div className="relative flex min-h-10 items-center justify-center">
+        <button
+          type="button"
+          data-model-preset-header
+          aria-label={gt`All models`}
+          onClick={props.onAllModels}
+          className="max-w-[calc(100%-3.5rem)] min-w-0 cursor-pointer rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <span className="flex min-w-0 flex-col items-center" aria-live="polite">
+            <span className="max-w-full truncate text-sm font-medium">
+              {status ?? <span className="text-foreground">{shown.label}</span>}
+            </span>
+            <span className="flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <HaloModelBrandIcon
+                model={shown.model}
+                driverKind={shown.driverKind}
+                className="size-3.5"
+              />
+              <span className="min-w-0 truncate">{status ? shown.label : gt`All models`}</span>
+              <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
+            </span>
           </span>
-        ) : null}
+        </button>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              className="absolute end-0 top-0"
+              aria-label={gt`Edit presets`}
+              onClick={props.onEditPresets}
+            >
+              <SlidersHorizontalIcon />
+            </Button>
+          }
+          label={gt`Edit presets`}
+        />
       </div>
       {stops.length > 0 ? (
         <div
           role="radiogroup"
           aria-label={gt`Model presets`}
           dir="ltr"
-          className="relative flex gap-2 rounded-full border border-border bg-muted/40 p-1"
+          className="relative h-8 w-full rounded-full border border-border bg-muted/40"
           onPointerLeave={() => setPreviewId(null)}
         >
           <span
             aria-hidden
-            data-model-preset-thumb
             className={cn(
-              "absolute top-1 left-1 size-10 rounded-full bg-accent shadow-sm ring-1 ring-border transition-transform duration-200 ease-out motion-reduce:transition-none",
+              "absolute top-1 left-1 h-6 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
               previewIndex < 0 && "opacity-0",
             )}
-            style={{ transform: `translateX(${focusIndex * STOP_PITCH}px)` }}
+            style={{
+              width: `calc(${THUMB}px + ${span} * ${fraction(focusIndex)})`,
+              backgroundColor: color,
+            }}
           />
           {stops.map((stop, index) => {
             const detail = stop.available ? stop.effort : unavailable;
@@ -199,43 +229,37 @@ function ModelPresetRail(props: {
                   };
                 }}
                 className={cn(
-                  "relative flex size-10 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  !stop.available && "cursor-not-allowed opacity-30",
+                  "absolute top-1 flex size-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  !stop.available && "cursor-not-allowed",
                 )}
+                style={{ left: centerOf(index) }}
                 onPointerEnter={() => setPreviewId(stop.id)}
                 onFocus={() => setPreviewId(stop.id)}
                 onClick={() => {
                   if (stop.available) props.onApply(stop.selection);
                 }}
               >
-                <HaloModelBrandIcon
-                  model={stop.selection.model}
-                  driverKind={stop.driverKind}
-                  className="size-5"
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full bg-muted-foreground",
+                    stop.available ? "opacity-60" : "opacity-22",
+                  )}
                 />
               </button>
             );
           })}
+          <span
+            aria-hidden
+            data-model-preset-thumb
+            className={cn(
+              "pointer-events-none absolute top-1 size-6 -translate-x-1/2 rounded-full bg-foreground shadow-md ring-1 ring-black/10 transition-[left] duration-200 ease-out motion-reduce:transition-none",
+              previewIndex < 0 && "opacity-0",
+            )}
+            style={{ left: centerOf(focusIndex) }}
+          />
         </div>
       ) : null}
-      <div className="flex w-full items-center justify-between gap-4">
-        <Button variant="ghost-muted" size="xs" onClick={props.onAllModels}>
-          {gt`All models…`}
-        </Button>
-        <SharedTooltipTrigger
-          render={
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={gt`Edit presets`}
-              onClick={props.onEditPresets}
-            >
-              <SlidersHorizontalIcon />
-            </Button>
-          }
-          label={gt`Edit presets`}
-        />
-      </div>
     </div>
   );
 }
@@ -346,7 +370,7 @@ function HaloPresetRailPanel(props: {
 
 /**
  * Puts the preset rail in front of the model picker: a click on the composer's model chip opens
- * the rail, which reaches the full picker through "All models…". Keybindings still open the
+ * the rail, whose header reaches the full picker. Keybindings still open the
  * picker itself, as does the chip while the environment is disconnected.
  */
 export function useHaloPresetRail(input: {
