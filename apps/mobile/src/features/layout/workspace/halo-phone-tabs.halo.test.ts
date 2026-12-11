@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { enabledNavigationTabs, sharedSlotAbsentee } from "./navigation-tab-order";
+import { enabledNavigationTabs } from "./navigation-tab-order";
 import { haloDockSelection, haloPhoneTabReopensChat } from "./halo-phone-tabs";
 import { workspaceSelectionsIn, workspaceTabNavigationState } from "./workspace-tab-navigation";
 import {
@@ -9,35 +9,20 @@ import {
   resolveWorkspaceTabOrder,
   workspaceTabForNativeSlot,
   workspaceTabsReducer,
-  workspaceUsesColumns,
 } from "./workspace-tabs-state";
 
 describe("Halo iPhone tabs", () => {
-  it("gives every tab a native slot, with pull requests and issues sharing one", () => {
-    const order = resolveWorkspaceTabOrder(undefined, true);
-    let state = initialWorkspaceTabsState();
-    let lastShared: "pullRequests" | "issues" = "pullRequests";
-    for (const tab of ["workspace", "pullRequests", "issues", "usage", "threads"] as const) {
-      state = workspaceTabsReducer(state, { type: "select", tab });
-      if (tab === "pullRequests" || tab === "issues") lastShared = tab;
-      const enabled = enabledNavigationTabs(order, [sharedSlotAbsentee(tab, lastShared)]);
-      expect(enabled).toHaveLength(4);
-      const slot = NATIVE_WORKSPACE_TAB_SLOTS[enabled.indexOf(state.selectedTab)];
-      expect(workspaceTabForNativeSlot(enabled, slot!)).toBe(tab);
+  it("keeps Issues and pull requests in distinct slots", () => {
+    const order = enabledNavigationTabs(resolveWorkspaceTabOrder(undefined, true));
+    expect(order).toEqual(["issues", "threads", "pullRequests", "usage"]);
+    for (const tab of order) {
+      const state = workspaceTabsReducer(initialWorkspaceTabsState(), { type: "select", tab });
+      const slot = NATIVE_WORKSPACE_TAB_SLOTS[order.indexOf(state.selectedTab)];
+      expect(workspaceTabForNativeSlot(order, slot!)).toBe(tab);
     }
-  });
-
-  it("keeps Workspace highlighted for the pages it opens", () => {
-    expect(haloDockSelection("threads", false)).toBe("threads");
-    expect(haloDockSelection("usage", false)).toBe("usage");
-    expect(haloDockSelection("workspace", false)).toBe("workspace");
-    expect(haloDockSelection("pullRequests", false)).toBe("workspace");
-    expect(haloDockSelection("issues", false)).toBe("workspace");
-    expect(haloDockSelection("threads", true)).toBe("settings");
-  });
-
-  it("lays the Workspace page out as one page", () => {
-    expect(workspaceUsesColumns("workspace")).toBe(false);
+    expect(haloDockSelection("issues", false)).toBe("issues");
+    expect(haloDockSelection("pullRequests", false)).toBe("settings");
+    expect(haloDockSelection("issues", true)).toBe("settings");
   });
 
   it("leaves other devices on upstream's order", () => {
@@ -64,7 +49,7 @@ describe("Halo iPhone tabs", () => {
     const names = (state: { routes: readonly { name: string }[] }) =>
       state.routes.map((route) => route.name);
 
-    for (const tab of ["threads", "workspace", "usage"] as const) {
+    for (const tab of ["threads", "issues", "usage"] as const) {
       expect(
         names(workspaceTabNavigationState({ routes: [home, thread] }, tab, selections, options)),
       ).toEqual(["Home"]);

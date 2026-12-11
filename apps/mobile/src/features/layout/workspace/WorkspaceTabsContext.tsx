@@ -66,11 +66,13 @@ function resolveWorkspaceTabsSelection(
 ): WorkspaceTabsState {
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder, HALO_PHONE_TABS);
-  const hidden = effectiveHiddenNavigationTabs(
-    haloHiddenNavigationTabsPreference(saved?.hiddenNavigationTabs),
-    state.selectedTab,
-    saved?.sharedSlotTab,
-  );
+  const hidden = HALO_PHONE_TABS
+    ? []
+    : effectiveHiddenNavigationTabs(
+        haloHiddenNavigationTabsPreference(saved?.hiddenNavigationTabs),
+        state.selectedTab,
+        saved?.sharedSlotTab,
+      );
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);
   return selected && selected !== state.selectedTab
     ? workspaceTabsReducer(state, { type: "select", tab: selected })
@@ -87,7 +89,6 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
     issues: 0,
     workflows: 0,
     usage: 0,
-    workspace: 0,
     settings: 0,
   };
   return {

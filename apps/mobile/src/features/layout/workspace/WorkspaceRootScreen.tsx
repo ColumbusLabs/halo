@@ -51,7 +51,7 @@ import {
   useSystemWorkspaceTabBar,
 } from "./useSystemWorkspaceTabBar";
 import { openSettings } from "../../settings/settings-navigation";
-import { WorkspaceHubScreen } from "../../workspace-hub/WorkspaceHubScreen";
+import { LinearIssuesScreen } from "../../issues/LinearIssuesScreen.halo";
 import { useHaloWorkspaceBackHeaderItems } from "./useHaloWorkspaceBack";
 import { useHaloUsageLinkTab } from "./useHaloUsageLinkTab";
 import { HaloChatsScreen } from "../../chats/HaloChatsScreen";
@@ -216,9 +216,11 @@ function WorkspaceRootContent() {
           ) : state.selectedTab === "pullRequests" ? (
             <PullRequestsScreen />
           ) : state.selectedTab === "issues" ? (
-            <IssuesScreen />
-          ) : state.selectedTab === "workspace" ? (
-            <WorkspaceHubScreen />
+            HALO_PHONE_TABS ? (
+              <LinearIssuesScreen />
+            ) : (
+              <IssuesScreen />
+            )
           ) : (
             <WorkspaceExtraTab
               tab={state.selectedTab}

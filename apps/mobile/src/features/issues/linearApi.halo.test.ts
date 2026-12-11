@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import { linearClient, initialFilters, issueFilter, operations } from "./linearApi.halo";
+
+const team = { id: "t", name: "Mobile", key: "MOB" };
+const issue = {
+  id: "1",
+  identifier: "MOB-1",
+  team,
+  title: "Sync",
+  priority: 1,
+  state: { id: "s", name: "Ready", team, type: "unstarted", position: 1, color: "#123456" },
+  project: null,
+  assignee: null,
+  archivedAt: null,
+  updatedAt: "2026-12-11",
+  description: null,
+  labelIds: [],
+  dueDate: null,
+  url: "https://linear.app/example/issue/MOB-1",
+};
+const response = (data: unknown) => Response.json({ data });
+
+describe("Halo Linear", () => {
+  it("scopes identifier search, priority zero, and project filters on the server", () => {
+    const filter = issueFilter(
+      { ...initialFilters, project: "p", priority: "0", assignee: "u" },
+      "mob-1",
+    );
+    expect(filter).toMatchObject({
+      project: { id: { eq: "p" } },
+      assignee: { id: { eq: "u" } },
+      priority: { eq: 0 },
+      state: { type: { nin: ["completed", "canceled"] } },
+    });
+    expect(filter.or).toContainEqual({ team: { key: { eq: "MOB" } }, number: { eq: 1 } });
+  });
+  it("reads only Linear and carries server filters to the next page", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        response({ issues: { nodes: [issue], pageInfo: { hasNextPage: false, endCursor: null } } }),
+      );
+    const page = await linearClient("test-key", send).list(
+      { ...initialFilters, status: "archived" },
+      "",
+      "cursor",
+    );
+    expect(send).toHaveBeenCalledWith(
+      "https://api.linear.app/graphql",
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: "test-key" }) }),
+    );
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).variables).toMatchObject({
+      archived: true,
+      after: "cursor",
+      filter: { archivedAt: { null: false } },
+    });
+    expect(page.nodes[0]?.identifier).toBe("MOB-1");
+  });
+  it("confirms creation, comments and lifecycle actions against the selected issue", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => response({ result: { success: true } }));
+    const api = linearClient("test-key", send);
+    const input = { teamId: team.id, title: "Plan", priority: 2, projectId: "p" };
+    await api.create(input);
+    await api.comment(issue.id, "Ready");
+    await api.lifecycle(issue.id, "archive");
+    await api.lifecycle(issue.id, "restore");
+    await api.lifecycle(issue.id, "trash");
+    expect(send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { query: operations.create, variables: { input } },
+      { query: operations.comment, variables: { input: { issueId: issue.id, body: "Ready" } } },
+      ...[operations.archive, operations.restore, operations.trash].map((query) => ({
+        query,
+        variables: { id: issue.id },
+      })),
+    ]);
+  });
+  it("does not overwrite a newer issue", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        response({ issue: { ...issue, title: "External edit", updatedAt: "newer" } }),
+      );
+    await expect(
+      linearClient("test-key", send).update(issue, { title: "Edit" }),
+    ).rejects.toMatchObject({ reason: "conflict" });
+    expect(send).toHaveBeenCalledOnce();
+  });
+  it("sends only changed fields and requires confirmed success", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ issue }))
+      .mockResolvedValueOnce(response({ result: { success: false } }));
+    await expect(
+      linearClient("test-key", send).update(issue, { projectId: null }),
+    ).rejects.toMatchObject({ reason: "request" });
+    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).toEqual({
+      query: operations.update,
+      variables: { id: "1", input: { projectId: null } },
+    });
+  });
+  it("rejects partial GraphQL errors without exposing the response", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        data: { result: { success: true } },
+        errors: [{ message: "secret", extensions: { code: "FORBIDDEN" } }],
+      }),
+    );
+    await expect(linearClient("test-key", send).comment("1", "Hi")).rejects.toMatchObject({
+      reason: "access",
+    });
+  });
+});

@@ -10,7 +10,7 @@ import { Menu } from "../../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
 import { isSharedSlotTab, type SharedSlotTab } from "./navigation-tab-order";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
-import { haloHiddenNavigationTabsPreference } from "./halo-phone-tabs-platform";
+import { HALO_PHONE_TABS, haloHiddenNavigationTabsPreference } from "./halo-phone-tabs-platform";
 
 const TITLES = {
   pullRequests: msg("Pull requests"),
@@ -38,7 +38,8 @@ export function SharedSlotTitle(props: { readonly tab: SharedSlotTab }) {
       {messages(TITLES[props.tab])}
     </Text>
   );
-  if (hidden.includes(props.tab === "issues" ? "pullRequests" : "issues")) return title;
+  if (HALO_PHONE_TABS || hidden.includes(props.tab === "issues" ? "pullRequests" : "issues"))
+    return title;
   return (
     <Menu
       actions={Object.entries(TITLES)

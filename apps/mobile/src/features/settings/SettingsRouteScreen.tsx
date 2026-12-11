@@ -37,7 +37,6 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
-import { pushHaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
 import { haloPhoneSettingsSections } from "./haloSettingsSections";
 import { usePendingHaloProviderUpdateCountForTargets } from "./haloProviderUpdatesAtom.halo";
 import { part, plural, useGT, useMessages } from "gt-react-native";
@@ -181,13 +180,13 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
   const overflowRows = useOverflowRows();
-  const navigation = useNavigation();
+  const selectTab = useSelectWorkspaceTab();
   const { layout } = useAdaptiveWorkspaceLayout();
   const allIndexSections = useSettingsIndexSections(props.connections);
   const indexSections =
     HALO_PHONE_TABS && !layout.usesSplitView
-      ? haloPhoneSettingsSections(allIndexSections, query.trim().length > 0, (page) =>
-          pushHaloWorkspacePage(navigation, page),
+      ? haloPhoneSettingsSections(allIndexSections, query.trim().length > 0, () =>
+          selectTab("usage"),
         )
       : allIndexSections;
   const sections = filterSettingsSections([{ rows: overflowRows }, ...indexSections], query, m);
@@ -236,6 +235,10 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const gt = useGT();
+  const navigation = useNavigation();
+  const selectTab = useSelectWorkspaceTab();
+  const { layout } = useAdaptiveWorkspaceLayout();
+  const phone = HALO_PHONE_TABS && !layout.usesSplitView;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const pendingProviderUpdates = usePendingHaloProviderUpdateCountForTargets(selectedTargets);
   const noServerTargets = selectedTargets.length === 0;
@@ -305,6 +308,16 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     {
       title: gt`Agents`,
       rows: [
+        ...(phone
+          ? [
+              {
+                id: "AgentActivity",
+                icon: "bolt.circle",
+                label: gt`Agent activity`,
+                onPress: () => navigation.navigate("AgentActivity"),
+              } satisfies SettingsListRow,
+            ]
+          : []),
         page("SettingsPermissions", "exclamationmark.shield", gt`Permissions`),
         page("SettingsNotifications", "bell.badge", gt`Notifications`),
         page("SettingsScheduledTasks", "clock", gt`Automations`),
@@ -314,6 +327,16 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     {
       title: gt`Workspace`,
       rows: [
+        ...(phone
+          ? [
+              {
+                id: "pullRequests",
+                icon: NAVIGATION_TAB_ICONS.pullRequests,
+                label: gt`Pull requests`,
+                onPress: () => selectTab("pullRequests"),
+              } satisfies SettingsListRow,
+            ]
+          : []),
         page(
           "SettingsProjectOverview",
           "folder",

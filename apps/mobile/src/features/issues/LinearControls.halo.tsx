@@ -1,0 +1,62 @@
+import { useGT } from "gt-react-native";
+import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
+import { LinearFailure, type LinearChoice } from "./linearApi.halo";
+
+export function useLinearError() {
+  const gt = useGT();
+  return (error: unknown) => {
+    switch (error instanceof LinearFailure ? error.reason : null) {
+      case "access":
+        return gt`Check your Linear API key, team access, and permissions.`;
+      case "rate":
+        return gt`Linear’s rate limit was reached. Try again later.`;
+      case "storage":
+        return gt`Couldn’t save the key on this iPhone.`;
+      case "conflict":
+        return gt`This issue changed in Linear. Copy your edits and reopen it before saving.`;
+      default:
+        return gt`Linear couldn’t confirm the request. Refresh before trying again.`;
+    }
+  };
+}
+
+export function usePriorities() {
+  const gt = useGT();
+  return [gt`No priority`, gt`Urgent`, gt`High`, gt`Medium`, gt`Low`].map((name, index) => ({
+    id: String(index),
+    name,
+  }));
+}
+
+export function LinearMenu({
+  title,
+  value,
+  choices,
+  empty,
+  onChange,
+}: {
+  title: string;
+  value: string;
+  choices: readonly LinearChoice[];
+  empty?: string;
+  onChange: (value: string) => void;
+}) {
+  const selected = choices.find((item) => item.id === value);
+  const label = selected?.name ?? title;
+  return (
+    <ListFilterMenu
+      label={label}
+      accessibilityLabel={title === label ? title : [title, label].join(", ")}
+      active={Boolean(value)}
+      actions={[
+        ...(empty ? [{ id: "clear", title: empty }] : []),
+        ...choices.map((item) => ({
+          id: item.id,
+          title: item.name,
+          state: item.id === value ? ("on" as const) : ("off" as const),
+        })),
+      ]}
+      onSelect={(id) => onChange(id === "clear" ? "" : id)}
+    />
+  );
+}

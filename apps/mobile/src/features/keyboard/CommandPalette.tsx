@@ -69,7 +69,6 @@ import { ThreadSearchMatchExcerpt } from "../threads/thread-search-match";
 import { pickTriageEnvironment } from "../triage/triageTarget";
 import { useStartTriage } from "../triage/useStartTriage";
 import { useNewTaskFlow } from "../threads/new-task-flow-provider";
-import { openHaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
 import { workspaceUsesPhoneTabs } from "../layout/workspace/workspace-selection-store";
 import { useActiveNewTask } from "../../state/active-new-task";
 import {
@@ -379,9 +378,7 @@ export function CommandPalette(props: {
         kind: "action",
         title: gt`Scheduled tasks`,
         searchTerms: ["schedule", "automations", "recurring"],
-        run: () =>
-          openHaloWorkspacePage(navigation, "SettingsScheduledTasks") ||
-          openSettings(navigation, "SettingsScheduledTasks"),
+        run: () => openSettings(navigation, "SettingsScheduledTasks"),
       },
       {
         key: "usage",
