@@ -6,3 +6,6 @@ export const HALO_DESKTOP_BASE_NAME = "Halo";
 export function haloDesktopDisplayName(stageLabel: string): string {
   return stageLabel === "Dev" ? `${HALO_DESKTOP_BASE_NAME} (Dev)` : HALO_DESKTOP_BASE_NAME;
 }
+
+/** Where people download Halo desktop again when it cannot start. */
+export const HALO_DESKTOP_RELEASES_URL = "https://github.com/ColumbusLabs/halo/releases";

@@ -7,8 +7,21 @@ import { isHaloApp } from "../../i18n/haloProductName.halo";
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
-  { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
-  { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
+  {
+    id: "openIn",
+    label: msg("Open in editor"),
+    // Halo leaves "Open in" and Actions out of the card until the user shows them.
+    get defaultVisible() {
+      return !isHaloApp();
+    },
+  },
+  {
+    id: "scripts",
+    label: msg("Project scripts"),
+    get defaultVisible() {
+      return !isHaloApp();
+    },
+  },
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
   { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
   { id: "repositories", label: msg("Repositories"), defaultVisible: true },

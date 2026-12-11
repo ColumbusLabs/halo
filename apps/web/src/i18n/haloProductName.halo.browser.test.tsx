@@ -52,6 +52,7 @@ it.each([
       hook: "Halo home",
       table: "Leave blank to let Halo spawn the server when needed.",
       plural: "Halo removed 2 hidden characters. Read the prompt before you send it.",
+      service: "T3 Connect",
     },
   },
   {
@@ -61,6 +62,7 @@ it.each([
       hook: "Halo",
       table: "Halo",
       plural: "Halo",
+      service: "T3 Connect",
     },
   },
 ])("names the product Halo in $locale", async ({ locale, expected }) => {
