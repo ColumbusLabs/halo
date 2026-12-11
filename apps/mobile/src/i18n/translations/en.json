@@ -3421,6 +3421,7 @@
   "13f7bdd4cffdd47c": "Model unavailable. Open model settings.",
   "d718fdf33b5ef28a": "Your next message starts a fresh session. The agent won't see earlier messages in this thread.",
   "4fd2650e76e97386": "Transcribing",
+  "771962ef67527f6f": "Space to use",
   "59d08d0655f9c685": "This connection cannot control this task. You can still edit your draft.",
   "0fd616f271df36e3": "open",
   "d373676784a91203": "closed",
@@ -14341,5 +14342,15 @@
   "89dd56beced2fb83": "Gemini took too long to respond. Try again.",
   "7f5ba0df57ece99d": "Couldn’t reach Gemini. Check your connection and try again.",
   "85c9c4821264c68d": "Gemini can’t read this recording format.",
-  "b1f9ee7554be61fc": "This recording is too large to send to Gemini."
+  "b1f9ee7554be61fc": "This recording is too large to send to Gemini.",
+  "ed38905fcb789a13": ["Your session on ", ["targetName"], " cannot create pairing codes."],
+  "1ea17acfdb86b419": "Use a pairing code instead",
+  "0f383e3376d7de0b": ["Checking access on ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " is turned off in this app."],
+  "99cddd640ca89e9f": "Turn it on to link without a pairing code.",
+  "36f90da0385c22bf": ["Connecting to ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " has not approved this device yet."],
+  "9a0dec0467a9d35e": ["Could not connect to ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
+  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code."
 }
