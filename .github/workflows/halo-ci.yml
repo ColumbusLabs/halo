@@ -81,7 +81,11 @@ jobs:
             apps/mobile/src/features/threads/model-preset-switcher.test.ts \
             apps/mobile/src/lib/modelPresets.test.ts \
             apps/mobile/src/features/layout/workspace/workspace-detail-selection.test.ts \
-            apps/mobile/src/features/review/reviewModel.test.ts
+            apps/mobile/src/features/review/reviewModel.test.ts \
+            apps/desktop/src/app/DesktopAppIdentity.halo.test.ts \
+            apps/desktop/src/app/DesktopPreReadyPlatform.halo.test.ts \
+            scripts/build-desktop-artifact.halo.test.ts \
+            scripts/halo-desktop-release.test.ts
       - name: Install Chromium for affected browser tests
         run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Ensure Electron runtime for repository checks
