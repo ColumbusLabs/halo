@@ -23192,5 +23192,7 @@
   "a17993c45c9a1203": [["visible"], " av ", ["total"], " visas"],
   "5c67614c47c0bcbe": "Alla gränser är dolda",
   "1f089b88d8447eb6": ["Flytta upp ", ["provider"]],
-  "224edbc635c7b80f": ["Flytta ned ", ["provider"]]
+  "224edbc635c7b80f": ["Flytta ned ", ["provider"]],
+  "8411212fae10917c": ["+", ["percent"], "%"],
+  "6e8aef0f9abf4baa": ["−", ["percent"], "%"]
 }

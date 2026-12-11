@@ -26,6 +26,7 @@ import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { RefreshIcon } from "../ui/refresh-icon";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Switch } from "../ui/switch";
 import { PROVIDER_PRESENTATION, PROVIDER_ORDER } from "../usage/usageProviders";
 import {
@@ -54,8 +55,8 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
 import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
 
-const RING_SIZE = 30;
-const RING_STROKE = 2.6;
+const RING_SIZE = 24;
+const RING_STROKE = 2.4;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const DRIVER_ORDER = PROVIDER_ORDER.map((kind) => PROVIDER_PRESENTATION[kind].driverKind);
@@ -130,7 +131,7 @@ export function HaloThreadUsageCard({
       className="border-border/65 [div:has([data-thread-details-block]:not(:empty))~&]:border-t"
     >
       <AnimatedHeight>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <div
             className={cn("flex items-center justify-between gap-2 px-3 pt-2", !hasBody && "pb-2")}
           >
@@ -406,7 +407,7 @@ function UsageCard({
     >
       <Link
         to="/usage"
-        className="flex items-center gap-2.5 rounded-lg px-2.5 py-1 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+        className="flex items-center gap-2.5 rounded-lg px-2.5 py-0.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
       >
         <UsageRing remaining={ringRow.remaining} color={color} label={ringRow.label} />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{name}</span>
@@ -417,7 +418,7 @@ function UsageCard({
         ) : null}
       </Link>
       {rows.length > 0 ? (
-        <div className="mt-1.5 flex flex-col gap-2.5 px-2.5">
+        <div className="mt-1 flex flex-col gap-1.5 px-2.5">
           {rows.map((row) => (
             <UsageWindow key={row.key} row={row} color={color} now={now} />
           ))}
@@ -496,29 +497,85 @@ function UsageWindow({
   const tone = haloUsageTone(row.remaining);
   const displayed = usageLimitDisplayPercent(row.remaining, showUsed);
   const value = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left: row.remaining }}% left`;
+  const valueColour =
+    tone === "danger"
+      ? "text-error-foreground"
+      : tone === "warning"
+        ? "text-warning-foreground"
+        : "text-foreground";
+  const label = row.accountLabel ? `${row.label} · ${row.accountLabel}` : row.label;
   const reserve = haloUsageReserve(row);
+  const reserveTitle =
+    reserve === null
+      ? null
+      : reserve > 0
+        ? gt`${{ percent: reserve }}% in reserve`
+        : reserve < 0
+          ? gt`${{ percent: -reserve }}% deficit`
+          : gt`On pace`;
+  const reserveText =
+    reserve === null
+      ? null
+      : reserve > 0
+        ? gt`+${{ percent: reserve }}%`
+        : reserve < 0
+          ? gt`−${{ percent: -reserve }}%`
+          : gt`On pace`;
+  const reserveColour =
+    reserve !== null && reserve > 0
+      ? "text-success-foreground"
+      : reserve !== null && reserve < 0
+        ? "text-warning-foreground"
+        : "text-muted-foreground";
   const reset =
     row.resetsAt !== null && row.resetsAt > now ? formatDuration(row.resetsAt - now, m) : null;
+  const resetTitle =
+    reset === null
+      ? null
+      : row.restores === null
+        ? gt`Resets in ${{ duration: reset }}`
+        : gt`+${{ percent: row.restores }}% in ${{ duration: reset }}`;
+  const resetText = reset === null ? null : row.restores === null ? reset : resetTitle;
   return (
     <div className="flex flex-col gap-1" data-halo-usage-window>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {row.accountLabel ? `${row.label} · ${row.accountLabel}` : row.label}
-        </span>
-        <span
-          className={cn(
-            "shrink-0 text-xs font-semibold tabular-nums",
-            tone === "danger"
-              ? "text-error-foreground"
-              : tone === "warning"
-                ? "text-warning-foreground"
-                : "text-foreground",
-          )}
+      <div className="flex min-w-0 items-baseline gap-2">
+        <SharedTooltipTrigger
+          label={label}
+          render={<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" />}
         >
+          {label}
+        </SharedTooltipTrigger>
+        {resetText !== null && resetTitle !== null ? (
+          <SharedTooltipTrigger
+            label={resetTitle}
+            render={
+              <span
+                aria-label={resetTitle}
+                className="shrink-0 text-2xs tabular-nums text-muted-foreground"
+              />
+            }
+          >
+            {resetText}
+          </SharedTooltipTrigger>
+        ) : null}
+        {reserveText !== null && reserveTitle !== null ? (
+          <SharedTooltipTrigger
+            label={reserveTitle}
+            render={
+              <span
+                aria-label={reserveTitle}
+                className={cn("shrink-0 text-2xs font-medium tabular-nums", reserveColour)}
+              />
+            }
+          >
+            {reserveText}
+          </SharedTooltipTrigger>
+        ) : null}
+        <span className={cn("shrink-0 text-xs font-semibold tabular-nums", valueColour)}>
           {value}
         </span>
       </div>
-      <span aria-hidden className="relative h-1.5 rounded-full bg-muted-foreground/20">
+      <span aria-hidden className="relative h-1 rounded-full bg-muted-foreground/20">
         <span
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
@@ -537,35 +594,6 @@ function UsageWindow({
           />
         )}
       </span>
-      {reserve !== null || reset !== null ? (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-2xs">
-          <span
-            className={cn(
-              "font-medium",
-              reserve !== null && reserve > 0
-                ? "text-success-foreground"
-                : reserve !== null && reserve < 0
-                  ? "text-warning-foreground"
-                  : "text-muted-foreground",
-            )}
-          >
-            {reserve === null
-              ? null
-              : reserve > 0
-                ? gt`${{ percent: reserve }}% in reserve`
-                : reserve < 0
-                  ? gt`${{ percent: -reserve }}% deficit`
-                  : gt`On pace`}
-          </span>
-          {reset !== null ? (
-            <span className="tabular-nums text-muted-foreground">
-              {row.restores === null
-                ? gt`Resets in ${{ duration: reset }}`
-                : gt`+${{ percent: row.restores }}% in ${{ duration: reset }}`}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

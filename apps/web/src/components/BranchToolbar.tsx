@@ -91,6 +91,11 @@ import { cn } from "~/lib/utils";
 
 import { observeResize } from "~/lib/observeResize";
 import { HaloPanelWorkspaceFolder } from "./HaloPanelWorkspaceFolder.halo";
+import { HaloContextStripProject } from "./chat/HaloContextStripProject.halo";
+import {
+  HALO_CONTEXT_STRIP_BRANCH_CLASS,
+  HALO_CONTEXT_STRIP_GROUP_CLASS,
+} from "./chat/haloComposerLayout.halo";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const isClipboardApiUnavailableError = Schema.is(ClipboardApiUnavailableError);
@@ -888,6 +893,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",
             showGitControls ? "hidden @xl/composer-surface:flex" : "flex",
             "flex-1",
+            HALO_CONTEXT_STRIP_GROUP_CLASS,
           )}
         >
           {showEnvironmentIndicator && availableEnvironments && (
@@ -925,6 +931,11 @@ export const BranchToolbar = memo(function BranchToolbar({
         </div>
       ) : null}
 
+      <HaloContextStripProject
+        title={activeProject.title}
+        workspaceRoot={activeProject.workspaceRoot}
+      />
+
       {offersRepositoryChoice ? (
         <WorktreeRepositoriesControl
           project={activeProject}
@@ -949,7 +960,10 @@ export const BranchToolbar = memo(function BranchToolbar({
         <BranchToolbarBranchSelector
           forceNewWorktree={forceNewWorktree}
           ref={branchSelectorRef}
-          className="min-w-0 flex-initial justify-end @xl/composer-surface:ml-auto"
+          className={cn(
+            "min-w-0 flex-initial justify-end @xl/composer-surface:ml-auto",
+            HALO_CONTEXT_STRIP_BRANCH_CLASS,
+          )}
           environmentId={environmentId}
           threadId={threadId}
           {...(draftId ? { draftId } : {})}

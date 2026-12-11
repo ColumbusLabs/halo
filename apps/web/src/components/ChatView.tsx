@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { resolveHaloDefaultModelSelection } from "./chat/defaultModelPreset.halo";
+import { HALO_PERMISSIONS_IN_COMPOSER_ROW } from "./chat/haloComposerLayout.halo";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -4415,7 +4416,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                                 permissionsShownInStrip={
-                                  showComposerContextStrip && !isServerThread
+                                  !HALO_PERMISSIONS_IN_COMPOSER_ROW &&
+                                  showComposerContextStrip &&
+                                  !isServerThread
                                 }
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
@@ -4517,7 +4520,7 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread
+                                  {...(isServerThread || HALO_PERMISSIONS_IN_COMPOSER_ROW
                                     ? {}
                                     : {
                                         trailing: (
