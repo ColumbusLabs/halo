@@ -43,6 +43,7 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
+import { HaloReasoningRunningContext } from "./HaloWorkingDots.halo";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
@@ -506,26 +507,28 @@ function LiveActivityRow({
       ref={animated ? observeVisibleAnimation : undefined}
       className="relative min-h-6 w-fit max-w-full min-w-0 overflow-hidden rounded-md text-sm leading-relaxed"
     >
-      <LiveActivityContent
-        label={label}
-        iconName={iconName}
-        iconNode={iconNode}
-        toolIcon={toolIcon}
-        failed={failed}
-        announceFailure={failed}
-        active={animated && !shimmer}
-      />
-      {showShimmer ? (
-        <ActivityShimmerOverlay>
-          <LiveActivityContent
-            label={label}
-            iconName={iconName}
-            iconNode={iconNode}
-            toolIcon={toolIcon}
-            highlighted
-          />
-        </ActivityShimmerOverlay>
-      ) : null}
+      <HaloReasoningRunningContext value={animated}>
+        <LiveActivityContent
+          label={label}
+          iconName={iconName}
+          iconNode={iconNode}
+          toolIcon={toolIcon}
+          failed={failed}
+          announceFailure={failed}
+          active={animated && !shimmer}
+        />
+        {showShimmer ? (
+          <ActivityShimmerOverlay>
+            <LiveActivityContent
+              label={label}
+              iconName={iconName}
+              iconNode={iconNode}
+              toolIcon={toolIcon}
+              highlighted
+            />
+          </ActivityShimmerOverlay>
+        ) : null}
+      </HaloReasoningRunningContext>
     </div>
   );
 }
