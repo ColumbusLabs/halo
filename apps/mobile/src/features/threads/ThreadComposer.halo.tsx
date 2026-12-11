@@ -10,7 +10,6 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import {
   useEffect,
@@ -47,7 +46,7 @@ import {
   composerAttachmentUploadsAtom,
   retryComposerAttachmentUpload,
 } from "../../state/composer-attachment-uploads";
-import { mobilePreferencesAtom } from "../../state/preferences";
+import { useEnvironmentModelPresets } from "./environmentModelPresets.halo";
 import { readEnvironmentScopeDenied } from "../../state/session";
 import { selectThreadModel } from "../../state/thread-model-selection";
 import { dispatchHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
@@ -427,12 +426,7 @@ export function useModelPresetRail(
   const currentModelSelection = props.selectedThread.modelSelection;
   const { currentModelOption, selectedProviderStatus, modelOptions, openSettings } = composer;
   const composerServerConfig = serverConfigForCwd(props.serverConfig, props.projectCwd);
-  const modelPreferences = useAtomValue(mobilePreferencesAtom);
-  const savedPresets = AsyncResult.isSuccess(modelPreferences)
-    ? modelPreferences.value.modelPresets?.filter(
-        (preset) => preset.environmentId === props.environmentId,
-      )
-    : undefined;
+  const { presets: savedPresets } = useEnvironmentModelPresets(props.environmentId);
   const showPresetRail = props.modelSwitcherOpen && !props.hidden;
   const presetCatalog =
     showPresetRail && props.connectionState === "connected"
@@ -453,8 +447,8 @@ export function useModelPresetRail(
     ? presetSelectionKey(currentModelSelection, currentPresetOption, props.reportedModelSelection)
     : null;
   const presets =
-    showPresetRail && AsyncResult.isSuccess(modelPreferences)
-      ? savedPresets?.length
+    showPresetRail && savedPresets
+      ? savedPresets.length
         ? savedPresets
         : suggestedModelPresets(
             props.environmentId,

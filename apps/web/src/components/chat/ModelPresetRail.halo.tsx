@@ -1,0 +1,420 @@
+import type {
+  EnvironmentId,
+  ModelSelection,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderOptionSelection,
+  RuntimeMode,
+} from "@t3tools/contracts";
+import { sanitizeHaloModelPresets } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { BoxIcon, SlidersHorizontalIcon } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+
+import { useEnvironmentSettings } from "../../hooks/useSettings";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import { useEnvironment } from "../../state/environments";
+import { cn } from "~/lib/utils";
+import { AntigravityIcon, ClaudeAI, OpenAI } from "../Icons";
+import { Button } from "../ui/button";
+import { Popover, PopoverPopup } from "../ui/popover";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useComposerMenuProps } from "./composerEventScope";
+import {
+  currentHaloPresetStop,
+  describeModelPresetEffort,
+  type HaloPresetModel,
+  haloPresetModels,
+  type HaloPresetStop,
+  haloPresetStops,
+  modelBrand,
+  modelFamilyAccent,
+  suggestedModelPresets,
+} from "./modelPresets.halo";
+import type { ModelEsque } from "./providerIconUtils";
+
+/** A stop is `size-10` with a `gap-2` between stops, so the thumb moves 48px per stop. */
+const STOP_PITCH = 48;
+
+function GeminiMark({ className }: { className?: string }) {
+  const gradient = useId();
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      {/* oxlint-disable shadcn/no-raw-colors -- Google's Gemini gradient */}
+      <defs>
+        <linearGradient id={gradient} x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stopColor="#1C7DFF" />
+          <stop offset="0.5" stopColor="#1C69FF" />
+          <stop offset="1" stopColor="#B07CFF" />
+        </linearGradient>
+      </defs>
+      {/* oxlint-enable shadcn/no-raw-colors */}
+      <path
+        d="M12 0C12.6 6.3 17.7 11.4 24 12C17.7 12.6 12.6 17.7 12 24C11.4 17.7 6.3 12.6 0 12C6.3 11.4 11.4 6.3 12 0Z"
+        fill={`url(#${gradient})`}
+      />
+    </svg>
+  );
+}
+
+/** The mark of the company behind a model, as on the phone. */
+function HaloModelBrandIcon(props: {
+  readonly model: string;
+  readonly driverKind: ProviderDriverKind | undefined;
+  readonly className?: string;
+}) {
+  const className = cn("size-4 shrink-0", props.className);
+  const brand = modelBrand(props.model, props.driverKind);
+  if (brand === "google") return <GeminiMark className={className} />;
+  if (brand === "anthropic")
+    return <ClaudeAI className={cn(className, "text-[#d97757]")} aria-hidden />;
+  if (brand === "openai") return <OpenAI className={className} aria-hidden />;
+  if (props.driverKind === "antigravity")
+    return <AntigravityIcon className={className} aria-hidden />;
+  return <BoxIcon className={className} aria-hidden />;
+}
+
+export interface HaloPresetRailLabel {
+  readonly label: string;
+  readonly effort: string;
+  readonly model: string;
+  readonly driverKind: ProviderDriverKind | undefined;
+}
+
+function ModelPresetRail(props: {
+  readonly stops: ReadonlyArray<HaloPresetStop>;
+  readonly currentPresetId: string | undefined;
+  /** Names the composer's model while no stop is previewed. */
+  readonly active: HaloPresetRailLabel;
+  readonly onApply: (selection: ModelSelection) => void;
+  readonly onClose: () => void;
+  readonly onAllModels: () => void;
+  readonly onEditPresets: () => void;
+  readonly initialFocusRef?: RefObject<HTMLButtonElement | null>;
+}) {
+  const gt = useGT();
+  const { stops } = props;
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const currentIndex = stops.findIndex((stop) => stop.id === props.currentPresetId);
+  const previewIndex =
+    previewId === null ? currentIndex : stops.findIndex((stop) => stop.id === previewId);
+  const preview = stops[previewIndex];
+  const focusIndex = Math.max(0, previewIndex);
+  const shown: HaloPresetRailLabel = preview
+    ? {
+        label: preview.label,
+        effort: preview.effort,
+        model: preview.selection.model,
+        driverKind: preview.driverKind,
+      }
+    : props.active;
+  const accent = modelFamilyAccent(shown.model, shown.driverKind);
+  const unavailable = gt`Unavailable`;
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      props.onClose();
+      return;
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next =
+      stops[previewIndex < 0 ? 0 : Math.max(0, Math.min(stops.length - 1, previewIndex + step))];
+    if (!next) return;
+    setPreviewId(next.id);
+    buttons.current.get(next.id)?.focus();
+  };
+
+  return (
+    <div
+      className="flex min-w-72 flex-col items-center gap-2"
+      data-model-preset-rail
+      onKeyDown={onKeyDown}
+    >
+      {/* Adds no width of its own: a longer name must not move the stops under the pointer. */}
+      <div
+        className="flex min-h-6 w-0 min-w-full items-center justify-center gap-2 px-2 text-sm"
+        aria-live="polite"
+      >
+        <HaloModelBrandIcon model={shown.model} driverKind={shown.driverKind} />
+        <span className="min-w-0 truncate font-medium">{shown.label}</span>
+        {preview?.available === false ? (
+          <span className="shrink-0 text-muted-foreground">{unavailable}</span>
+        ) : shown.effort ? (
+          <span
+            className="shrink-0 text-muted-foreground"
+            style={accent ? { color: accent } : undefined}
+          >
+            {shown.effort}
+          </span>
+        ) : null}
+      </div>
+      {stops.length > 0 ? (
+        <div
+          role="radiogroup"
+          aria-label={gt`Model presets`}
+          dir="ltr"
+          className="relative flex gap-2 rounded-full border border-border bg-muted/40 p-1"
+          onPointerLeave={() => setPreviewId(null)}
+        >
+          <span
+            aria-hidden
+            data-model-preset-thumb
+            className={cn(
+              "absolute top-1 left-1 size-10 rounded-full bg-accent shadow-sm ring-1 ring-border transition-transform duration-200 ease-out motion-reduce:transition-none",
+              previewIndex < 0 && "opacity-0",
+            )}
+            style={{ transform: `translateX(${focusIndex * STOP_PITCH}px)` }}
+          />
+          {stops.map((stop, index) => {
+            const detail = stop.available ? stop.effort : unavailable;
+            const label = detail ? `${stop.label}, ${detail}` : stop.label;
+            return (
+              <button
+                key={stop.id}
+                type="button"
+                role="radio"
+                aria-checked={stop.id === props.currentPresetId}
+                aria-disabled={!stop.available}
+                aria-label={label}
+                tabIndex={index === focusIndex ? 0 : -1}
+                ref={(button) => {
+                  if (!button) return;
+                  buttons.current.set(stop.id, button);
+                  if (
+                    props.initialFocusRef &&
+                    index === Math.max(0, currentIndex) &&
+                    previewId === null
+                  ) {
+                    props.initialFocusRef.current = button;
+                  }
+                  return () => {
+                    buttons.current.delete(stop.id);
+                  };
+                }}
+                className={cn(
+                  "relative flex size-10 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  !stop.available && "cursor-not-allowed opacity-30",
+                )}
+                onPointerEnter={() => setPreviewId(stop.id)}
+                onFocus={() => setPreviewId(stop.id)}
+                onClick={() => {
+                  if (stop.available) props.onApply(stop.selection);
+                }}
+              >
+                <HaloModelBrandIcon
+                  model={stop.selection.model}
+                  driverKind={stop.driverKind}
+                  className="size-5"
+                />
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <div className="flex w-full items-center justify-between gap-4">
+        <Button variant="ghost-muted" size="xs" onClick={props.onAllModels}>
+          {gt`All models…`}
+        </Button>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={gt`Edit presets`}
+              onClick={props.onEditPresets}
+            >
+              <SlidersHorizontalIcon />
+            </Button>
+          }
+          label={gt`Edit presets`}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** What the composer hands its model chip so a click opens the preset rail. */
+export interface HaloPresetRailInput {
+  readonly current: ModelSelection;
+  readonly reportedSelection: ModelSelection | null;
+  readonly runtimeMode: RuntimeMode;
+  readonly onApply: (selection: ModelSelection) => void;
+}
+
+/** The composer's rail input. Several models at once have no single preset, so they get none. */
+export function haloPresetRailInput(input: {
+  readonly multipleModelSelections: ReadonlyArray<unknown> | null;
+  readonly current: ModelSelection;
+  readonly reportedSelection: ModelSelection | null;
+  readonly runtimeMode: RuntimeMode;
+  readonly onProviderModelSelect: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    options: { readonly presetOptions: ReadonlyArray<ProviderOptionSelection> },
+  ) => void;
+}): HaloPresetRailInput | undefined {
+  if (input.multipleModelSelections !== null) return undefined;
+  return {
+    current: input.current,
+    reportedSelection: input.reportedSelection,
+    runtimeMode: input.runtimeMode,
+    onApply: (selection) =>
+      input.onProviderModelSelect(selection.instanceId, selection.model, {
+        presetOptions: selection.options ?? [],
+      }),
+  };
+}
+
+interface HaloPresetPickerState {
+  readonly environmentId: EnvironmentId | null;
+  readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
+  readonly lockedProvider: ProviderDriverKind | null;
+  readonly lockedContinuationGroupKey?: string | null | undefined;
+  readonly getModelDisabledReason?:
+    | ((instanceId: ProviderInstanceId, model: string) => string | null)
+    | undefined;
+}
+
+function HaloPresetRailPanel(props: {
+  readonly environmentId: EnvironmentId;
+  readonly picker: HaloPresetPickerState;
+  readonly rail: HaloPresetRailInput;
+  readonly onClose: () => void;
+  readonly onAllModels: () => void;
+  readonly initialFocusRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const navigate = useNavigate();
+  const { picker, rail } = props;
+  const saved = sanitizeHaloModelPresets(
+    useEnvironmentSettings(props.environmentId).haloModelPresets,
+  );
+  const models = haloPresetModels(picker.instanceEntries, picker.modelOptionsByInstance);
+  const presets = saved.length > 0 ? saved : suggestedModelPresets(rail.current, models);
+  const canSelect = (model: HaloPresetModel) => {
+    if (picker.getModelDisabledReason?.(model.instanceId, model.model)) return false;
+    if (picker.lockedProvider === null) return true;
+    if (model.driverKind !== picker.lockedProvider) return false;
+    return (
+      !picker.lockedContinuationGroupKey ||
+      picker.instanceEntries.find((entry) => entry.instanceId === model.instanceId)
+        ?.continuationGroupKey === picker.lockedContinuationGroupKey
+    );
+  };
+  const stops = haloPresetStops({ presets, models, runtimeMode: rail.runtimeMode, canSelect });
+  const activeModel = models.find(
+    (model) => model.instanceId === rail.current.instanceId && model.model === rail.current.model,
+  );
+  return (
+    <ModelPresetRail
+      stops={stops}
+      currentPresetId={currentHaloPresetStop(stops, models, rail.current, rail.reportedSelection)}
+      active={{
+        label: activeModel?.name ?? rail.current.model,
+        effort: activeModel
+          ? describeModelPresetEffort(activeModel, rail.current, rail.reportedSelection)
+          : "",
+        model: rail.current.model,
+        driverKind: activeModel?.driverKind,
+      }}
+      initialFocusRef={props.initialFocusRef}
+      onApply={(selection) => {
+        rail.onApply(selection);
+        props.onClose();
+      }}
+      onClose={props.onClose}
+      onAllModels={props.onAllModels}
+      onEditPresets={() => {
+        props.onClose();
+        void navigate({
+          to: "/settings/providers",
+          search: { environmentId: props.environmentId, instanceId: undefined },
+          hash: "model-presets",
+        });
+      }}
+    />
+  );
+}
+
+/**
+ * Puts the preset rail in front of the model picker: a click on the composer's model chip opens
+ * the rail, which reaches the full picker through "All models…". Keybindings still open the
+ * picker itself, as does the chip while the environment is disconnected.
+ */
+export function useHaloPresetRail(input: {
+  readonly rail: HaloPresetRailInput | undefined;
+  readonly picker: HaloPresetPickerState;
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
+  readonly fullPickerOpen: boolean;
+  readonly openFullPicker: () => void;
+}): {
+  /** True when the rail took this open request, so the picker must stay closed. */
+  readonly intercept: (open: boolean, details: { readonly reason: string }) => boolean;
+  readonly popover: ReactNode;
+} {
+  const { rail, picker, triggerRef } = input;
+  const connected = useEnvironment(picker.environmentId)?.connection.phase === "connected";
+  const available = rail !== undefined && picker.environmentId !== null && connected;
+  const [open, setOpen] = useState(false);
+  const [openingFullPicker, setOpeningFullPicker] = useState(false);
+  const initialFocusRef = useRef<HTMLButtonElement | null>(null);
+  const menuProps = useComposerMenuProps();
+  if (open && (!available || input.fullPickerOpen)) setOpen(false);
+
+  const intercept = (next: boolean, details: { readonly reason: string }) => {
+    if (!available || !next || details.reason !== "trigger-press") return false;
+    const trigger = triggerRef.current;
+    // composer.effort and composer.mode press the trigger to reach the picker's own columns.
+    if (trigger?.dataset.openToEffort || trigger?.dataset.openToPermissions) return false;
+    setOpeningFullPicker(false);
+    setOpen((value) => !value);
+    return true;
+  };
+
+  const popover = available ? (
+    <Popover
+      open={open && !input.fullPickerOpen}
+      onOpenChange={(next, details) => {
+        const event = details.event;
+        const target =
+          event instanceof FocusEvent ? (event.relatedTarget ?? event.target) : event.target;
+        // The chip toggles the rail itself; closing here first would reopen it on the click.
+        if (!next && target instanceof Node && triggerRef.current?.contains(target)) return;
+        setOpen(next);
+      }}
+    >
+      <PopoverPopup
+        {...menuProps}
+        // The picker takes focus itself, so the closing rail must not pull it to the composer.
+        {...(openingFullPicker ? { finalFocus: false } : {})}
+        anchor={triggerRef}
+        side="top"
+        align="start"
+        padding="compact"
+        initialFocus={initialFocusRef}
+      >
+        <HaloPresetRailPanel
+          environmentId={picker.environmentId!}
+          picker={picker}
+          rail={rail}
+          initialFocusRef={initialFocusRef}
+          onClose={() => setOpen(false)}
+          onAllModels={() => {
+            setOpeningFullPicker(true);
+            setOpen(false);
+            input.openFullPicker();
+          }}
+        />
+      </PopoverPopup>
+    </Popover>
+  ) : null;
+
+  return { intercept, popover };
+}

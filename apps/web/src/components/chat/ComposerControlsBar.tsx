@@ -11,6 +11,7 @@ import {
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
+import { haloPresetRailInput } from "./ModelPresetRail.halo";
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -200,6 +201,13 @@ export function ComposerControlsBar(props: {
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
       onProviderModelSelect={onProviderModelSelect}
+      haloPresetRail={haloPresetRailInput({
+        multipleModelSelections,
+        current: selectedModelSelection,
+        reportedSelection: reportedModelSelection ?? null,
+        runtimeMode: compatibleRuntimeMode,
+        onProviderModelSelect,
+      })}
       activeInstanceId={
         providerCatalogPending
           ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)

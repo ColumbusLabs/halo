@@ -2,6 +2,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
+import { resolveHaloDefaultModelSelection } from "../components/chat/defaultModelPreset.halo";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
 import { readProject } from "../state/entities";
@@ -17,8 +18,16 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   const settings = readEnvironment(projectRef.environmentId)?.serverConfig?.settings;
   const providers = readEnvironmentProviders(projectRef.environmentId) ?? [];
   const defaultSelection = settings
-    ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined).settings
-        .defaultModelSelection
+    ? resolveHaloDefaultModelSelection({
+        settings,
+        projectSettings: resolveProjectSettings(
+          settings,
+          projectRef.projectId,
+          project ?? undefined,
+        ),
+        providers,
+        projectId: projectRef.projectId,
+      })
     : (project?.defaultModelSelection ?? null);
   const resolution = resolveNewThreadModelSelection({
     defaultSelection:

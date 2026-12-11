@@ -23427,5 +23427,17 @@
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "9aa90ed77edb372b": [
     ["count", "plural", { "one": "1 vidéo jointe", "other": [["count"], " vidéos jointes"] }]
-  ]
+  ],
+  "bc94216e9cd008a7": "Préréglages de modèles",
+  "dcf2b464aebcf299": "Tous les modèles…",
+  "0dcd671bf51130c3": "Modifier les préréglages",
+  "f699e28c11980922": "Passez de l’un à l’autre avec le bouton de modèle de la zone de saisie. L’app mobile affiche la même liste.",
+  "cabaeb243ced8ba0": "Aucun préréglage pour le moment",
+  "1c76aaa227bcabd9": "La zone de saisie suggère des modèles tant que vous n’en ajoutez pas.",
+  "53c8399aefddae78": "Nom du préréglage",
+  "6f85b1476095c970": "Par défaut pour les nouvelles discussions",
+  "d01cbbcbbb3545c6": "Monter",
+  "020d18c320e5dd3f": "Descendre",
+  "f57f53a4cd075b4f": "Supprimer le préréglage",
+  "1950ba02bf457b08": "Ajouter un préréglage"
 }

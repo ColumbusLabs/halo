@@ -23157,5 +23157,17 @@
   "906ff163a619191c": "Använd en parkopplingskod i stället",
   "9aa90ed77edb372b": [
     ["count", "plural", { "one": "1 video bifogad", "other": [["count"], " videor bifogade"] }]
-  ]
+  ],
+  "bc94216e9cd008a7": "Modellförval",
+  "dcf2b464aebcf299": "Alla modeller…",
+  "0dcd671bf51130c3": "Redigera förval",
+  "f699e28c11980922": "Växla mellan dem med modellknappen i inmatningsfältet. Mobilappen visar samma lista.",
+  "cabaeb243ced8ba0": "Inga förval ännu",
+  "1c76aaa227bcabd9": "Inmatningsfältet föreslår modeller tills du lägger till ett.",
+  "53c8399aefddae78": "Förvalets namn",
+  "6f85b1476095c970": "Standard för nya chattar",
+  "d01cbbcbbb3545c6": "Flytta upp",
+  "020d18c320e5dd3f": "Flytta ned",
+  "f57f53a4cd075b4f": "Ta bort förval",
+  "1950ba02bf457b08": "Lägg till förval"
 }

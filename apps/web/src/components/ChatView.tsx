@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { resolveHaloDefaultModelSelection } from "./chat/defaultModelPreset.halo";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -974,11 +975,16 @@ export default function ChatView(props: ChatViewProps) {
   }
   const nowMinute = useNowMinute();
   const draftDefaultModelSelection = draftThread
-    ? resolveProjectSettings(
+    ? resolveHaloDefaultModelSelection({
         settings,
-        fallbackDraftProject?.id ?? null,
-        fallbackDraftProject ?? undefined,
-      ).settings.defaultModelSelection
+        projectSettings: resolveProjectSettings(
+          settings,
+          fallbackDraftProject?.id ?? null,
+          fallbackDraftProject ?? undefined,
+        ),
+        providers: providersByEnvironment.get(draftThread.environmentId) ?? [],
+        projectId: draftThread.projectId,
+      })
     : null;
   const draftModelResolution = draftThread
     ? resolveNewThreadModelSelection({
@@ -1414,7 +1420,8 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectDefaultModelSelection =
     !isServerThread && draftFallback
       ? draftFallback.selection
-      : activeProjectSettings.settings.defaultModelSelection;
+      : ((isServerThread ? null : draftDefaultModelSelection) ??
+        activeProjectSettings.settings.defaultModelSelection);
   const handleNewThreadInActiveProject = () => {
     startNewThreadForProject(activeProjectRef, handleNewThread);
   };

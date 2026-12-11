@@ -120,6 +120,7 @@ import {
   durationToSeconds,
   PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
 } from "./SettingsPanels.logic";
+import { ModelPresetsSettings } from "./ModelPresetsSettings.halo";
 import {
   PolicyTooltip,
   SettingResetButton,
@@ -1040,6 +1041,10 @@ export function EnvironmentProviderSettings({
 
   return (
     <>
+      <ModelPresetsSettings
+        environmentId={environmentId}
+        disabled={readOnly || !canWriteSettings}
+      />
       <SettingsSection
         {...searchableSetting("providers")}
         variant="plain"

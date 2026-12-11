@@ -8,6 +8,7 @@ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
   type EnvironmentId,
   type ModelSelection,
+  type ProviderOptionSelection,
   ProviderInstanceId,
   type ServerProvider,
   type ThreadId,
@@ -134,7 +135,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelect = (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: {
+      focusComposer?: boolean;
+      /** A model preset's options, which replace the model's own even when it is already shown. */
+      presetOptions?: ReadonlyArray<ProviderOptionSelection>;
+    },
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -175,9 +180,10 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       {
         preserveUnavailableSelection: true,
         preserveHiddenSelection:
-          threadHasStarted(activeThread) &&
-          activeThread.modelSelection.instanceId === instanceId &&
-          activeThread.modelSelection.model === model,
+          options?.presetOptions !== undefined ||
+          (threadHasStarted(activeThread) &&
+            activeThread.modelSelection.instanceId === instanceId &&
+            activeThread.modelSelection.model === model),
       },
     );
     const storedDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
@@ -192,7 +198,8 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       draft?.modelSelectionByProvider[shownInstanceId] ?? activeThread.modelSelection;
     if (
       !resolvedModel ||
-      (instanceId === shownInstanceId &&
+      (options?.presetOptions === undefined &&
+        instanceId === shownInstanceId &&
         shownSelection.instanceId === instanceId &&
         shownSelection.model === resolvedModel)
     ) {
@@ -206,7 +213,8 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
-      rememberedOptions !== undefined && rememberedOptions.length > 0
+      options?.presetOptions ??
+      (rememberedOptions !== undefined && rememberedOptions.length > 0
         ? rememberedOptions
         : threadSelection.instanceId === instanceId &&
             entry !== undefined &&
@@ -216,7 +224,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
               { instanceId, model: resolvedModel },
             )
           ? threadSelection.options
-          : undefined;
+          : undefined);
     const nextModelSelection: ModelSelection =
       pickOptions !== undefined && pickOptions.length > 0
         ? { instanceId, model: resolvedModel, options: [...pickOptions] }

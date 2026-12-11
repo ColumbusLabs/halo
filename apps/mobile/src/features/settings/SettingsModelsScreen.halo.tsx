@@ -10,7 +10,6 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
-import { AsyncResult } from "effect/reactivity";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
@@ -41,10 +40,10 @@ import {
 } from "../../lib/modelPresets";
 import { uuidv4 } from "../../lib/uuid";
 import { useEnvironmentServerConfig } from "../../state/entities";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useEnvironmentModelPresets } from "../threads/environmentModelPresets.halo";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
@@ -205,13 +204,10 @@ function useModelSwitcher(environment: SettingsTarget) {
   const m = useMessages();
   const environmentId = environment.environmentId;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const preferences = useAtomValue(mobilePreferencesAtom);
-  const savePreferences = useAtomCommand(saveMobilePreferences);
-  const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
-  const allPresets = AsyncResult.isSuccess(preferences)
-    ? (preferences.value.modelPresets ?? [])
-    : [];
-  const presets = allPresets.filter((preset) => preset.environmentId === environmentId);
+  const saved = useEnvironmentModelPresets(environmentId);
+  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const ready = saved.ready && (!saved.synced || canWriteSettings);
+  const presets = saved.presets ?? [];
   const serverConfig = useEnvironmentServerConfig(environmentId);
   const options = buildModelOptions(serverConfig, null, undefined, null);
   const selectedOption = draft?.selection
@@ -226,10 +222,7 @@ function useModelSwitcher(environment: SettingsTarget) {
       ? modelPresetOptionDescriptors(selectedOption, draft.selection)
       : [];
 
-  const updatePresets = (transform: (current: readonly ModelPreset[]) => readonly ModelPreset[]) =>
-    savePreferences({
-      transform: (current) => ({ modelPresets: transform(current.modelPresets ?? []) }),
-    });
+  const updatePresets = saved.update;
   const isResolvable = (selection: ModelSelection, id: string) =>
     resolveModelPreset({ id, environmentId, selection }, options) !== null;
   const save = () => {
