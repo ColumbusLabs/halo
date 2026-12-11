@@ -22,6 +22,15 @@ export function useHaloDelegatedTaskRow(
   const Icon = OUTCOME_ICONS[task.outcome];
   return {
     label: task.label,
-    icon: <Icon aria-hidden className="block size-4 shrink-0 stroke-2 opacity-70" />,
+    icon: (
+      <Icon
+        aria-hidden
+        className={
+          task.outcome === "failed"
+            ? "block size-4 shrink-0 stroke-2 text-destructive-foreground"
+            : "block size-4 shrink-0 stroke-2 opacity-70"
+        }
+      />
+    ),
   };
 }

@@ -3,6 +3,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 
+import { msg } from "gt-react";
+
+import { m } from "../i18n/messages";
 import type { ThreadNotificationKind } from "./ThreadNotificationCoordinator.logic";
 
 const TITLE_LIMIT = 80;
@@ -47,12 +50,13 @@ export function haloThreadNotificationText(input: {
       : kind === "completion" && reply?.role === "assistant"
         ? reply.text
         : null;
-  const chatTitle = thread.title.trim() === PLACEHOLDER_TITLE ? "" : thread.title;
-  return {
-    title:
-      plainLine(chatTitle, TITLE_LIMIT) ??
-      plainLine(input.projectTitle, TITLE_LIMIT) ??
-      statusTitle,
-    body: plainLine(detail, BODY_LIMIT) ?? statusTitle,
-  };
+  // A chat can be saved with the placeholder in English or in the language it was made in.
+  const trimmed = thread.title.trim();
+  const chatTitle =
+    trimmed === PLACEHOLDER_TITLE || trimmed === m(msg("New thread")) ? "" : thread.title;
+  const title =
+    plainLine(chatTitle, TITLE_LIMIT) ?? plainLine(input.projectTitle, TITLE_LIMIT) ?? statusTitle;
+  // With nothing else to say, the status is already the title.
+  const body = plainLine(detail, BODY_LIMIT) ?? (title === statusTitle ? "" : statusTitle);
+  return { title, body };
 }

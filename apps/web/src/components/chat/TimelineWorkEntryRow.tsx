@@ -370,10 +370,18 @@ function HaloDelegatedTaskEntry(props: WorkEntryRowProps) {
     props.workEntry.projectedItem!.item,
   );
   if (task === null) return <NotificationEntryRow {...props} />;
-  return <WorkEntryLogRow {...props} displayLabel={task.label} haloIcon={task.icon} />;
+  // Desktop keeps the task card (result, hover details, status) and only names its model.
+  return (
+    <NotificationEntryRow
+      {...props}
+      displayLabel={task.label}
+      haloIcon={task.icon}
+      haloTitle={task.label}
+    />
+  );
 }
 
-function NotificationEntryRow(props: WorkEntryRowProps) {
+function NotificationEntryRow(props: WorkEntryRowProps & { readonly haloTitle?: string }) {
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
@@ -391,6 +399,7 @@ function NotificationEntryRow(props: WorkEntryRowProps) {
       timestampFormat={ctx.timestampFormat}
       onOpenThread={ctx.onOpenThread}
       fallback={<WorkEntryLogRow {...props} />}
+      {...(props.haloTitle === undefined ? {} : { haloTitle: props.haloTitle })}
     />
   );
 }

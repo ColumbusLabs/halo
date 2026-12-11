@@ -57,7 +57,7 @@ function notificationEntry(): TimelineProps["timelineEntries"][number] {
 }
 
 describe("Halo delegated task row", () => {
-  it("is one row named for the model, with the subagent one click away", async () => {
+  it("keeps the task card, named for the model, with its result and a click to open it", async () => {
     using _threadAtom = vi.spyOn(environmentThreadDetails, "threadAtom").mockReturnValue(
       Atom.make({
         projection: {
@@ -71,7 +71,11 @@ describe("Halo delegated task row", () => {
               status: "completed",
               result: "Final review report",
               childThreadId,
+              origin: "provider_native",
+              prompt: "Review the change",
+              startedAt: DateTime.makeUnsafe(CREATED_AT),
               completedAt: DateTime.makeUnsafe(CREATED_AT),
+              updatedAt: DateTime.makeUnsafe(CREATED_AT),
             },
           ],
           turnItems: [],
@@ -113,10 +117,13 @@ describe("Halo delegated task row", () => {
       { container },
     );
 
-    await expect.element(screen.getByText(/Opus 5\.5 task finished · Review/)).toBeVisible();
-    expect(screen.container.textContent).not.toContain("Final review report");
-    const open = screen.getByRole("button", { name: "Open subagent thread" });
-    await act(async () => (open.element() as HTMLElement).click());
+    await expect.element(screen.getByText("Claude Opus 5.5 task finished · Review")).toBeVisible();
+    // Desktop keeps the card's result preview, which the phone's one-line row leaves out.
+    expect(screen.container.textContent).toContain("Final review report");
+    const open = screen.getByRole("button", {
+      name: "Open Claude Opus 5.5 task finished · Review",
+    });
+    await act(async () => (open.first().element() as HTMLElement).click());
     expect(onOpenThread).toHaveBeenCalledWith(childThreadId, undefined, "primary");
   });
 });

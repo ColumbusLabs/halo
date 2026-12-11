@@ -237,7 +237,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: body,
+        description: body || undefined,
         data: {
           hideCopyButton: true,
           leadingIcon:
