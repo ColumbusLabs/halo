@@ -90,7 +90,8 @@ import { useComposerMenuProps } from "./chat/composerEventScope";
 import { cn } from "~/lib/utils";
 
 import { observeResize } from "~/lib/observeResize";
-import { HaloPanelWorkspaceFolder } from "./HaloPanelWorkspaceFolder.halo";
+import { isHaloApp } from "../i18n/haloProductName.halo";
+import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { HaloContextStripProject } from "./chat/HaloContextStripProject.halo";
 import {
   HALO_CONTEXT_STRIP_BRANCH_CLASS,
@@ -259,7 +260,7 @@ const RunContextSelector = memo(function RunContextSelector({
       ? null
       : (activeWorktreePath ?? workspaceRoot);
   const handleContextMenu = (event: ReactMouseEvent) => {
-    if (isPanel && workspacePath) {
+    if (isPanel && !isHaloApp() && workspacePath) {
       showWorkspaceContextMenu(event, workspacePath);
     }
   };
@@ -321,7 +322,10 @@ const RunContextSelector = memo(function RunContextSelector({
         aria-label={
           isPanel
             ? gt`Run context: ${{
-                context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
+                context: [
+                  autoEnvironmentLabel ?? activeEnvironment?.label,
+                  !isHaloApp() && workspaceLabel,
+                ]
                   .filter(Boolean)
                   .join(", "),
               }}`
@@ -350,7 +354,10 @@ const RunContextSelector = memo(function RunContextSelector({
         aria-label={
           isPanel
             ? gt`Run context: ${{
-                context: [autoEnvironmentLabel ?? activeEnvironment?.label, workspaceLabel]
+                context: [
+                  autoEnvironmentLabel ?? activeEnvironment?.label,
+                  !isHaloApp() && workspaceLabel,
+                ]
                   .filter(Boolean)
                   .join(", "),
               }}`
@@ -775,8 +782,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   const showEnvironmentPicker = hasMultipleEnvironments && onEnvironmentChange !== undefined;
   const activeEnvironmentOption =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
-  // Started threads get no handler but still show which machine they run on,
-  // matching the strip visibility ChatView computes from the same inputs.
+  // Started threads get no handler but still show which machine they run on.
   const showEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
     canPickEnvironment: hasMultipleEnvironments,
@@ -802,7 +808,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             displayMode="panel"
             workspaceRoot={activeProject.workspaceRoot}
             forceNewWorktree={forceNewWorktree}
-            offersWorkspaceModes={showGitControls}
+            offersWorkspaceModes={!isHaloApp() && showGitControls}
             autoEnvironmentLabel={autoEnvironmentLabel}
             onAutoEnvironment={onAutoEnvironment}
             envLocked={envLocked}
@@ -810,7 +816,7 @@ export const BranchToolbar = memo(function BranchToolbar({
             environmentId={environmentId}
             availableEnvironments={availableEnvironments}
             showEnvironmentPicker={showEnvironmentPicker}
-            showEnvironmentIndicator={activeEnvironmentOption !== null}
+            showEnvironmentIndicator={isHaloApp() || activeEnvironmentOption !== null}
             onEnvironmentChange={onEnvironmentChange}
             effectiveEnvMode={effectiveEnvMode}
             activeWorktreePath={activeWorktreePath}
@@ -820,18 +826,6 @@ export const BranchToolbar = memo(function BranchToolbar({
             onUsePreviousWorktree={onUsePreviousWorktree}
             addTargets={addTargets}
             onAddToMachine={onAddToMachine}
-          />
-        ) : null}
-        {panelSection !== "branch" ? (
-          <HaloPanelWorkspaceFolder
-            workspaceRoot={activeProject.workspaceRoot}
-            forceNewWorktree={forceNewWorktree}
-            offersWorkspaceModes={showGitControls}
-            envModeLocked={envModeLocked}
-            showEnvironmentIndicator={activeEnvironmentOption !== null}
-            effectiveEnvMode={effectiveEnvMode}
-            activeWorktreePath={activeWorktreePath}
-            onShowContextMenu={showWorkspaceContextMenu}
           />
         ) : null}
         {panelSection !== "workspace" ? (
@@ -862,7 +856,7 @@ export const BranchToolbar = memo(function BranchToolbar({
       data-compact={labelsOverflow ? "" : undefined}
       className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
     >
-      {showGitControls ? (
+      {showGitControls && !envModeLocked && !forceNewWorktree ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector
             forceNewWorktree={forceNewWorktree}
@@ -891,7 +885,9 @@ export const BranchToolbar = memo(function BranchToolbar({
         <div
           className={cn(
             "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",
-            showGitControls ? "hidden @xl/composer-surface:flex" : "flex",
+            showGitControls && !envModeLocked && !forceNewWorktree
+              ? "hidden @xl/composer-surface:flex"
+              : "flex",
             "flex-1",
             HALO_CONTEXT_STRIP_GROUP_CLASS,
           )}
@@ -919,6 +915,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {showGitControls ? (
             <BranchToolbarEnvModeSelector
               forceNewWorktree={forceNewWorktree}
+              workspaceRoot={activeProject.workspaceRoot}
               envLocked={envModeLocked}
               effectiveEnvMode={effectiveEnvMode}
               activeWorktreePath={activeWorktreePath}
@@ -931,10 +928,19 @@ export const BranchToolbar = memo(function BranchToolbar({
         </div>
       ) : null}
 
-      <HaloContextStripProject
-        title={activeProject.title}
-        workspaceRoot={activeProject.workspaceRoot}
-      />
+      {draftId && !envLocked ? (
+        <DraftHeroHeadline
+          inComposer
+          draftId={draftId}
+          activeProjectRef={activeProjectRef}
+          activeProjectTitle={activeProject.title}
+        />
+      ) : (
+        <HaloContextStripProject
+          title={activeProject.title}
+          workspaceRoot={activeProject.workspaceRoot}
+        />
+      )}
 
       {offersRepositoryChoice ? (
         <WorktreeRepositoriesControl

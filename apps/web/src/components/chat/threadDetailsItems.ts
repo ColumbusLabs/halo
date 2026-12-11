@@ -6,7 +6,13 @@ import { isHaloApp } from "../../i18n/haloProductName.halo";
 
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
-  { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
+  {
+    id: "environment",
+    get label() {
+      return isHaloApp() ? msg("Environment") : msg("Environment and worktree");
+    },
+    defaultVisible: true,
+  },
   {
     id: "openIn",
     label: msg("Open in editor"),
@@ -59,6 +65,14 @@ export const THREAD_DETAILS_ITEMS = [
   },
 ] as const;
 
+const haloItems = THREAD_DETAILS_ITEMS.filter(({ id }) =>
+  ["environment", "gitActions", "usage", "context", "lineage", "sideChats"].includes(id),
+);
+
+export function availableThreadDetailsItems() {
+  return isHaloApp() ? haloItems : THREAD_DETAILS_ITEMS;
+}
+
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
 export type ThreadDetailsVisibility = Readonly<Record<ThreadDetailsItemId, boolean>>;
 
@@ -82,7 +96,8 @@ export function resolveThreadDetailsVisibility(
   return Object.fromEntries(
     THREAD_DETAILS_ITEMS.map((item) => [
       item.id,
-      settings.threadDetailsItems[item.id] ?? defaultVisible(item, settings),
+      availableThreadDetailsItems().some(({ id }) => id === item.id) &&
+        (settings.threadDetailsItems[item.id] ?? defaultVisible(item, settings)),
     ]),
   ) as Record<ThreadDetailsItemId, boolean>;
 }
@@ -101,13 +116,19 @@ export function setThreadDetailsItem(
 }
 
 export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibility) {
-  return THREAD_DETAILS_ITEMS.every((item) => visibility[item.id] === item.defaultVisible);
+  return availableThreadDetailsItems().every((item) => visibility[item.id] === item.defaultVisible);
 }
 
 // The card's movable blocks. A block in a group shares one section with group neighbors next to it.
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_BLOCKS = [
-  { id: "environment", group: "workspace", label: msg("Environment and worktree") },
+  {
+    id: "environment",
+    group: "workspace",
+    get label() {
+      return isHaloApp() ? msg("Environment") : msg("Environment and worktree");
+    },
+  },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },
   { id: "scripts", group: "workspace", label: msg("Project scripts") },
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },

@@ -1,3 +1,6 @@
+import { ComposerControl } from "./ComposerControl";
+import { ComposerContextLabel } from "../ComposerContextLabel";
+import { FolderIcon } from "lucide-react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -70,12 +73,14 @@ function identityKey(value: string) {
 }
 
 interface DraftHeroHeadlineProps {
+  readonly inComposer?: boolean;
   readonly draftId: DraftId | null;
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
 }
 
 export function DraftHeroHeadline({
+  inComposer = false,
   draftId,
   activeProjectRef,
   activeProjectTitle,
@@ -187,6 +192,7 @@ export function DraftHeroHeadline({
 
   const projectSelector = shouldShowProjectMenu ? (
     <DraftHeroProjectPicker
+      inComposer={inComposer}
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
       activeProjectKey={activeProjectKey}
@@ -200,6 +206,16 @@ export function DraftHeroHeadline({
       onSelectProject={selectProject}
       onOpenAddProject={openAddProject}
     />
+  ) : inComposer ? (
+    <ComposerControl
+      size="xs"
+      data-composer-context-control
+      className="min-w-0 max-w-[40%] flex-initial"
+      onClick={openAddProject}
+    >
+      <FolderIcon aria-hidden />
+      <ComposerContextLabel>{resolvedProjectTitle ?? gt`Add a project`}</ComposerContextLabel>
+    </ComposerControl>
   ) : (
     <button
       type="button"
@@ -209,6 +225,8 @@ export function DraftHeroHeadline({
       <DraftProjectName value={resolvedProjectTitle ?? gt`Add a project`} singleLine />
     </button>
   );
+
+  if (inComposer) return projectSelector;
 
   const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
   const orStartWithoutProject =
@@ -282,6 +300,7 @@ export function DraftHeroHeadline({
 }
 
 function DraftHeroProjectPicker({
+  inComposer,
   pickableGroups,
   activeProjectRef,
   activeProjectKey,
@@ -295,6 +314,7 @@ function DraftHeroProjectPicker({
   onSelectProject,
   onOpenAddProject,
 }: {
+  readonly inComposer: boolean;
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectKey: string;
@@ -416,26 +436,42 @@ function DraftHeroProjectPicker({
         commitSelection(key);
       }}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <ComboboxTrigger
-              render={<InlineButton tone="picker" />}
-              data-draft-project-trigger=""
-              className="pointer-events-auto min-w-0 max-w-full align-baseline"
-            />
-          }
+      {inComposer ? (
+        <ComboboxTrigger
+          render={<ComposerControl size="xs" />}
+          data-composer-context-control
+          className="min-w-0 max-w-[40%] flex-initial"
         >
-          <DraftProjectName
-            value={isScratchDraft ? gt`No project` : (resolvedProjectTitle ?? gt`Choose a project`)}
-            singleLine
-          />
-        </TooltipTrigger>
-        {resolvedProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top">{resolvedProjectTitle}</TooltipPopup>
-        ) : null}
-      </Tooltip>
+          <FolderIcon aria-hidden />
+          <ComposerContextLabel>
+            {isScratchDraft ? gt`No project` : (resolvedProjectTitle ?? gt`Choose a project`)}
+          </ComposerContextLabel>
+        </ComboboxTrigger>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <ComboboxTrigger
+                render={<InlineButton tone="picker" />}
+                data-draft-project-trigger=""
+                className="pointer-events-auto min-w-0 max-w-full align-baseline"
+              />
+            }
+          >
+            <DraftProjectName
+              value={
+                isScratchDraft ? gt`No project` : (resolvedProjectTitle ?? gt`Choose a project`)
+              }
+              singleLine
+            />
+          </TooltipTrigger>
+          {resolvedProjectTitle && !isScratchDraft ? (
+            <TooltipPopup side="top">{resolvedProjectTitle}</TooltipPopup>
+          ) : null}
+        </Tooltip>
+      )}
       <ComboboxPopup
+        side={inComposer ? "top" : "bottom"}
         align="center"
         className="w-72 overflow-hidden"
         render={<TooltipScrollDismissArea holdPositionOnExit />}
