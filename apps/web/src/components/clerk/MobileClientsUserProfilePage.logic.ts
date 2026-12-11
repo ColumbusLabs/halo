@@ -4,6 +4,7 @@ import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import { resolveHour12 } from "~/timestampFormat";
+import { haloAppText } from "~/i18n/haloProductName.halo";
 
 const NOTIFICATION_PREFERENCES = [
   ["notifyOnApproval", msg("approvals")],
@@ -21,7 +22,7 @@ export function mobileClientPlatformLabel(device: RelayClientDeviceRecord): stri
       : device.iosMajorVersion === null
         ? "iOS"
         : `iOS ${device.iosMajorVersion}`;
-  return `${platform}${device.appVersion ? ` · T3 Code ${device.appVersion}` : ""}`;
+  return `${platform}${device.appVersion ? ` · ${haloAppText("T3 Code")} ${device.appVersion}` : ""}`;
 }
 
 /** Components pass `useMessages()` so the detail follows a language switch. */

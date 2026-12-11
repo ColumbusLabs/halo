@@ -17,6 +17,7 @@ import {
   SSH_PASSWORD_PROMPT_CHANNEL,
   SSH_PASSWORD_PROMPT_SETTLED_CHANNEL,
 } from "../ipc/channels.ts";
+import { haloAppText } from "../i18n/haloProductName.halo.ts";
 
 const DEFAULT_SSH_PASSWORD_PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
@@ -67,7 +68,9 @@ export class DesktopSshPromptWindowUnavailableError extends Schema.TaggedError<D
 ) {
   override get message(): string {
     const request = this.requestId === null ? "before a request id was assigned" : this.requestId;
-    return `T3 Code window is unavailable during ${this.stage} for SSH authentication to ${this.destination} (request: ${request}).`;
+    return haloAppText(
+      `T3 Code window is unavailable during ${this.stage} for SSH authentication to ${this.destination} (request: ${request}).`,
+    );
   }
 }
 

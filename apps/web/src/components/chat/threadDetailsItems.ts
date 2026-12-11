@@ -2,6 +2,8 @@ import type { ClientSettings } from "@t3tools/contracts";
 import { arrayMove } from "@dnd-kit/sortable";
 import { msg } from "gt-react";
 
+import { isHaloApp } from "../../i18n/haloProductName.halo";
+
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
@@ -28,7 +30,14 @@ export const THREAD_DETAILS_ITEMS = [
   },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
-  { id: "usage", label: msg("Usage limits"), defaultVisible: false },
+  {
+    id: "usage",
+    label: msg("Usage limits"),
+    // Halo shows usage unless the user hides it.
+    get defaultVisible() {
+      return isHaloApp();
+    },
+  },
   { id: "context", label: msg("Context window"), defaultVisible: false },
   {
     id: "machineLoad",
@@ -48,7 +57,8 @@ type ThreadDetailsItemSettings = Pick<
 
 // People who turned on the retired Labs toggle keep Usage and Context until they change them here.
 function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSettings) {
-  if (item.id === "usage" || item.id === "context") return settings.threadDetailsUsageEnabled;
+  if (item.id === "usage") return item.defaultVisible || settings.threadDetailsUsageEnabled;
+  if (item.id === "context") return settings.threadDetailsUsageEnabled;
   if (item.id === "repositories") return settings.threadDetailsItems.gitActions ?? true;
   return item.defaultVisible;
 }

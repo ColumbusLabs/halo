@@ -1,8 +1,27 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+import { HALO_CHARCOAL_THEME_ID, haloCharcoalTheme } from "./themePalettes.halo.ts";
+
+export { HALO_CHARCOAL_THEME_ID };
+
+export const BUILT_IN_THEME_IDS = [
+  "t3-chat",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+  HALO_CHARCOAL_THEME_ID,
+] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
-export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
+// Mobile's default dark already is Halo Charcoal, so mobile offers no second copy.
+export const MOBILE_BUILT_IN_THEME_IDS = BUILT_IN_THEME_IDS.filter(
+  (id) => id !== HALO_CHARCOAL_THEME_ID,
+);
+
+export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...MOBILE_BUILT_IN_THEME_IDS] as const;
+
+/** Every theme a server may select, whichever client renders it. */
+export const SELECTABLE_THEME_IDS = [...MOBILE_THEME_IDS, HALO_CHARCOAL_THEME_ID] as const;
 
 /** Reserve appearance keywords, built-ins, and legacy aliases so custom themes cannot capture stored preferences. */
 export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
@@ -24,6 +43,7 @@ export const UNPUBLISHABLE_THEME_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
+export type MobileBuiltInThemeId = (typeof MOBILE_BUILT_IN_THEME_IDS)[number];
 export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type ThemeAppearance = "light" | "dark";
 
@@ -245,7 +265,7 @@ export const T3_CODE_DARK_THEME_COLORS: ThemeColors = {
 
 export const T3_CHAT_THEME: ThemeDefinition = {
   id: "t3-chat",
-  label: "T3 Chat",
+  label: "Blossom",
   appearance: "light",
   colors: {
     canvas: "oklch(0.982446 0.010114 325.653)",
@@ -918,13 +938,20 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+export const HALO_CHARCOAL_THEME = haloCharcoalTheme(T3_CODE_DARK_THEME_COLORS);
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  HALO_CHARCOAL_THEME,
 ];
+
+export const MOBILE_BUILT_IN_THEMES = BUILT_IN_THEMES.filter(
+  (theme) => theme.id !== HALO_CHARCOAL_THEME_ID,
+);
 
 export function getThemeColorsForAppearance(
   theme: ThemeDefinition,

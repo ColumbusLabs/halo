@@ -4,9 +4,9 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import tailwindColors from "tailwindcss/colors";
 import {
-  BUILT_IN_THEME_IDS,
+  MOBILE_BUILT_IN_THEME_IDS,
   T3_CODE_DARK_THEME_COLORS,
-  type BuiltInThemeId,
+  type MobileBuiltInThemeId,
 } from "@t3tools/shared/themePalettes";
 
 import {
@@ -161,7 +161,7 @@ const ADAPTIVE_COLORS: Readonly<Record<string, readonly [light: string, dark: st
   "--color-adaptive-zinc-600-300": [color("zinc", 600), color("zinc", 300)],
 };
 
-export const customThemeNames = BUILT_IN_THEME_IDS.flatMap((themeId) =>
+export const customThemeNames = MOBILE_BUILT_IN_THEME_IDS.flatMap((themeId) =>
   APPEARANCES.map((appearance) => `${themeId}-${appearance}`),
 );
 
@@ -173,7 +173,7 @@ const adaptiveVariablesFor = (appearance: MobileThemeAppearance) =>
     ]),
   );
 
-const variablesFor = (themeId: BuiltInThemeId, appearance: MobileThemeAppearance) => ({
+const variablesFor = (themeId: MobileBuiltInThemeId, appearance: MobileThemeAppearance) => ({
   ...getMobileThemeVariables(themeId, appearance),
   ...adaptiveVariablesFor(appearance),
   ...clerkVariablesFor(appearance),
@@ -233,7 +233,7 @@ export const renderUniwindThemesCSS = () => {
         ...clerkVariablesFor(appearance),
       }),
     ),
-    ...BUILT_IN_THEME_IDS.flatMap((themeId) =>
+    ...MOBILE_BUILT_IN_THEME_IDS.flatMap((themeId) =>
       APPEARANCES.map((appearance) =>
         renderVariant(`${themeId}-${appearance}`, variablesFor(themeId, appearance)),
       ),

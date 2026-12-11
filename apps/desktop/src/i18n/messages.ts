@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { initializeGT, setLocale } from "gt-i18n";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
+import { haloM } from "./haloProductName.halo.ts";
 
 /**
  * `m` resolves a `msg()` message in the active UI language at call time. Pass numbers as strings
@@ -10,7 +11,8 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
  * listener after each switch to a different UI language. Import both from here, not from
  * gt-i18n: this module sets GT up, so English renders before a language is applied.
  */
-export { m, onLocaleChange } from "gt-i18n";
+export { haloM as m };
+export { onLocaleChange } from "gt-i18n";
 
 const DEFAULT_LOCALE = "en";
 
