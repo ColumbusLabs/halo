@@ -13,4 +13,7 @@ export const haloSkippedUpstreamTests = [
   // The composer's model chip opens Halo's preset rail; the picker sits behind "All models…".
   "src/components/ChatView.handoffCompaction.browser.test.tsx",
   "src/components/ChatView.modelPick.browser.test.tsx",
+  // Halo centers chat symmetrically between the sidebar and an inline details card
+  // (haloCanvasLayout.halo.test.ts).
+  "src/components/chat/chatCanvasLayout.test.ts",
 ];
