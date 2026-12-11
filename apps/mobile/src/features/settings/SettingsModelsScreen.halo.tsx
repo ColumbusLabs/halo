@@ -227,25 +227,24 @@ function useModelSwitcher(environment: SettingsTarget) {
     resolveModelPreset({ id, environmentId, selection }, options) !== null;
   const save = () => {
     if (!draft?.selection || !selectedOption || !isResolvable(draft.selection, draft.id)) return;
-    const preset: ModelPreset = {
-      id: draft.id,
-      environmentId,
-      selection: draft.selection,
-      ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
-    };
-    void updatePresets((current) => {
-      if (draft.isNew) {
-        return current.filter((entry) => entry.environmentId === environmentId).length <
-          MAX_MODEL_PRESETS
-          ? [...current, preset]
-          : current;
-      }
-      return current.map((entry) =>
-        entry.id === preset.id && entry.environmentId === preset.environmentId
-          ? { ...preset, ...(entry.isDefault ? { isDefault: true } : {}) }
-          : entry,
-      );
-    });
+    const label = draft.label.trim();
+    if (draft.isNew) {
+      void updatePresets({
+        op: "add",
+        preset: {
+          id: draft.id,
+          selection: draft.selection,
+          ...(label ? { label } : {}),
+        },
+      });
+    } else {
+      void updatePresets({
+        op: "update",
+        id: draft.id,
+        selection: draft.selection,
+        label: label || null,
+      });
+    }
     setDraft(null);
   };
   const canSave =
@@ -265,11 +264,10 @@ function useModelSwitcher(environment: SettingsTarget) {
   const canAddPreset = ready && presets.length < MAX_MODEL_PRESETS;
   const addPresetFor = (option: ModelOption) => {
     if (!canAddPreset) return;
-    void updatePresets((current) =>
-      current.filter((entry) => entry.environmentId === environmentId).length < MAX_MODEL_PRESETS
-        ? [...current, { id: uuidv4(), environmentId, selection: option.selection }]
-        : current,
-    );
+    void updatePresets({
+      op: "add",
+      preset: { id: uuidv4(), selection: option.selection },
+    });
   };
   const changeOption = (descriptor: ProviderOptionDescriptor, value: string | boolean) => {
     if (!draft?.selection || !selectedOption) return;
@@ -510,22 +508,14 @@ function ModelSwitcherSection(props: {
   const [drag, setDrag] = useState<{ id: string; from: number; translation: number } | null>(null);
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
 
-  const move = (id: string, to: number) =>
-    updatePresets((current) => {
-      const indexes = current.flatMap((preset, index) =>
-        preset.environmentId === environmentId ? [index] : [],
-      );
-      const ordered = indexes.map((index) => current[index]!);
-      const from = ordered.findIndex((preset) => preset.id === id);
-      if (from < 0 || to < 0 || to >= ordered.length || from === to) return current;
-      const [item] = ordered.splice(from, 1);
-      ordered.splice(to, 0, item!);
-      const next = [...current];
-      indexes.forEach((index, position) => {
-        next[index] = ordered[position]!;
-      });
-      return next;
-    });
+  const move = (id: string, to: number) => {
+    const ids = presets.map((preset) => preset.id);
+    const from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return Promise.resolve();
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved!);
+    return updatePresets({ op: "reorder", ids });
+  };
   const dropIndex = (from: number, translation: number) => {
     const step = translation > 0 ? 1 : -1;
     let to = from;
@@ -545,20 +535,11 @@ function ModelSwitcherSection(props: {
   const presetName = (preset: ModelPreset, option: ModelOption | null) =>
     preset.label || option?.shortName || option?.label || preset.selection.model;
   const remove = (preset: ModelPreset) => {
-    void updatePresets((current) =>
-      current.filter((entry) => entry.id !== preset.id || entry.environmentId !== environmentId),
-    );
+    void updatePresets({ op: "remove", id: preset.id });
     if (switcher.draft?.id === preset.id) setDraft(null);
   };
   const toggleDefault = (preset: ModelPreset) => {
-    const nextDefault = !preset.isDefault;
-    void updatePresets((current) =>
-      current.map((entry) => {
-        if (entry.environmentId !== environmentId) return entry;
-        const { isDefault: _, ...rest } = entry;
-        return nextDefault && entry.id === preset.id ? { ...rest, isDefault: true } : rest;
-      }),
-    );
+    void updatePresets({ op: "setDefault", id: preset.id, isDefault: !preset.isDefault });
   };
   const edit = (preset: ModelPreset) =>
     setDraft({

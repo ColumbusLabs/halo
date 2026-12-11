@@ -16,13 +16,18 @@ export const geminiAudioTooLarge = (wav: ArrayBuffer) => wav.byteLength > MAX_GE
 
 export const authorizeGemini = (key: string) => HttpClientRequest.setHeader("x-goog-api-key", key);
 
-export function geminiAudioBody(wav: ArrayBuffer) {
+export function geminiAudioBody(wav: ArrayBuffer, language = "auto") {
   return HttpClientRequest.bodyJsonUnsafe({
     model: GEMINI_TRANSCRIBE_MODEL,
     // Keep the recording and transcript out of Google's stored interactions.
     store: false,
     input: [{ type: "audio", data: Buffer.from(wav).toString("base64"), mime_type: "audio/wav" }],
-    generation_config: { transcription_config: { language_codes: [], mode: "verbatim" } },
+    generation_config: {
+      transcription_config: {
+        language_codes: language === "auto" ? [] : [language],
+        mode: "verbatim",
+      },
+    },
   });
 }
 

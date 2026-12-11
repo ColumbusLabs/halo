@@ -59,8 +59,43 @@ describe("applyServerSettingsPatch with Halo model presets", () => {
   });
 
   it("decodes over the wire", () => {
-    const patch = decodePatch({ haloModelPresets: [preset("a")] });
+    const patch = decodePatch({
+      haloModelPresets: [preset("a")],
+      haloModelPresetChange: { op: "update", id: "a", label: "Renamed" },
+    });
 
     expect(patch.haloModelPresets).toEqual([preset("a")]);
+    expect(patch.haloModelPresetChange).toEqual({ op: "update", id: "a", label: "Renamed" });
+  });
+
+  it("applies atomic preset changes without clobbering concurrent device edits", () => {
+    const afterDesktopAdd = applyServerSettingsPatch(
+      applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { haloModelPresets: [preset("a")] }),
+      { haloModelPresetChange: { op: "add", preset: preset("b") } },
+    );
+    const afterPhoneRename = applyServerSettingsPatch(afterDesktopAdd, {
+      haloModelPresetChange: { op: "update", id: "a", label: "Deep" },
+    });
+
+    expect(afterPhoneRename.haloModelPresets).toEqual([
+      preset("a", { label: "Deep" }),
+      preset("b"),
+    ]);
+    expect("haloModelPresetChange" in afterPhoneRename).toBe(false);
+  });
+
+  it("seeds migration before applying a preset change only while nothing is saved", () => {
+    const seeded = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      migrateHaloModelPresets: [preset("phone")],
+      haloModelPresetChange: { op: "add", preset: preset("extra") },
+    });
+    expect(seeded.haloModelPresets).toEqual([preset("phone"), preset("extra")]);
+
+    // When desktop already saved `[a, b]`, a late phone migration + add preserves `[a, b]` and adds `extra`.
+    const preserved = applyServerSettingsPatch(saved, {
+      migrateHaloModelPresets: [preset("phone")],
+      haloModelPresetChange: { op: "add", preset: preset("extra") },
+    });
+    expect(preserved.haloModelPresets).toEqual([...saved.haloModelPresets!, preset("extra")]);
   });
 });

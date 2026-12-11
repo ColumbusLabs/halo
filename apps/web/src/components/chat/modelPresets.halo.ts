@@ -42,13 +42,18 @@ export function haloPresetModels(
 ): ReadonlyArray<HaloPresetModel> {
   return entries.flatMap((entry) => {
     const usable = isProviderInstancePickerReady(entry);
+    const capabilitiesBySlug = new Map<string, ModelCapabilities | null>();
+    for (const candidate of entry.models) {
+      if (!capabilitiesBySlug.has(candidate.slug)) {
+        capabilitiesBySlug.set(candidate.slug, candidate.capabilities ?? null);
+      }
+    }
     const model = (option: ModelEsque, isHidden: boolean): HaloPresetModel => ({
       instanceId: entry.instanceId,
       driverKind: entry.driverKind,
       model: option.slug,
       name: getTriggerDisplayModelName(option, entry.driverKind),
-      capabilities:
-        entry.models.find((candidate) => candidate.slug === option.slug)?.capabilities ?? null,
+      capabilities: capabilitiesBySlug.get(option.slug) ?? null,
       supportedRuntimeModes: entry.snapshot.supportedRuntimeModes,
       isDefault: option.isDefault === true,
       isLegacy: option.isLegacy === true,

@@ -1,33 +1,37 @@
 import { useAtomValue } from "@effect/atom-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  applyHaloModelPresetChange,
   type EnvironmentId,
   HALO_MAX_MODEL_PRESETS,
   type HaloModelPreset,
+  type HaloModelPresetChange,
   type ModelSelection,
   sanitizeHaloModelPresets,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { cn, randomUUID } from "../../lib/utils";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { haloPresetModels, resolveModelPreset } from "../chat/modelPresets.halo";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toastManager } from "../ui/toast";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
-
-const withDefault = (preset: HaloModelPreset, isDefault: boolean): HaloModelPreset => {
-  const { isDefault: _, ...rest } = preset;
-  return isDefault ? { ...rest, isDefault } : rest;
-};
 
 /** The presets of one environment, which the composer's rail and the phone both read. */
 export function ModelPresetsSettings({
@@ -38,8 +42,12 @@ export function ModelPresetsSettings({
   readonly disabled?: boolean;
 }) {
   const gt = useGT();
+  const resolveNow = useMessages();
   const settings = useEnvironmentSettings(environmentId);
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "server settings update",
+    reportFailure: false,
+  });
   const providers = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.providers,
@@ -57,25 +65,47 @@ export function ModelPresetsSettings({
   const presets =
     written !== null && written.base === stored ? written.value : sanitizeHaloModelPresets(stored);
 
-  const save = (next: ReadonlyArray<HaloModelPreset>) => {
+  const applyChange = (change: HaloModelPresetChange) => {
+    const next = applyHaloModelPresetChange(presets, change);
     const entry = { base: stored, value: next };
     setWritten(entry);
-    // A later edit owns `written` by now; an earlier failure must not wipe it.
-    updateSettings(
-      { haloModelPresets: next },
-      { onFailed: () => setWritten((current) => (current === entry ? null : current)) },
-    );
+    void updateSettings({
+      environmentId,
+      input: { patch: { haloModelPresetChange: change } },
+    }).then((result) => {
+      if (result._tag === "Failure") {
+        // A later edit owns `written` by now; an earlier failure must not wipe it.
+        setWritten((current) => (current === entry ? null : current));
+        if (!isAtomCommandInterrupted(result)) {
+          const error = squashAtomCommandFailure(result);
+          toastManager.add({
+            type: "error",
+            title: gt`Setting not saved`,
+            description:
+              (error instanceof Error ? thrownErrorMessage(error, resolveNow) : null) ??
+              gt`The save failed. Try reconnecting and saving again.`,
+          });
+        }
+        return;
+      }
+      const acknowledged = result.value.haloModelPresets;
+      if (acknowledged === null) {
+        // Older servers ignore unknown patch fields and acknowledge with `haloModelPresets: null`.
+        setWritten((current) => (current === entry ? null : current));
+        toastManager.add({
+          type: "warning",
+          title: gt`Setting not saved`,
+          description: gt`Update older servers to save this setting.`,
+        });
+        return;
+      }
+      setWritten((current) =>
+        current === entry ? { base: stored, value: acknowledged } : current,
+      );
+    });
   };
-  const replace = (id: string, change: (preset: HaloModelPreset) => HaloModelPreset) =>
-    save(presets.map((preset) => (preset.id === id ? change(preset) : preset)));
   const setSelection = (id: string, selection: ModelSelection) =>
-    replace(id, (preset) => ({ ...preset, selection }));
-  const move = (index: number, step: -1 | 1) => {
-    const next = [...presets];
-    const [preset] = next.splice(index, 1);
-    next.splice(index + step, 0, preset!);
-    save(next);
-  };
+    applyChange({ op: "update", id, selection });
 
   const firstEntry = entries.find((entry) => entry.enabled);
 
@@ -112,9 +142,7 @@ export function ModelPresetsSettings({
                 onCommit={(value) => {
                   const label = value.trim();
                   if (label === (preset.label ?? "")) return;
-                  replace(preset.id, ({ label: _, ...rest }) =>
-                    label ? { ...rest, label } : rest,
-                  );
+                  applyChange({ op: "update", id: preset.id, label: label || null });
                 }}
               />
             }
@@ -159,11 +187,11 @@ export function ModelPresetsSettings({
                       aria-pressed={preset.isDefault === true}
                       disabled={disabled}
                       onClick={() =>
-                        save(
-                          presets.map((candidate) =>
-                            withDefault(candidate, candidate.id === preset.id && !preset.isDefault),
-                          ),
-                        )
+                        applyChange({
+                          op: "setDefault",
+                          id: preset.id,
+                          isDefault: !preset.isDefault,
+                        })
                       }
                     >
                       <StarIcon className={cn(preset.isDefault && "fill-current")} />
@@ -176,7 +204,7 @@ export function ModelPresetsSettings({
                   variant="ghost-muted"
                   aria-label={gt`Move up`}
                   disabled={disabled || index === 0}
-                  onClick={() => move(index, -1)}
+                  onClick={() => applyChange({ op: "move", id: preset.id, step: -1 })}
                 >
                   <ArrowUpIcon />
                 </Button>
@@ -185,7 +213,7 @@ export function ModelPresetsSettings({
                   variant="ghost-muted"
                   aria-label={gt`Move down`}
                   disabled={disabled || index === presets.length - 1}
-                  onClick={() => move(index, 1)}
+                  onClick={() => applyChange({ op: "move", id: preset.id, step: 1 })}
                 >
                   <ArrowDownIcon />
                 </Button>
@@ -194,7 +222,7 @@ export function ModelPresetsSettings({
                   variant="ghost-destructive"
                   aria-label={gt`Remove preset`}
                   disabled={disabled}
-                  onClick={() => save(presets.filter((candidate) => candidate.id !== preset.id))}
+                  onClick={() => applyChange({ op: "remove", id: preset.id })}
                 >
                   <Trash2Icon />
                 </Button>
@@ -219,7 +247,10 @@ export function ModelPresetsSettings({
               triggerAriaLabel={gt`Add preset`}
               disabled={disabled}
               onInstanceModelChange={(instanceId, model) =>
-                save([...presets, { id: randomUUID(), selection: { instanceId, model } }])
+                applyChange({
+                  op: "add",
+                  preset: { id: randomUUID(), selection: { instanceId, model } },
+                })
               }
             />
           }

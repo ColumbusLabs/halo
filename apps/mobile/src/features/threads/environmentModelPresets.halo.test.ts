@@ -34,10 +34,15 @@ vi.mock("../../state/preferences", async () => {
   };
 });
 vi.mock("../../state/server", () => ({
-  serverEnvironment: { updateSettings: {}, configValueAtom: () => null },
+  serverEnvironment: {
+    updateSettings: {},
+    configValueAtom: () => "config-atom",
+  },
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.write }));
-vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: vi.fn() } }));
+vi.mock("../../state/atom-registry", () => ({
+  appAtomRegistry: { get: vi.fn(), set: vi.fn() },
+}));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../i18n/messages", () => ({ m: (value: unknown) => value }));
 
@@ -103,8 +108,11 @@ describe("useEnvironmentModelPresets", () => {
       mobilePreferencesAtom as unknown as Atom.Writable<unknown, unknown>,
       AsyncResult.success({ modelPresets: local }),
     );
-    vi.mocked(appAtomRegistry.get).mockImplementation((atom) => registry.get(atom));
-    mocks.write.mockReset().mockResolvedValue({ _tag: "Success" });
+    vi.mocked(appAtomRegistry.get).mockImplementation((atom) =>
+      (atom as unknown) === "config-atom" ? mocks.config() : registry.get(atom),
+    );
+    vi.mocked(appAtomRegistry.set).mockImplementation((atom, value) => registry.set(atom, value));
+    mocks.write.mockReset().mockResolvedValue({ _tag: "Success", value: { haloModelPresets: [] } });
     mocks.connected.mockReturnValue(true);
     mocks.generation.mockReturnValue(1);
     mocks.canWrite.mockReturnValue(true);
@@ -169,5 +177,34 @@ describe("useEnvironmentModelPresets", () => {
 
     expect(latest.presets).toEqual([local[1]]);
     expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it("sends atomic preset changes and reconciles with the server-acknowledged list", async () => {
+    const id = EnvironmentId.make("synced-env");
+    config([shared]);
+    const desktopAdded: HaloModelPreset = { id: "desktop", selection };
+    const renamedShared: HaloModelPreset = { id: "shared", selection, label: "Renamed" };
+    mocks.write.mockResolvedValueOnce({
+      _tag: "Success",
+      value: { haloModelPresets: [renamedShared, desktopAdded] },
+    });
+
+    await render(id);
+    await act(async () => {
+      await latest.update({ op: "update", id: "shared", label: "Renamed" });
+    });
+
+    expect(mocks.write).toHaveBeenCalledWith({
+      environmentId: id,
+      input: {
+        patch: {
+          haloModelPresetChange: { op: "update", id: "shared", label: "Renamed" },
+        },
+      },
+    });
+    expect(latest.presets).toEqual([
+      { ...renamedShared, environmentId: id },
+      { ...desktopAdded, environmentId: id },
+    ]);
   });
 });

@@ -114,9 +114,34 @@ const runOrFail = Effect.fn("haloDesktopRelease.runOrFail")(function* (
   return result.text;
 });
 
-const releasedVersions = Effect.fn("haloDesktopRelease.releasedVersions")(function* (
-  repoRoot: string,
-) {
+const GitHubRelease = Schema.Struct({
+  tagName: Schema.String,
+  isDraft: Schema.Boolean,
+});
+const decodeGitHubReleases = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(GitHubRelease)),
+);
+
+export interface HaloReleaseInventory {
+  readonly published: ReadonlyArray<string>;
+  readonly drafts: ReadonlyArray<string>;
+}
+
+/** Splits `gh release list --json tagName,isDraft` into published versions and unfinished drafts. */
+export function parseHaloReleases(json: string): HaloReleaseInventory {
+  const published: string[] = [];
+  const drafts: string[] = [];
+  for (const entry of decodeGitHubReleases(json)) {
+    const tag = entry.tagName.trim();
+    if (!tag.startsWith("v")) continue;
+    const version = tag.slice(1);
+    if (entry.isDraft) drafts.push(version);
+    else published.push(version);
+  }
+  return { published, drafts };
+}
+
+const haloReleases = Effect.fn("haloDesktopRelease.haloReleases")(function* (repoRoot: string) {
   const text = yield* runOrFail(
     "gh",
     [
@@ -127,17 +152,17 @@ const releasedVersions = Effect.fn("haloDesktopRelease.releasedVersions")(functi
       "--limit",
       "200",
       "--json",
-      "tagName",
-      "--jq",
-      ".[].tagName",
+      "tagName,isDraft",
     ],
     { cwd: repoRoot },
   );
-  return text
-    .split("\n")
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.startsWith("v"))
-    .map((tag) => tag.slice(1));
+  return yield* Effect.try({
+    try: () => parseHaloReleases(text),
+    catch: () =>
+      new HaloDesktopReleaseError({
+        message: "Could not read Halo GitHub releases from gh output.",
+      }),
+  });
 });
 
 /** The newest T3 Code release Halo's main branch has merged. */
@@ -220,10 +245,10 @@ const release = Command.make(
     );
 
     const upstream = yield* mergedUpstreamRelease(repoRoot);
-    const released = yield* releasedVersions(repoRoot);
+    const releases = yield* haloReleases(repoRoot);
     const version = chooseHaloDesktopVersion({
       upstream: upstream.version,
-      released,
+      released: releases.published,
       now: options.now,
     });
     if (version === null) {
@@ -231,6 +256,11 @@ const release = Command.make(
         `Halo desktop already ships T3 Code ${upstream.version}. Pass --now to release Halo changes.`,
       );
       return;
+    }
+    if (releases.drafts.includes(version)) {
+      return yield* new HaloDesktopReleaseError({
+        message: `A draft GitHub release already exists for v${version}. Publish or delete it before releasing ${version}.`,
+      });
     }
     const source = (yield* runOrFail("git", ["rev-parse", "origin/main"], {
       cwd: repoRoot,

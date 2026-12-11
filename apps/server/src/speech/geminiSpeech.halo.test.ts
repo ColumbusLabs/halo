@@ -81,6 +81,32 @@ it.effect(
     }).pipe(Effect.provide(testLayer)),
 );
 
+it.effect("passes an explicit dictation language to Gemini and keeps auto empty", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "bonjour" }));
+    const service = yield* CloudSpeech.CloudSpeech;
+    yield* service.setKey("gemini", Redacted.make("google-key"));
+
+    yield* transcribe(service, upstream, {
+      ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      speechLanguage: "fr",
+    });
+    const explicitBody = JSON.parse(
+      new TextDecoder().decode(upstream.mock.calls[0]![1]?.body as Uint8Array),
+    );
+    expect(explicitBody.generation_config.transcription_config.language_codes).toEqual(["fr"]);
+
+    yield* transcribe(service, upstream, {
+      ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      speechLanguage: "xx-unsupported",
+    });
+    const fallbackBody = JSON.parse(
+      new TextDecoder().decode(upstream.mock.calls[1]![1]?.body as Uint8Array),
+    );
+    expect(fallbackBody.generation_config.transcription_config.language_codes).toEqual([]);
+  }).pipe(Effect.provide(testLayer)),
+);
+
 it.effect.each([
   { name: "a refused key", status: 401, body: "{}", reason: "rejected-key" },
   { name: "a forbidden key", status: 403, body: "{}", reason: "rejected-key" },

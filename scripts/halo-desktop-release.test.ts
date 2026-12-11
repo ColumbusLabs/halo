@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { chooseHaloDesktopVersion, parseUpstreamReleases } from "./halo-desktop-release.ts";
+import {
+  chooseHaloDesktopVersion,
+  parseHaloReleases,
+  parseUpstreamReleases,
+} from "./halo-desktop-release.ts";
 
 describe("parseUpstreamReleases", () => {
   it("lists stable tags newest first at their peeled commits", () => {
@@ -48,5 +52,38 @@ describe("chooseHaloDesktopVersion", () => {
         now: true,
       }),
     ).toBe("0.1.16-halo.3");
+  });
+});
+
+describe("parseHaloReleases", () => {
+  it("separates published releases from drafts and ignores non-version tags", () => {
+    const inventory = parseHaloReleases(
+      JSON.stringify([
+        { tagName: "v0.1.15", isDraft: true },
+        { tagName: "v0.1.14", isDraft: false },
+        { tagName: "v0.1.15-halo.1", isDraft: false },
+        { tagName: "nightly", isDraft: false },
+        { tagName: "", isDraft: true },
+      ]),
+    );
+    expect(inventory).toEqual({
+      published: ["0.1.14", "0.1.15-halo.1"],
+      drafts: ["0.1.15"],
+    });
+    // A draft does not count as shipped or bump `--now` to the next patch.
+    expect(
+      chooseHaloDesktopVersion({
+        upstream: "0.1.15",
+        released: inventory.published,
+        now: false,
+      }),
+    ).toBe("0.1.15");
+    expect(
+      chooseHaloDesktopVersion({
+        upstream: "0.1.15",
+        released: inventory.published,
+        now: true,
+      }),
+    ).toBe("0.1.15");
   });
 });
