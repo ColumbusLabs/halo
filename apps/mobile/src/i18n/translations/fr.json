@@ -3492,6 +3492,7 @@
   "13f7bdd4cffdd47c": "Modèle indisponible. Ouvrez les paramètres du modèle.",
   "d718fdf33b5ef28a": "Votre prochain message démarre une nouvelle session. L’agent ne verra pas les messages précédents de ce fil.",
   "4fd2650e76e97386": "Transcription",
+  "771962ef67527f6f": "Espace pour utiliser",
   "59d08d0655f9c685": "Cette connexion ne peut pas contrôler cette tâche. Vous pouvez toujours modifier votre brouillon.",
   "0fd616f271df36e3": "ouverte",
   "d373676784a91203": "fermée",
@@ -14618,5 +14619,19 @@
   "89dd56beced2fb83": "Gemini a mis trop de temps à répondre. Réessayez.",
   "7f5ba0df57ece99d": "Impossible de joindre Gemini. Vérifiez votre connexion, puis réessayez.",
   "85c9c4821264c68d": "Gemini ne peut pas lire ce format d’enregistrement.",
-  "b1f9ee7554be61fc": "Cet enregistrement est trop volumineux pour être envoyé à Gemini."
+  "b1f9ee7554be61fc": "Cet enregistrement est trop volumineux pour être envoyé à Gemini.",
+  "ed38905fcb789a13": [
+    "Votre session sur ",
+    ["targetName"],
+    " ne peut pas créer de codes d’appairage."
+  ],
+  "1ea17acfdb86b419": "Utiliser plutôt un code d’appairage",
+  "0f383e3376d7de0b": ["Vérification de l’accès sur ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " est désactivé dans cette app."],
+  "99cddd640ca89e9f": "Activez-le pour associer sans code d’appairage.",
+  "36f90da0385c22bf": ["Connexion à ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " n’a pas encore approuvé cet appareil."],
+  "9a0dec0467a9d35e": ["Impossible de se connecter à ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " n’est pas en ligne dans T3 Code."],
+  "8b02d3cdb4d6ac64": "Lancez T3 Code dessus, puis reconnectez-vous pour associer sans code d’appairage."
 }

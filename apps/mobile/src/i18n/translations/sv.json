@@ -3445,6 +3445,7 @@
   "13f7bdd4cffdd47c": "Modellen är inte tillgänglig. Öppna modellinställningarna.",
   "d718fdf33b5ef28a": "Ditt nästa meddelande startar en ny session. Agenten ser inte tidigare meddelanden i tråden.",
   "4fd2650e76e97386": "Transkriberar",
+  "771962ef67527f6f": "Mellanslag för att använda",
   "59d08d0655f9c685": "Den här anslutningen kan inte styra uppgiften. Du kan fortfarande redigera ditt utkast.",
   "0fd616f271df36e3": "öppen",
   "d373676784a91203": "stängd",
@@ -14419,5 +14420,15 @@
   "89dd56beced2fb83": "Gemini tog för lång tid att svara. Försök igen.",
   "7f5ba0df57ece99d": "Kunde inte nå Gemini. Kontrollera anslutningen och försök igen.",
   "85c9c4821264c68d": "Gemini kan inte läsa det här inspelningsformatet.",
-  "b1f9ee7554be61fc": "Den här inspelningen är för stor för att skicka till Gemini."
+  "b1f9ee7554be61fc": "Den här inspelningen är för stor för att skicka till Gemini.",
+  "ed38905fcb789a13": ["Din session på ", ["targetName"], " kan inte skapa parkopplingskoder."],
+  "1ea17acfdb86b419": "Använd en parkopplingskod i stället",
+  "0f383e3376d7de0b": ["Kontrollerar åtkomst på ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " är avstängd i den här appen."],
+  "99cddd640ca89e9f": "Slå på den för att länka utan parkopplingskod.",
+  "36f90da0385c22bf": ["Ansluter till ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
+  "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
+  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod."
 }

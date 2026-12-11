@@ -3469,6 +3469,7 @@
   "13f7bdd4cffdd47c": "Modelo indisponível. Abra as configurações de modelo.",
   "d718fdf33b5ef28a": "Sua próxima mensagem inicia uma sessão nova. O agente não verá as mensagens anteriores desta thread.",
   "4fd2650e76e97386": "Transcrevendo",
+  "771962ef67527f6f": "Espaço para usar",
   "59d08d0655f9c685": "Esta conexão não pode controlar esta tarefa. Você ainda pode editar seu rascunho.",
   "0fd616f271df36e3": "aberto",
   "d373676784a91203": "fechado",
@@ -14563,5 +14564,15 @@
   "89dd56beced2fb83": "O Gemini demorou demais para responder. Tente novamente.",
   "7f5ba0df57ece99d": "Não foi possível acessar o Gemini. Verifique sua conexão e tente novamente.",
   "85c9c4821264c68d": "O Gemini não consegue ler este formato de gravação.",
-  "b1f9ee7554be61fc": "Esta gravação é grande demais para enviar ao Gemini."
+  "b1f9ee7554be61fc": "Esta gravação é grande demais para enviar ao Gemini.",
+  "ed38905fcb789a13": ["Sua sessão em ", ["targetName"], " não pode criar códigos de pareamento."],
+  "1ea17acfdb86b419": "Usar um código de pareamento em vez disso",
+  "0f383e3376d7de0b": ["Verificando o acesso em ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " está desativado neste app."],
+  "99cddd640ca89e9f": "Ative-o para vincular sem um código de pareamento.",
+  "36f90da0385c22bf": ["Conectando a ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " ainda não aprovou este dispositivo."],
+  "9a0dec0467a9d35e": ["Não foi possível conectar a ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " não está online no T3 Code."],
+  "8b02d3cdb4d6ac64": "Inicie o T3 Code lá e reconecte para vincular sem um código de pareamento."
 }
