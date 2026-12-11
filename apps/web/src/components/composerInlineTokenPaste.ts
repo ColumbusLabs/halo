@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
-import { haloStripOnlyContextIds } from "./chat/haloComposerMedia.halo";
+import { haloStripOnlyContextIds, rememberHaloStrippedChip } from "./chat/haloComposerMedia.halo";
 import { readThreadShell } from "~/state/entities";
 
 const threadTitle = (ref: ScopedThreadRef) => readThreadShell(ref)?.title;
@@ -88,7 +88,10 @@ export function importPastedComposerText(
   const stripOnly = haloStripOnlyContextIds(fragment?.records ?? []);
   const text = replaceComposerContextReferences(pastedText, (occurrence) => {
     const contextId = nextId(occurrence.contextId);
-    if (contextId && stripOnly.has(occurrence.contextId)) return "";
+    if (contextId && stripOnly.has(occurrence.contextId)) {
+      rememberHaloStrippedChip(contextId);
+      return "";
+    }
     return contextId
       ? formatComposerContextReference({
           ...occurrence,
