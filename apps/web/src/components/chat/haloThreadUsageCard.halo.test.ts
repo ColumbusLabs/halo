@@ -9,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   haloUsageProviders,
+  haloUsageReadingsOutdated,
   haloUsageReserve,
   haloUsageRingRow,
   haloUsageRows,
@@ -145,5 +146,17 @@ describe("Halo usage card providers", () => {
       }),
     ];
     expect(listed(providers, "codex-work")).toEqual(["codex-work"]);
+  });
+
+  it("still asks for a fresh reading when every window has reset since an old one", () => {
+    const checkedAt = "2026-10-30T10:00:00.000Z";
+    const spent = { ...session, usedPercent: 100, resetsAt: "2026-10-30T11:00:00.000Z" };
+    const providers = [provider("codex", { usageLimits: { checkedAt, windows: [spent] } })];
+    const input = { currentInstanceId: null, model: null, providers, sources: [], now };
+    expect(haloUsageProviders({ ...input, driverOrder })).toEqual([]);
+    expect(haloUsageReadingsOutdated(input)).toBe(true);
+    expect(
+      haloUsageReadingsOutdated({ ...input, providers: [provider("codex", { enabled: false })] }),
+    ).toBe(false);
   });
 });
