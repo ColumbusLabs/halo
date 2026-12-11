@@ -8,7 +8,7 @@ import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
@@ -60,14 +60,6 @@ export function HaloThreadUsageCard({
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
-  // The card fills a frame after it mounts, so its height has somewhere to grow from.
-  const [filled, setFilled] = useState(false);
-  const fillOnNextFrame = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    const frame = requestAnimationFrame(() => setFilled(true));
-    return () => cancelAnimationFrame(frame);
-  };
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server to read outdated limits again, so the card can compare them with the clock
   useEffect(() => {
     if (!outdated) return;
@@ -86,13 +78,12 @@ export function HaloThreadUsageCard({
   return (
     // Counts as card content, so "Choose what to show" stays away while usage is up.
     <div
-      ref={fillOnNextFrame}
       data-thread-details-block
       data-halo-thread-usage
       className="border-border/65 [div:has([data-thread-details-block]:not(:empty))~&]:border-t"
     >
       <AnimatedHeight>
-        {!filled ? null : ringRow && provider ? (
+        {ringRow && provider ? (
           <UsageCard
             provider={provider}
             ringRow={ringRow}

@@ -14,7 +14,7 @@ export function HaloGlyph(props: SVGProps<SVGSVGElement>) {
 export function HaloWordmark({ className }: { readonly className?: string }) {
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <HaloGlyph className="size-4 shrink-0 text-foreground" aria-hidden />
+      <HaloGlyph className="size-4 shrink-0" aria-hidden />
       <span className="truncate font-medium tracking-tight">{"Halo"}</span>
     </span>
   );
