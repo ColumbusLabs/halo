@@ -94,7 +94,7 @@ it.effect("passes an explicit dictation language to Gemini and keeps auto empty"
     const explicitBody = JSON.parse(
       new TextDecoder().decode(upstream.mock.calls[0]![1]?.body as Uint8Array),
     );
-    expect(explicitBody.generation_config.transcription_config.language_codes).toEqual(["fr"]);
+    expect(explicitBody.generation_config.transcription_config.language_codes).toEqual(["fr-FR"]);
 
     yield* transcribe(service, upstream, {
       ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,

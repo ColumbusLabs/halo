@@ -17,6 +17,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
+import { haloStripOnlyContextIds } from "./chat/haloComposerMedia.halo";
 import { readThreadShell } from "~/state/entities";
 
 const threadTitle = (ref: ScopedThreadRef) => readThreadShell(ref)?.title;
@@ -84,8 +85,10 @@ export function importPastedComposerText(
     const id = rewrittenIds.get(contextId);
     return id ? ComposerContextId.make(id) : undefined;
   };
+  const stripOnly = haloStripOnlyContextIds(fragment?.records ?? []);
   const text = replaceComposerContextReferences(pastedText, (occurrence) => {
     const contextId = nextId(occurrence.contextId);
+    if (contextId && stripOnly.has(occurrence.contextId)) return "";
     return contextId
       ? formatComposerContextReference({
           ...occurrence,
@@ -95,7 +98,8 @@ export function importPastedComposerText(
       : occurrence.source;
   });
   // A thread the import refused, on a machine this agent cannot read, stays the link it was.
-  return threadLinkContextReferences(text, fragment?.records ?? [], threadTitle, (record) =>
+  const linked = threadLinkContextReferences(text, fragment?.records ?? [], threadTitle, (record) =>
     nextId(record.contextId),
   ).text;
+  return stripOnly.size > 0 && linked.trim() === "" ? "" : linked;
 }

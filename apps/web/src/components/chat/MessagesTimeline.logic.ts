@@ -891,6 +891,7 @@ function deriveSupersededAttemptFolds(
   unfoldedRunIds: ReadonlySet<RunId>,
   liveSubagentEntryIds: ReadonlySet<string>,
   retainedReplyEntryIds: ReadonlySet<string>,
+  haloVisibleReplyEntryIds: ReadonlySet<string> = new Set(),
 ): ReadonlyMap<string, SupersededAttemptFold> {
   const retainedAttemptIds = new Set(
     timelineEntries.flatMap((entry) =>
@@ -910,6 +911,7 @@ function deriveSupersededAttemptFolds(
       entry.kind === "sent-message" ||
       timelineEntryIsPersistentResourceCard(entry) ||
       liveSubagentEntryIds.has(entry.id) ||
+      haloVisibleReplyEntryIds.has(entry.id) ||
       (entry.kind === "work" && entry.entry.itemType === "system_notice")
     ) {
       continue;
@@ -1860,6 +1862,9 @@ export function deriveMessagesTimelineRows(
     failedRunIds,
     liveSubagentEntryIds,
     retainedAssistantReplyIds,
+    input.toolCallVisibility === "zen"
+      ? undefined
+      : haloEveryAssistantReplyEntryIds(timelineEntries),
   );
   const supersededWorkItemIds = new Set(
     [...supersededFoldsByAnchorEntryId.values()].flatMap((fold) => fold.deferredWorkItemIds),

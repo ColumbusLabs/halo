@@ -16,6 +16,45 @@ export const geminiAudioTooLarge = (wav: ArrayBuffer) => wav.byteLength > MAX_GE
 
 export const authorizeGemini = (key: string) => HttpClientRequest.setHeader("x-goog-api-key", key);
 
+// Gemini documents its language hints as regional BCP-47 codes, not the bare tags the dictation
+// setting holds (https://ai.google.dev/gemini-api/docs/transcribe#supported-languages). A
+// language it lists no code for is left to its own detection.
+const GEMINI_LANGUAGE_CODES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  ar: ["ar-EG"],
+  bg: ["bg-BG"],
+  ca: ["ca-ES"],
+  cs: ["cs-CZ"],
+  da: ["da-DK"],
+  de: ["de-DE"],
+  el: ["el-GR"],
+  en: ["en-US", "en-GB", "en-IN"],
+  es: ["es-419", "es-US"],
+  fa: ["fa-IR"],
+  fi: ["fi-FI"],
+  fr: ["fr-FR"],
+  hi: ["hi-IN"],
+  hr: ["hr-HR"],
+  hu: ["hu-HU"],
+  id: ["id-ID"],
+  it: ["it-IT"],
+  ja: ["ja-JP"],
+  ko: ["ko-KR"],
+  mk: ["mk-MK"],
+  ms: ["ms-MY"],
+  nl: ["nl-NL"],
+  pl: ["pl-PL"],
+  pt: ["pt-BR", "pt-PT"],
+  ro: ["ro-RO"],
+  ru: ["ru-RU"],
+  sk: ["sk-SK"],
+  sv: ["sv-SE"],
+  th: ["th-TH"],
+  tr: ["tr-TR"],
+  uk: ["uk-UA"],
+  vi: ["vi-VN"],
+  zh: ["cmn-Hans-CN"],
+};
+
 export function geminiAudioBody(wav: ArrayBuffer, language = "auto") {
   return HttpClientRequest.bodyJsonUnsafe({
     model: GEMINI_TRANSCRIBE_MODEL,
@@ -24,7 +63,7 @@ export function geminiAudioBody(wav: ArrayBuffer, language = "auto") {
     input: [{ type: "audio", data: Buffer.from(wav).toString("base64"), mime_type: "audio/wav" }],
     generation_config: {
       transcription_config: {
-        language_codes: language === "auto" ? [] : [language],
+        language_codes: GEMINI_LANGUAGE_CODES[language] ?? [],
         mode: "verbatim",
       },
     },

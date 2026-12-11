@@ -52,7 +52,8 @@ export function useHaloDelegatedTaskModel(
   const driver = provider?.driver ?? (task.remoteChild === undefined ? task.driver : undefined);
   if (driver === undefined) return null;
   const { modelLabel, modelSlug } = resolveSubagentMetadata(
-    { model: task.model, modelSelection: task.modelSelection, provider },
+    // The model the provider reported running beats the one asked for.
+    { model: task.executedModel ?? task.model, modelSelection: task.modelSelection, provider },
     messages,
   );
   const name = modelSlug === null ? providerClients.get(driver)?.label : modelLabel;

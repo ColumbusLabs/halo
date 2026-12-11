@@ -2,7 +2,11 @@
 // priority, project or date, five chats at a time, with running agents under their chat.
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
+import {
+  resolveOlderSettledScopes,
+  THREAD_LIST_SETTLED_PAGE_COUNT,
+} from "@t3tools/client-runtime/state/thread-list";
+import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -121,12 +125,20 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
       scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
     ),
   );
-  // An archived project keeps a folder only while it holds chats, never under Pinned.
+  // An archived project keeps a folder only while it holds chats, loaded or still on the server,
+  // never under Pinned.
+  const holdsUnloadedChats = (projectRefs: SidebarProjectSnapshot["memberProjectRefs"]) =>
+    unloadedOlderSettledCount({
+      olderSettled: (environmentId) => input.catalog.get(environmentId)?.older ?? null,
+      scopes: resolveOlderSettledScopes({ environmentIds: input.environmentIds, projectRefs }),
+      threads: [],
+    }) > 0;
   const projects: HaloSidebarProject[] = input.projects
     .filter(
       (group) =>
         !group.archived ||
-        group.memberProjectRefs.some((ref) => listedProjects.has(scopedProjectKey(ref))),
+        group.memberProjectRefs.some((ref) => listedProjects.has(scopedProjectKey(ref))) ||
+        holdsUnloadedChats(group.memberProjectRefs),
     )
     .map((group) => ({
       key: group.projectKey,
