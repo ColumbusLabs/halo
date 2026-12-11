@@ -845,7 +845,7 @@ export const layer = Layer.effect(
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           authorize(provider, key),
           provider === "gemini"
-            ? geminiAudioBody(audio)
+            ? geminiAudioBody(audio, language)
             : provider === "openrouter"
               ? openRouterBody(model!, audio, language)
               : provider === "elevenlabs"

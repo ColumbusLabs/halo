@@ -5,10 +5,12 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  applyHaloModelPresetChange,
   AuthSettingsWriteScope,
   sanitizeHaloModelPresets,
   type EnvironmentId,
   type HaloModelPreset,
+  type HaloModelPresetChange,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect } from "react";
@@ -118,10 +120,8 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
     }).catch(() => undefined);
   }, [needsMigration, environmentId, connectionGeneration, updateSettings]);
 
-  /** Applies `transform` to the latest list, so quick edits compose. */
-  const update = async (
-    transform: (current: ReadonlyArray<ModelPreset>) => ReadonlyArray<ModelPreset>,
-  ) => {
+  /** Applies one per-ID preset change so quick and cross-device edits compose. */
+  const update = async (change: HaloModelPresetChange) => {
     if (environmentId === null) return;
     const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
     const local = appAtomRegistry.get(mobilePreferencesAtom);
@@ -132,19 +132,19 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
       local.value.modelPresets,
       environmentId,
     );
-    const next = transform(current);
-    if (next === current) return;
-    const value = presetsForServer(next);
+    const currentForServer = presetsForServer(current);
+    const value = applyHaloModelPresetChange(currentForServer, change);
+    const next = value.map((preset) => ({ ...preset, environmentId }));
     const entry: Written = { base: latest, value };
     const map = new Map(appAtomRegistry.get(writtenAtom));
     map.set(environmentId, entry);
     appAtomRegistry.set(writtenAtom, map);
     // A later edit owns the entry by now; an earlier failure must not wipe it.
     const clearWritten = () => {
-      const current = new Map(appAtomRegistry.get(writtenAtom));
-      if (current.get(environmentId) !== entry) return;
-      current.delete(environmentId);
-      appAtomRegistry.set(writtenAtom, current);
+      const currentMap = new Map(appAtomRegistry.get(writtenAtom));
+      if (currentMap.get(environmentId) !== entry) return;
+      currentMap.delete(environmentId);
+      appAtomRegistry.set(writtenAtom, currentMap);
     };
     // Servers without this setting drop the patch, so the phone keeps its own copy until one lands.
     const savedLocally =
@@ -162,17 +162,36 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
         : null;
     const result = await updateSettings({
       environmentId,
-      input: { patch: { haloModelPresets: value } },
+      input: {
+        patch: {
+          ...(latest === null && currentForServer.length > 0
+            ? { migrateHaloModelPresets: currentForServer }
+            : {}),
+          haloModelPresetChange: change,
+        },
+      },
     });
     await savedLocally;
-    if (result._tag !== "Failure") return;
-    clearWritten();
-    if (latest === null || isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    Dialog.alert(
-      m(msg("Could not save settings")),
-      error instanceof Error ? error.message : String(error),
-    );
+    if (result._tag === "Failure") {
+      clearWritten();
+      if (latest === null || isAtomCommandInterrupted(result)) return;
+      const error = squashAtomCommandFailure(result);
+      Dialog.alert(
+        m(msg("Could not save settings")),
+        error instanceof Error ? error.message : String(error),
+      );
+      return;
+    }
+    const acknowledged = result.value?.haloModelPresets ?? null;
+    if (acknowledged === null) {
+      clearWritten();
+      return;
+    }
+    const currentMap = new Map(appAtomRegistry.get(writtenAtom));
+    if (currentMap.get(environmentId) === entry) {
+      currentMap.set(environmentId, { base: latest, value: acknowledged });
+      appAtomRegistry.set(writtenAtom, currentMap);
+    }
   };
 
   return {

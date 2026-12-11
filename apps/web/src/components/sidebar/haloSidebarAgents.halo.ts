@@ -48,9 +48,13 @@ const isAgentLineage = (thread: EnvironmentThreadShell) =>
   thread.lineage.sideChat !== true &&
   thread.lineage.workflowStep !== true;
 
+const isAgentOrDelegated = (thread: EnvironmentThreadShell) =>
+  isAgentLineage(thread) || thread.delegatedFrom != null;
+
 interface LiveChild {
   readonly environmentId: ScopedThreadRef["environmentId"];
   readonly threadId: ScopedThreadRef["threadId"];
+  readonly parentEnvironmentId: ScopedThreadRef["environmentId"];
   readonly parentThreadId: ScopedThreadRef["threadId"];
   readonly title: string | undefined;
   readonly orderMs: number;
@@ -72,7 +76,21 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
       children.push({
         environmentId: thread.environmentId,
         threadId: thread.id,
+        parentEnvironmentId: thread.environmentId,
         parentThreadId: thread.lineage.parentThreadId,
+        title: undefined,
+        orderMs: Date.parse(thread.createdAt),
+      });
+    } else if (
+      thread.delegatedFrom != null &&
+      thread.archivedAt === null &&
+      LIVE_STATUSES.has(resolveThreadListStatus(thread))
+    ) {
+      children.push({
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+        parentEnvironmentId: thread.delegatedFrom.environmentId,
+        parentThreadId: thread.delegatedFrom.threadId,
         title: undefined,
         orderMs: Date.parse(thread.createdAt),
       });
@@ -82,6 +100,7 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
       children.push({
         environmentId: thread.environmentId,
         threadId: task.childThreadId,
+        parentEnvironmentId: thread.environmentId,
         parentThreadId: thread.id,
         title: task.description,
         orderMs: Number.POSITIVE_INFINITY,
@@ -97,9 +116,9 @@ export function chatsNeedingAgentDetail(
 ): ReadonlyArray<ScopedThreadRef> {
   const named = new Map<string, Set<string>>();
   for (const child of shellLiveChildren(threads)) {
-    const key = keyOf(child.environmentId, child.parentThreadId);
+    const key = keyOf(child.parentEnvironmentId, child.parentThreadId);
     const set = named.get(key) ?? new Set<string>();
-    set.add(child.threadId);
+    set.add(keyOf(child.environmentId, child.threadId));
     named.set(key, set);
   }
   return threads.flatMap((thread) =>
@@ -124,12 +143,18 @@ export function haloAgentRowsByParent(
     const parent = threads.find((thread) => keyOf(thread.environmentId, thread.id) === parentKey);
     if (parent === undefined) continue;
     for (const subagent of subagents) {
-      if (subagent.childThreadId === null || !isOrchestrationV2WorkActive(subagent.status)) {
-        continue;
-      }
+      if (!isOrchestrationV2WorkActive(subagent.status)) continue;
+      const target =
+        subagent.childThreadId !== null
+          ? scopeThreadRef(parent.environmentId, subagent.childThreadId)
+          : subagent.remoteChild !== undefined
+            ? scopeThreadRef(subagent.remoteChild.environmentId, subagent.remoteChild.threadId)
+            : null;
+      if (target === null) continue;
       children.push({
-        environmentId: parent.environmentId,
-        threadId: subagent.childThreadId,
+        environmentId: target.environmentId,
+        threadId: target.threadId,
+        parentEnvironmentId: parent.environmentId,
         parentThreadId: parent.id,
         title: subagent.title ?? (subagent.prompt.trim() || undefined),
         orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
@@ -147,19 +172,18 @@ export function haloAgentRowsByParent(
     const childKey = keyOf(child.environmentId, child.threadId);
     if (placed.has(childKey)) continue;
     const shell = shellsByKey.get(childKey);
-    if (shell !== undefined && (shell.archivedAt !== null || !isAgentLineage(shell))) continue;
+    if (shell !== undefined && (shell.archivedAt !== null || !isAgentOrDelegated(shell))) continue;
     const title = shell?.title ?? child.title;
     if (title === undefined) continue;
     // An agent without a shell yet sits under its chat's listed row.
     const parent = resolveListedAncestorThreadRef(
-      scopeThreadRef(
-        child.environmentId,
-        shell === undefined ? child.parentThreadId : child.threadId,
-      ),
+      shell === undefined
+        ? scopeThreadRef(child.parentEnvironmentId, child.parentThreadId)
+        : scopeThreadRef(child.environmentId, child.threadId),
       threads,
     );
     // A broken chain resolves to the agent itself, which no row matches.
-    if (parent.threadId === child.threadId) continue;
+    if (keyOf(parent.environmentId, parent.threadId) === childKey) continue;
     placed.add(childKey);
     const status = shell === undefined ? "working" : resolveThreadListStatus(shell);
     const entry = {

@@ -44,7 +44,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { HaloModelPreset } from "./haloModelPresets.halo.ts";
+import { HaloModelPreset, HaloModelPresetChange } from "./haloModelPresets.halo.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -2259,6 +2259,8 @@ export const ServerSettingsPatch = Schema.Struct({
   haloModelPresets: Schema.optionalKey(Schema.NullOr(Schema.Array(HaloModelPreset))),
   // Halo: a client's own list, applied under the write lock only while none is saved.
   migrateHaloModelPresets: Schema.optionalKey(Schema.Array(HaloModelPreset)),
+  // Halo: atomic per-ID edit applied under the write lock so concurrent device edits compose.
+  haloModelPresetChange: Schema.optionalKey(HaloModelPresetChange),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */

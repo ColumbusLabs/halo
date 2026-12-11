@@ -1,9 +1,16 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type OrchestrationV2Subagent,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
-import { haloAgentRowsByParent } from "./haloSidebarAgents.halo";
+import { chatsNeedingAgentDetail, haloAgentRowsByParent } from "./haloSidebarAgents.halo";
 import {
   haloChronologicalRows,
   haloDateBucket,
@@ -461,5 +468,79 @@ describe("running agents", () => {
       [haloThreadKey(parent), ["busy"]],
     ]);
     expect(idsByParent([parent, agent("finished")])).toEqual([]);
+  });
+
+  it("lists a running task delegated to a linked environment from detail or remote shell", () => {
+    const remoteEnv = EnvironmentId.make("linked-mac");
+    const remoteThreadId = ThreadId.make("remote-task");
+    const nowUtc = DateTime.makeUnsafe("2026-12-05T12:05:00.000Z");
+    const remoteSubagent = {
+      id: "node:remote-1",
+      threadId: parent.id,
+      runId: RunId.make("run-1"),
+      parentNodeId: null,
+      origin: "app_owned",
+      createdBy: "agent",
+      driver: "codex",
+      providerInstanceId: "codex",
+      providerThreadId: null,
+      childThreadId: null,
+      remoteChild: {
+        environmentId: remoteEnv,
+        threadId: remoteThreadId,
+        label: "Linked Mac",
+      },
+      nativeTaskRef: null,
+      prompt: "Inspect linked repo",
+      title: "Linked build",
+      model: "gpt-6",
+      status: "running",
+      result: null,
+      startedAt: nowUtc,
+      completedAt: null,
+      updatedAt: nowUtc,
+    } as unknown as OrchestrationV2Subagent;
+
+    // Before the linked environment's shell arrives, parent detail carries `remoteChild`.
+    const fromDetail = haloAgentRowsByParent(
+      [parent],
+      new Map([[haloThreadKey(parent), [remoteSubagent]]]),
+    );
+    expect(fromDetail.get(haloThreadKey(parent))).toEqual([
+      {
+        key: `${remoteEnv}:${remoteThreadId}`,
+        ref: { environmentId: remoteEnv, threadId: remoteThreadId },
+        title: "Linked build",
+        status: "working",
+      },
+    ]);
+
+    // Once the linked environment's shell is connected, it lists under the local parent directly
+    // and satisfies `chatsNeedingAgentDetail` without reopening detail.
+    const parentWithCount = { ...parent, runningSubagentCount: 1 };
+    const remoteShell = makeThreadFixture({
+      id: remoteThreadId,
+      environmentId: remoteEnv,
+      projectId: ProjectId.make("remote-proj"),
+      title: "Linked build",
+      updatedAt: "2026-12-05T12:05:00.000Z",
+      remoteWorking: true,
+      delegatedFrom: {
+        environmentId,
+        threadId: parent.id,
+        title: parent.title,
+      },
+    });
+    expect(chatsNeedingAgentDetail([parentWithCount, remoteShell])).toEqual([]);
+    expect(
+      haloAgentRowsByParent([parentWithCount, remoteShell]).get(haloThreadKey(parent)),
+    ).toEqual([
+      {
+        key: `${remoteEnv}:${remoteThreadId}`,
+        ref: { environmentId: remoteEnv, threadId: remoteThreadId },
+        title: "Linked build",
+        status: "working",
+      },
+    ]);
   });
 });

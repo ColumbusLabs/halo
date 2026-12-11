@@ -1041,10 +1041,7 @@ export function EnvironmentProviderSettings({
 
   return (
     <>
-      <ModelPresetsSettings
-        environmentId={environmentId}
-        disabled={readOnly || !canWriteSettings}
-      />
+      <ModelPresetsSettings environmentId={environmentId} disabled={!canWriteSettings} />
       <SettingsSection
         {...searchableSetting("providers")}
         variant="plain"

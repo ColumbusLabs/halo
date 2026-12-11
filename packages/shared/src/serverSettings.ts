@@ -5,7 +5,7 @@ import {
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   globalIdleCompaction,
-  haloModelPresetMigration,
+  applyHaloModelPresetPatch,
   type IdleCompactionMode,
   isProviderAvailable,
   isUnconfiguredDefaultInstanceEnabled,
@@ -394,6 +394,7 @@ export function applyServerSettingsPatch(
   const {
     migrateModelPreferences,
     migrateHaloModelPresets,
+    haloModelPresetChange,
     setModelFavorites,
     setModelsHidden,
     setProviderModelOrder,
@@ -508,7 +509,10 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
     ...next,
-    ...haloModelPresetMigration(next.haloModelPresets, migrateHaloModelPresets),
+    ...applyHaloModelPresetPatch(next.haloModelPresets, {
+      migrate: migrateHaloModelPresets,
+      change: haloModelPresetChange,
+    }),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
