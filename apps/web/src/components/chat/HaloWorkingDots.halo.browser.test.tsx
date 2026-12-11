@@ -52,7 +52,11 @@ async function renderTimeline(entries: ReadonlyArray<Entry>, isWorking: boolean)
     <MessagesTimeline
       isWorking={isWorking}
       listRef={createRef<LegendListRef | null>()}
-      latestRun={null}
+      latestRun={
+        isWorking
+          ? { runId: RUN_ID, status: "running", startedAt: CREATED_AT, completedAt: null }
+          : null
+      }
       turnDiffSummaries={[]}
       runs={[]}
       routeThreadKey={`environment-local:thread-${Math.random().toString(36).slice(2)}`}
@@ -112,4 +116,30 @@ it("moves the dots while a thought is streaming and shows the brain once it is d
   await settled.getByRole("button", { name: /^Worked for/ }).click();
   await vi.waitFor(() => expect(settled.brain()).not.toBeNull());
   expect(settled.dots()).toBeNull();
+});
+
+it("keeps the dots on a streaming thought when the live work is opened", async () => {
+  const command = {
+    id: "command",
+    kind: "work",
+    createdAt: CREATED_AT,
+    entry: {
+      id: "command",
+      createdAt: CREATED_AT,
+      runId: RUN_ID,
+      itemType: "command_execution",
+      tone: "tool",
+      label: "Ran command",
+      command: "bun test",
+      toolLifecycleStatus: "completed",
+    },
+  } as Entry;
+  await using screen = await renderTimeline([userMessage, command, reasoning("inProgress")], true);
+
+  await screen.getByRole("button", { name: /^Checking how the header lays out/ }).click();
+  const thought = () =>
+    screen.container.querySelector<HTMLElement>('[data-work-entry-id="reasoning"]');
+  await vi.waitFor(() => expect(thought()).not.toBeNull());
+  expect(thought()!.querySelector("[data-halo-working-dots]")).not.toBeNull();
+  expect(thought()!.querySelector(".lucide-brain")).toBeNull();
 });

@@ -80,6 +80,7 @@ import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2It
 import { SubagentNotificationLink } from "./V2LifecycleRow";
 import { haloDelegatedTaskId } from "./haloDelegatedTaskLabel.halo";
 import { useHaloDelegatedTaskRow } from "./HaloDelegatedTaskRow.halo";
+import { HaloLiveReasoningIcon } from "./HaloWorkingDots.halo";
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
@@ -748,14 +749,24 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           role={showFailedIndicator ? "img" : undefined}
           aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
         >
-          {haloIcon ?? (
-            <ToolActivityIconView
-              icon={entryToolIcon}
-              fallbackName={entryIconName}
-              className="block size-4 shrink-0 stroke-2"
-              muted
-            />
-          )}
+          {haloIcon ??
+            (isReasoning && workEntry.toolLifecycleStatus === "inProgress" ? (
+              <HaloLiveReasoningIcon runId={workEntry.runId}>
+                <ToolActivityIconView
+                  icon={entryToolIcon}
+                  fallbackName={entryIconName}
+                  className="block size-4 shrink-0 stroke-2"
+                  muted
+                />
+              </HaloLiveReasoningIcon>
+            ) : (
+              <ToolActivityIconView
+                icon={entryToolIcon}
+                fallbackName={entryIconName}
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
+            ))}
         </span>
       }
       label={
