@@ -100,7 +100,6 @@ function ModelPresetRail(props: {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dragFraction, setDragFraction] = useState<number | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const trackRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -224,7 +223,6 @@ function ModelPresetRail(props: {
       </div>
       {stops.length > 0 ? (
         <div
-          ref={trackRef}
           role="radiogroup"
           aria-label={gt`Model presets`}
           dir="ltr"
