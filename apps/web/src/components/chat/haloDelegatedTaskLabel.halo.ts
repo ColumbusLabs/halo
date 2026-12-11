@@ -121,9 +121,7 @@ export function useHaloDelegatedTaskLabel(
   return label === null || outcome === null ? null : { label, outcome };
 }
 
-export function haloDelegatedTaskOutcome(
-  item: OrchestrationV2TurnItem,
-): HaloDelegatedTaskOutcome | null {
+function haloDelegatedTaskOutcome(item: OrchestrationV2TurnItem): HaloDelegatedTaskOutcome | null {
   if (item.type !== "notification") return null;
   return (
     (SINGLE_DELEGATED_TASK_SUMMARY.exec(item.summary)?.[2] as HaloDelegatedTaskOutcome) ?? null

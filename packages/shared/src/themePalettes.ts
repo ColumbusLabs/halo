@@ -1,7 +1,5 @@
 import { HALO_CHARCOAL_THEME_ID, haloCharcoalTheme } from "./themePalettes.halo.ts";
 
-export { HALO_CHARCOAL_THEME_ID };
-
 export const BUILT_IN_THEME_IDS = [
   "t3-chat",
   "grove",
