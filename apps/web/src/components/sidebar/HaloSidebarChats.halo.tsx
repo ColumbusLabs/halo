@@ -1,0 +1,569 @@
+// Halo's sidebar chat list, organized like the Halo mobile app's: pinned chats first, then by
+// priority, project or date, five chats at a time, with running agents under their chat.
+import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { useGT, useLocale, plural, part } from "gt-react";
+import { BellIcon, ChevronDownIcon, EllipsisIcon, FolderIcon, HistoryIcon } from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
+
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { cn } from "~/lib/utils";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import type { useOlderSettledShelf } from "../../state/olderSettledShelf";
+import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { useUiStateStore } from "../../uiStateStore";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
+import {
+  chatsNeedingAgentDetail,
+  haloAgentRowsByParent,
+  NO_HALO_AGENTS,
+  sameHaloAgentRows,
+  type HaloAgentRow,
+} from "./haloSidebarAgents.halo";
+import {
+  haloChronologicalRows,
+  haloProjectRows,
+  haloThreadKey,
+  type HaloDateBucket,
+  type HaloSidebarOrganization,
+  type HaloSidebarProject,
+  type HaloSidebarRow,
+} from "./haloSidebarOrganization.halo";
+import { useHaloSidebarPreferences } from "./haloSidebarPreferences.halo";
+import { SidebarProjectFolderHeader, sidebarFolderRowId } from "./SidebarProjectFolderHeader";
+import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
+import { useHaloSidebarHistory } from "./useHaloSidebarHistory.halo";
+
+type HaloListRow =
+  | HaloSidebarRow
+  | {
+      readonly type: "snoozed";
+      readonly key: string;
+      readonly count: number;
+      readonly expanded: boolean;
+    }
+  | {
+      readonly type: "agent";
+      readonly key: string;
+      readonly agent: HaloAgentRow;
+      readonly parentKey: string;
+      readonly parentTitle: string;
+      /** The parent sits inside a project folder, so the agent indents past the folder. */
+      readonly indented: boolean;
+      /** The parent's last agent, where the connector ends. */
+      readonly last: boolean;
+    };
+
+const NO_AGENTS_ATOM = Atom.make(NO_HALO_AGENTS);
+const NO_THREADS: ReadonlyArray<EnvironmentThreadShell> = [];
+
+// Quiet shells skip streaming churn; the map only changes when an agent starts, finishes, or
+// changes title or status. Only a chat running agents its shell cannot name opens its detail.
+const agentRowsAtom = (() => {
+  let previous = NO_HALO_AGENTS;
+  return Atom.make((get) => {
+    const threads = get(environmentThreadShells.quietThreadShellsAtom);
+    const detail = new Map(
+      chatsNeedingAgentDetail(threads).map((ref) => [
+        `${ref.environmentId}:${ref.threadId}`,
+        get(environmentThreadDetails.subagentsSourceAtom(ref))?.subagents ?? [],
+      ]),
+    );
+    const next = haloAgentRowsByParent(threads, detail);
+    if (sameHaloAgentRows(previous, next)) return previous;
+    previous = next;
+    return next;
+  }).pipe(Atom.withLabel("halo-sidebar-agent-rows"));
+})();
+
+export interface HaloSidebarChatsInput {
+  /** The project groups the sidebar's filter shows, pinned first. */
+  readonly projects: ReadonlyArray<SidebarProjectSnapshot>;
+  readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  readonly pinnedThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly workingThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly settledThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly settledCount: number;
+  readonly catalog: ReturnType<typeof useOlderSettledShelf>["environments"];
+  readonly snoozedCount: number;
+  readonly visibleSnoozedThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly snoozedExpanded: boolean;
+  /** Every listed chat. */
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly routeThreadKey: string | null;
+  readonly isSearching: boolean;
+}
+
+/** The rows to draw, and the order jumps, traversal and range selection follow. */
+export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
+  const preferences = useHaloSidebarPreferences();
+  const { organization, collapsedSections, expandedProjects } = preferences;
+  const byProject = organization === "project";
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
+  const now = useNowMinute();
+  // Only Priority reads visits, so a visit elsewhere re-renders nothing here.
+  const visitedByKey = useUiStateStore((state) =>
+    organization === "priority" ? state.threadLastVisitedAtById : undefined,
+  );
+  const agents = useAtomValue(input.isSearching ? NO_AGENTS_ATOM : agentRowsAtom);
+
+  const listedProjects = new Set(
+    input.threads.map((thread) =>
+      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
+    ),
+  );
+  // An archived project keeps a folder only while it holds chats, never under Pinned.
+  const projects: HaloSidebarProject[] = input.projects
+    .filter(
+      (group) =>
+        !group.archived ||
+        group.memberProjectRefs.some((ref) => listedProjects.has(scopedProjectKey(ref))),
+    )
+    .map((group) => ({
+      key: group.projectKey,
+      pinned: group.pinned && !group.archived,
+      standalone: group.isScratch === true,
+      projectRefs: group.memberProjectRefs,
+    }));
+  const history = useHaloSidebarHistory({
+    byProject,
+    projects,
+    expandedProjects,
+    scopedProjectKeys: input.scopedProjectKeys,
+    environmentIds: input.environmentIds,
+    threads: input.threads,
+    settledThreads: input.settledThreads,
+    settledCount: input.settledCount,
+    catalog: input.catalog,
+    routeThreadKey: input.routeThreadKey,
+  });
+
+  const options = {
+    pinned: input.pinnedThreads,
+    chats: [...input.activeThreads, ...input.workingThreads],
+    showAll,
+    keepVisible: (thread: EnvironmentThreadShell) => haloThreadKey(thread) === input.routeThreadKey,
+    history: history.history,
+  };
+  const listRows: HaloListRow[] = byProject
+    ? haloProjectRows({ ...options, projects, expandedProjects })
+    : haloChronologicalRows({
+        ...options,
+        now: new Date(`${now}:00.000Z`),
+        prioritize: organization === "priority",
+        collapsedSections,
+        lastVisitedAt: (thread) =>
+          resolveThreadLastVisitedAt(thread.lastVisitedAt, visitedByKey?.[haloThreadKey(thread)]),
+      });
+  if (input.snoozedCount > 0) {
+    listRows.push(
+      {
+        type: "snoozed",
+        key: "snoozed",
+        count: input.snoozedCount,
+        expanded: input.snoozedExpanded,
+      },
+      ...input.visibleSnoozedThreads.map((thread): HaloListRow => ({
+        type: "thread",
+        key: haloThreadKey(thread),
+        thread,
+        projectKey: null,
+      })),
+    );
+  }
+
+  const rows: HaloListRow[] = listRows.flatMap((row): HaloListRow[] => {
+    const children = row.type === "thread" ? agents.get(row.key) : undefined;
+    if (row.type !== "thread" || children === undefined) return [row];
+    return [
+      row,
+      ...children.map((agent, index): HaloListRow => ({
+        type: "agent",
+        key: `agent:${agent.key}`,
+        agent,
+        parentKey: row.key,
+        parentTitle: row.thread.title,
+        indented: row.projectKey !== null,
+        last: index === children.length - 1,
+      })),
+    ];
+  });
+
+  const threadByKey = new Map<string, EnvironmentThreadShell>(
+    rows.flatMap((row) => (row.type === "thread" ? [[row.key, row.thread] as const] : [])),
+  );
+
+  const toggleShowAll = (key: string) =>
+    setShowAll((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  return {
+    rows,
+    /** The year the date headings count from. */
+    year: Number(now.slice(0, 4)),
+    threadByKey,
+    threadKeys: [...threadByKey.keys()],
+    /** The project view lists its folders even with no chats in them. */
+    hasProjectRows: byProject && projects.length > 0,
+    layoutKey: rows.map((row) => row.key).join("\n"),
+    /** Changes when something opens or closes, which moves rows that did not change. */
+    expansionKey: rows
+      .map((row) =>
+        row.type === "show-more"
+          ? row.showingAll
+          : "expanded" in row
+            ? `${row.key}=${row.expanded}`
+            : "",
+      )
+      .join(),
+    groupByKey: new Map(input.projects.map((group) => [group.projectKey, group] as const)),
+    toggleSection: preferences.toggleSection,
+    toggleShowAll,
+    toggleHistory: history.toggle,
+    showMoreHistory: history.showMore,
+    toggleProject: (key: string) => {
+      if (expandedProjects.has(key)) {
+        history.close(key);
+        if (showAll.has(key)) toggleShowAll(key);
+      }
+      preferences.toggleProject(key);
+    },
+  };
+}
+
+export type HaloSidebarChatsModel = ReturnType<typeof useHaloSidebarChats>;
+
+const MORE_ROW_CLASS_NAME =
+  "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-default";
+
+const BUSY_STATUSES = new Set(["preparing", "working", "waiting", "connecting", "reconnecting"]);
+
+function WorkingDots() {
+  return (
+    <span aria-hidden ref={observeVisibleAnimation} className="flex shrink-0 items-center gap-0.5">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="size-1 rounded-full bg-info motion-safe:animate-status-pulse"
+          style={{
+            animationDelay: `${index * 200}ms`,
+            animationPlayState: "var(--visible-animation-state, paused)",
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** A running agent under its chat; it opens the agent's own chat. */
+function AgentRow(props: {
+  readonly row: Extract<HaloListRow, { type: "agent" }>;
+  readonly isActive: boolean;
+  readonly onOpenThread: (ref: ScopedThreadRef) => void;
+}) {
+  const gt = useGT();
+  const { agent, parentKey, parentTitle, indented, last } = props.row;
+  const busy = BUSY_STATUSES.has(agent.status);
+  const statusText =
+    agent.status === "approval"
+      ? gt({ context: "thread status: needs approval" })`Approval`
+      : agent.status === "input"
+        ? gt({ context: "thread status: needs user input" })`Input`
+        : busy
+          ? gt({ context: "thread status" })`Working`
+          : null;
+  return (
+    <li className="list-none" data-thread-selection-safe data-testid="halo-sidebar-agent">
+      <button
+        type="button"
+        data-sidebar-row={`agent:${agent.key}`}
+        data-sidebar-parent={parentKey}
+        aria-current={props.isActive ? "page" : undefined}
+        aria-label={[gt`Agent ${{ title: agent.title }}, in ${{ chat: parentTitle }}`, statusText]
+          .filter(Boolean)
+          .join(", ")}
+        onClick={() => props.onOpenThread(agent.ref)}
+        className={cn(
+          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          indented ? "ps-10" : "ps-4",
+          props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
+        )}
+      >
+        <span aria-hidden className="relative w-3.5 shrink-0 self-stretch">
+          <span className="absolute start-0 top-0 h-1/2 w-2.5 rounded-es-md border-s border-b border-sidebar-foreground/25" />
+          {last ? null : (
+            <span className="absolute start-0 top-1/2 bottom-0 border-s border-sidebar-foreground/25" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{agent.title}</span>
+        {busy ? (
+          <WorkingDots />
+        ) : statusText ? (
+          <span className="shrink-0">{statusText}</span>
+        ) : null}
+      </button>
+    </li>
+  );
+}
+
+export function HaloSidebarChats(props: {
+  readonly chats: HaloSidebarChatsModel;
+  /** Draws a chat row with the sidebar's own actions; `folderRow` marks one inside a folder. */
+  readonly renderThread: (thread: EnvironmentThreadShell, folderRow?: string) => ReactNode;
+  readonly routeThreadKey: string | null;
+  readonly onOpenThread: (ref: ScopedThreadRef) => void;
+  readonly onToggleSnoozed: () => void;
+  readonly onNewThreadInProject: (group: SidebarProjectSnapshot) => void;
+  readonly onProjectContextMenu: ComponentProps<typeof SidebarProjectFolderHeader>["onContextMenu"];
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const { chats } = props;
+  const sectionLabels = {
+    pinned: gt({ context: "sidebar section" })`Pinned`,
+    projects: gt`Projects`,
+    standalone: gt`Standalone chats`,
+    priority: gt`Priority`,
+  };
+  const dateLabel = (bucket: HaloDateBucket) => {
+    switch (bucket.kind) {
+      case "today":
+        return gt`Today`;
+      case "yesterday":
+        return gt`Yesterday`;
+      case "week":
+        return gt`Previous 7 days`;
+      case "month":
+        return gt`Previous 30 days`;
+      case "older":
+        return gt({ context: "date heading for older chats" })`Older`;
+      case "calendar":
+        return new Date(bucket.year, bucket.month).toLocaleDateString(locale, {
+          month: "long",
+          ...(bucket.year === chats.year ? {} : { year: "numeric" }),
+        });
+    }
+  };
+  const showMoreLabel = (count: number) =>
+    gt`${plural(
+      { count },
+      { one: part`Show ${{ count }} more`, other: part`Show ${{ count }} more` },
+    )}`;
+  const folderRowOf = (projectKey: string | null) =>
+    projectKey === null ? undefined : sidebarFolderRowId(projectKey);
+
+  return chats.rows.map((row) => {
+    switch (row.type) {
+      case "thread":
+        return props.renderThread(row.thread, folderRowOf(row.projectKey));
+      case "agent":
+        return (
+          <AgentRow
+            key={row.key}
+            row={row}
+            isActive={props.routeThreadKey === row.agent.key}
+            onOpenThread={props.onOpenThread}
+          />
+        );
+      case "section":
+        return (
+          <li
+            key={row.key}
+            data-thread-selection-safe
+            data-testid={`halo-sidebar-section-${row.section}`}
+            className="mt-2 list-none first:mt-0"
+          >
+            {row.expanded === null ? (
+              <div className="flex h-7 items-center px-2 text-xs font-medium text-sidebar-muted-foreground">
+                {sectionLabels[row.section]}
+              </div>
+            ) : (
+              <CollapsibleSectionHeader
+                data-sidebar-row={row.key}
+                expanded={row.expanded}
+                onClick={() => chats.toggleSection(row.key)}
+              >
+                {sectionLabels[row.section]}
+              </CollapsibleSectionHeader>
+            )}
+          </li>
+        );
+      case "date":
+        return (
+          <li
+            key={row.key}
+            data-thread-selection-safe
+            data-testid="halo-sidebar-date"
+            className="mt-2 list-none first:mt-0"
+          >
+            <CollapsibleSectionHeader
+              data-sidebar-row={row.key}
+              expanded={row.expanded}
+              onClick={() => chats.toggleSection(row.key)}
+            >
+              {dateLabel(row.bucket)}
+            </CollapsibleSectionHeader>
+          </li>
+        );
+      case "snoozed":
+        return (
+          <li key={row.key} data-thread-selection-safe className="mt-2 list-none">
+            <CollapsibleSectionHeader
+              data-sidebar-row="shelf:snoozed"
+              data-testid="sidebar-snoozed-shelf-toggle"
+              expanded={row.expanded}
+              onClick={props.onToggleSnoozed}
+              accessory={<span className="font-normal tabular-nums">{row.count}</span>}
+            >
+              {gt({ context: "sidebar section" })`Snoozed`}
+            </CollapsibleSectionHeader>
+          </li>
+        );
+      case "project": {
+        const group = chats.groupByKey.get(row.projectKey);
+        if (!group) return null;
+        const routeFiltered = row.chats.filter(
+          (thread) => haloThreadKey(thread) !== props.routeThreadKey,
+        );
+        return (
+          <SidebarProjectFolderHeader
+            key={row.key}
+            group={group}
+            collapsed={!row.expanded}
+            hiddenThreads={row.expanded ? NO_THREADS : routeFiltered}
+            onToggle={(toggled) => chats.toggleProject(toggled.projectKey)}
+            onNewThread={props.onNewThreadInProject}
+            onContextMenu={props.onProjectContextMenu}
+          />
+        );
+      }
+      case "project-empty":
+        return (
+          <li
+            key={row.key}
+            data-thread-selection-safe
+            className="flex h-8 list-none items-center ps-9 text-sm text-sidebar-muted-foreground"
+          >
+            {gt`No chats yet`}
+          </li>
+        );
+      case "show-more":
+        return (
+          <li key={row.key} data-thread-selection-safe className="list-none">
+            <button
+              type="button"
+              data-sidebar-row={row.key}
+              data-sidebar-parent={folderRowOf(row.projectKey)}
+              onClick={() => chats.toggleShowAll(row.groupKey)}
+              className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}
+            >
+              <ChevronDownIcon
+                aria-hidden
+                className={cn("size-4 shrink-0", row.showingAll && "rotate-180")}
+              />
+              {row.showingAll ? gt`Show less` : showMoreLabel(row.hiddenCount)}
+            </button>
+          </li>
+        );
+      case "history":
+        return (
+          <li key={row.key} data-thread-selection-safe className="list-none">
+            <button
+              type="button"
+              data-testid="halo-sidebar-history"
+              data-sidebar-row={row.projectKey === null ? "shelf:settled" : row.key}
+              data-sidebar-parent={folderRowOf(row.projectKey)}
+              aria-expanded={row.expanded}
+              onClick={() => chats.toggleHistory(row.scopeKey)}
+              className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}
+            >
+              <HistoryIcon aria-hidden className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{gt`History`}</span>
+              <span className="text-xs tabular-nums">{row.count}</span>
+              <ChevronDownIcon
+                aria-hidden
+                className={cn(
+                  "size-3 shrink-0 transition-transform",
+                  !row.expanded && "-rotate-90",
+                )}
+              />
+            </button>
+          </li>
+        );
+      case "history-more":
+        return (
+          <li key={row.key} data-thread-selection-safe className="list-none">
+            <button
+              type="button"
+              data-sidebar-row={row.key}
+              data-sidebar-parent={folderRowOf(row.projectKey) ?? "shelf:settled"}
+              aria-disabled={row.state === "loading"}
+              onClick={chats.showMoreHistory}
+              className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}
+            >
+              <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
+              {row.state === "loading"
+                ? gt`Loading`
+                : row.state === "failed"
+                  ? gt`Could not load older threads. Retry`
+                  : showMoreLabel(Math.min(row.hiddenCount, THREAD_LIST_SETTLED_PAGE_COUNT))}
+            </button>
+          </li>
+        );
+    }
+  });
+}
+
+const ORGANIZATION_ICONS = {
+  priority: BellIcon,
+  project: FolderIcon,
+  chronological: HistoryIcon,
+} as const;
+
+/** Chooses how the sidebar organizes chats. */
+export function HaloSidebarOrganizationMenu() {
+  const gt = useGT();
+  const { organization, setOrganization } = useHaloSidebarPreferences();
+  const titles: Record<HaloSidebarOrganization, string> = {
+    priority: gt`Priority`,
+    project: gt`By project`,
+    chronological: gt`Chronological list`,
+  };
+  return (
+    <Menu>
+      <MenuTrigger render={<SidebarHeaderIconButton label={gt`Organize chats`} />}>
+        <EllipsisIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup
+          value={organization}
+          onValueChange={(value) => setOrganization(value as HaloSidebarOrganization)}
+        >
+          {(["priority", "project", "chronological"] as const).map((mode) => {
+            const Icon = ORGANIZATION_ICONS[mode];
+            return (
+              <MenuRadioItem key={mode} value={mode} closeOnClick>
+                <span className="flex items-center gap-2">
+                  <Icon aria-hidden />
+                  {titles[mode]}
+                </span>
+              </MenuRadioItem>
+            );
+          })}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

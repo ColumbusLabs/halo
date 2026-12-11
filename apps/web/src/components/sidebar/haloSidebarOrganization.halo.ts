@@ -1,0 +1,427 @@
+// Halo's sidebar lists chats as the Halo mobile app does. This is mobile's
+// `drawer-project-items.ts` on web's thread shells; keep the rules in step.
+import {
+  scopedProjectKey,
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  resolveThreadActivityTimestamp,
+  toSortableTimestamp,
+} from "@t3tools/client-runtime/state/thread-sort";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import type { ScopedProjectRef } from "@t3tools/contracts";
+
+export type HaloSidebarOrganization = "priority" | "project" | "chronological";
+
+const HALO_SIDEBAR_CHAT_LIMIT = 5;
+
+/** The scope key of the History row outside the project view. */
+export const HALO_ALL_HISTORY_KEY = "all";
+
+export type HaloDateBucket =
+  | { readonly kind: "today" | "yesterday" | "week" | "month" | "older" }
+  | { readonly kind: "calendar"; readonly year: number; readonly month: number };
+
+export interface HaloSidebarProject {
+  readonly key: string;
+  readonly pinned: boolean;
+  /** Chats without a project; listed under their own heading, not as a folder. */
+  readonly standalone: boolean;
+  readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
+}
+
+export interface HaloSidebarHistory {
+  /** Finished chats per scope, loaded or not. */
+  readonly counts: ReadonlyMap<string, number>;
+  readonly expandedKey: string | null;
+  /** The open scope's finished chats, as far as they are loaded. */
+  readonly rows: ReadonlyArray<EnvironmentThreadShell>;
+  readonly state: "loading" | "failed" | undefined;
+  /** The open chat when it is finished, listed even while its History is closed. */
+  readonly openChat: { readonly key: string; readonly thread: EnvironmentThreadShell } | null;
+}
+
+export type HaloSidebarRow =
+  | {
+      readonly type: "section";
+      readonly key: string;
+      readonly section: "pinned" | "projects" | "standalone" | "priority";
+      /** Null for a heading that does not fold. */
+      readonly expanded: boolean | null;
+    }
+  | {
+      readonly type: "date";
+      readonly key: string;
+      readonly bucket: HaloDateBucket;
+      readonly expanded: boolean;
+    }
+  | {
+      readonly type: "project";
+      readonly key: string;
+      readonly projectKey: string;
+      readonly expanded: boolean;
+      /** Open chats in the folder, shown or not. */
+      readonly chats: ReadonlyArray<EnvironmentThreadShell>;
+    }
+  | { readonly type: "project-empty"; readonly key: string; readonly projectKey: string }
+  | {
+      readonly type: "thread";
+      readonly key: string;
+      readonly thread: EnvironmentThreadShell;
+      /** The folder the row sits in. */
+      readonly projectKey: string | null;
+    }
+  | {
+      readonly type: "show-more";
+      readonly key: string;
+      readonly groupKey: string;
+      readonly projectKey: string | null;
+      readonly hiddenCount: number;
+      readonly showingAll: boolean;
+    }
+  | {
+      readonly type: "history";
+      readonly key: string;
+      readonly scopeKey: string;
+      readonly projectKey: string | null;
+      readonly expanded: boolean;
+      readonly count: number;
+    }
+  | {
+      readonly type: "history-more";
+      readonly key: string;
+      readonly projectKey: string | null;
+      readonly hiddenCount: number;
+      readonly state: "loading" | "failed" | undefined;
+    };
+
+export interface HaloSidebarListOptions {
+  readonly showAll?: ReadonlySet<string> | undefined;
+  /** The open chat: listed past a limit and inside anything folded. */
+  readonly keepVisible?: ((thread: EnvironmentThreadShell) => boolean) | undefined;
+}
+
+export const haloThreadKey = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+const keepNone = () => false;
+
+function threadRow(
+  thread: EnvironmentThreadShell,
+  projectKey: string | null,
+): Extract<HaloSidebarRow, { type: "thread" }> {
+  return { type: "thread", key: haloThreadKey(thread), thread, projectKey };
+}
+
+function activityTimestamp(thread: EnvironmentThreadShell) {
+  return (
+    toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined) ??
+    toSortableTimestamp(thread.createdAt) ??
+    Number.NEGATIVE_INFINITY
+  );
+}
+
+function newestFirst(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): Array<EnvironmentThreadShell> {
+  return threads
+    .map((thread, index) => ({ thread, index, at: activityTimestamp(thread) }))
+    .sort((left, right) => right.at - left.at || left.index - right.index)
+    .map((entry) => entry.thread);
+}
+
+/** The first chats a section or folder shows, plus any chat that must stay visible. */
+function limitHaloChats<T>(
+  items: ReadonlyArray<T>,
+  limit: number,
+  keepVisible: (item: T) => boolean,
+): { readonly visible: ReadonlyArray<T>; readonly hiddenCount: number } {
+  if (items.length <= limit) return { visible: items, hiddenCount: 0 };
+  const visible = items.filter((item, index) => index < limit || keepVisible(item));
+  return { visible, hiddenCount: items.length - visible.length };
+}
+
+function chatRows(input: {
+  readonly groupKey: string;
+  readonly projectKey: string | null;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly expanded: boolean;
+  readonly options: HaloSidebarListOptions;
+}): HaloSidebarRow[] {
+  const { groupKey, projectKey, threads, expanded, options } = input;
+  const keepVisible = options.keepVisible ?? keepNone;
+  if (!expanded) {
+    return threads.filter(keepVisible).map((thread) => threadRow(thread, projectKey));
+  }
+  const all = (options.showAll ?? NO_KEYS).has(groupKey);
+  const { visible, hiddenCount } = all
+    ? { visible: threads, hiddenCount: 0 }
+    : limitHaloChats(threads, HALO_SIDEBAR_CHAT_LIMIT, keepVisible);
+  const rows: HaloSidebarRow[] = visible.map((thread) => threadRow(thread, projectKey));
+  if (hiddenCount > 0 || (all && threads.length > HALO_SIDEBAR_CHAT_LIMIT)) {
+    rows.push({
+      type: "show-more",
+      key: `show-more:${groupKey}`,
+      groupKey,
+      projectKey,
+      hiddenCount,
+      showingAll: all,
+    });
+  }
+  return rows;
+}
+
+function historyRows(
+  history: HaloSidebarHistory | undefined,
+  scopeKey: string,
+  projectKey: string | null,
+): HaloSidebarRow[] {
+  const count = history?.counts.get(scopeKey) ?? 0;
+  if (history === undefined || count === 0) return [];
+  const expanded = history.expandedKey === scopeKey;
+  const rows: HaloSidebarRow[] = [
+    { type: "history", key: `history:${scopeKey}`, scopeKey, projectKey, expanded, count },
+  ];
+  const listed = expanded ? history.rows : [];
+  rows.push(...listed.map((thread) => threadRow(thread, projectKey)));
+  const openChat = history.openChat;
+  if (
+    openChat?.key === scopeKey &&
+    !listed.some((t) => haloThreadKey(t) === haloThreadKey(openChat.thread))
+  ) {
+    rows.push(threadRow(openChat.thread, projectKey));
+  }
+  if (!expanded) return rows;
+  const hiddenCount = Math.max(0, count - history.rows.length);
+  if (hiddenCount > 0 || history.state !== undefined) {
+    rows.push({
+      type: "history-more",
+      key: `history-more:${scopeKey}`,
+      projectKey,
+      hiddenCount,
+      state: history.state,
+    });
+  }
+  return rows;
+}
+
+/**
+ * The project view: pinned chats and projects first, then the other projects, then chats
+ * without a project. Pinned chats leave their folder until unpinned.
+ */
+export function haloProjectRows(
+  input: HaloSidebarListOptions & {
+    readonly projects: ReadonlyArray<HaloSidebarProject>;
+    /** Pinned chats in pin order. */
+    readonly pinned: ReadonlyArray<EnvironmentThreadShell>;
+    /** Every other chat that is neither finished nor snoozed. */
+    readonly chats: ReadonlyArray<EnvironmentThreadShell>;
+    readonly expandedProjects: ReadonlySet<string>;
+    readonly history?: HaloSidebarHistory | undefined;
+  },
+): HaloSidebarRow[] {
+  const { projects, history } = input;
+  if (projects.length === 0) return [];
+  const projectKeyByRef = new Map(
+    projects.flatMap((project) =>
+      project.projectRefs.map((ref) => [scopedProjectKey(ref), project.key] as const),
+    ),
+  );
+  const chatsByProject = new Map<string, EnvironmentThreadShell[]>();
+  for (const thread of input.chats) {
+    const key = projectKeyByRef.get(
+      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
+    );
+    if (key === undefined) continue;
+    const chats = chatsByProject.get(key) ?? [];
+    chats.push(thread);
+    chatsByProject.set(key, chats);
+  }
+  const standalone = projects.find((project) => project.standalone);
+  const folders = projects.filter((project) => project !== standalone);
+  const rows: HaloSidebarRow[] = [];
+  const section = (
+    name: "pinned" | "projects",
+    group: ReadonlyArray<HaloSidebarProject>,
+    pinnedChats: ReadonlyArray<EnvironmentThreadShell>,
+  ) => {
+    if (group.length === 0 && pinnedChats.length === 0) return;
+    rows.push({ type: "section", key: `section:${name}`, section: name, expanded: null });
+    rows.push(
+      ...chatRows({
+        groupKey: `section:${name}`,
+        projectKey: null,
+        threads: pinnedChats,
+        expanded: true,
+        options: input,
+      }),
+    );
+    for (const project of group) {
+      const chats = newestFirst(chatsByProject.get(project.key) ?? []);
+      const expanded = input.expandedProjects.has(project.key);
+      rows.push({
+        type: "project",
+        key: `project:${project.key}`,
+        projectKey: project.key,
+        expanded,
+        chats,
+      });
+      if (expanded && chats.length === 0 && (history?.counts.get(project.key) ?? 0) === 0) {
+        rows.push({
+          type: "project-empty",
+          key: `project-empty:${project.key}`,
+          projectKey: project.key,
+        });
+        continue;
+      }
+      rows.push(
+        ...chatRows({
+          groupKey: project.key,
+          projectKey: project.key,
+          threads: chats,
+          expanded,
+          options: input,
+        }),
+      );
+      if (expanded) rows.push(...historyRows(history, project.key, project.key));
+      else if (history?.openChat?.key === project.key) {
+        rows.push(threadRow(history.openChat.thread, project.key));
+      }
+    }
+  };
+  section(
+    "pinned",
+    folders.filter((project) => project.pinned),
+    input.pinned,
+  );
+  section(
+    "projects",
+    folders.filter((project) => !project.pinned),
+    [],
+  );
+  if (standalone) {
+    const chats = newestFirst(chatsByProject.get(standalone.key) ?? []);
+    if (chats.length > 0 || (history?.counts.get(standalone.key) ?? 0) > 0) {
+      rows.push({
+        type: "section",
+        key: "section:standalone",
+        section: "standalone",
+        expanded: null,
+      });
+      rows.push(
+        ...chatRows({
+          groupKey: "section:standalone",
+          projectKey: null,
+          threads: chats,
+          expanded: true,
+          options: input,
+        }),
+      );
+      rows.push(...historyRows(history, standalone.key, null));
+    }
+  }
+  return rows;
+}
+
+export function haloDateBucket(timestamp: number, now: Date): HaloDateBucket {
+  if (!Number.isFinite(timestamp)) return { kind: "older" };
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return { kind: "older" };
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  if (timestamp >= new Date(year, month, day).getTime()) return { kind: "today" };
+  if (timestamp >= new Date(year, month, day - 1).getTime()) return { kind: "yesterday" };
+  if (timestamp >= new Date(year, month, day - 7).getTime()) return { kind: "week" };
+  if (timestamp >= new Date(year, month, day - 30).getTime()) return { kind: "month" };
+  return { kind: "calendar", year: date.getFullYear(), month: date.getMonth() };
+}
+
+function bucketKey(bucket: HaloDateBucket) {
+  return bucket.kind === "calendar" ? `${bucket.year}-${bucket.month}` : bucket.kind;
+}
+
+/** Lower ranks need the user sooner; null means the chat belongs under its date. */
+function attentionRank(
+  thread: EnvironmentThreadShell,
+  lastVisitedAt: string | undefined,
+): number | null {
+  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const working = isThreadWorking(thread);
+  if (
+    status === "approval" ||
+    status === "input" ||
+    status === "request" ||
+    status === "failed" ||
+    status === "limited" ||
+    (thread.interactionMode === "plan" && thread.hasActionableProposedPlan && !working)
+  )
+    return 0;
+  if (status === "ready" && hasUnseenCompletion({ ...thread, lastVisitedAt })) return 1;
+  if (working) return 2;
+  return null;
+}
+
+/** The Priority and Chronological views: pinned, then what needs the user, then date headings. */
+export function haloChronologicalRows(
+  input: HaloSidebarListOptions & {
+    readonly pinned: ReadonlyArray<EnvironmentThreadShell>;
+    readonly chats: ReadonlyArray<EnvironmentThreadShell>;
+    readonly now: Date;
+    readonly prioritize: boolean;
+    readonly collapsedSections: ReadonlySet<string>;
+    readonly lastVisitedAt?: ((thread: EnvironmentThreadShell) => string | undefined) | undefined;
+    readonly history?: HaloSidebarHistory | undefined;
+  },
+): HaloSidebarRow[] {
+  const lastVisitedAt = input.lastVisitedAt ?? ((thread) => thread.lastVisitedAt ?? undefined);
+  const priority: { thread: EnvironmentThreadShell; rank: number; at: number }[] = [];
+  const dated: { thread: EnvironmentThreadShell; at: number }[] = [];
+  for (const thread of input.chats) {
+    const at = activityTimestamp(thread);
+    const rank = input.prioritize ? attentionRank(thread, lastVisitedAt(thread)) : null;
+    if (rank === null) dated.push({ thread, at });
+    else priority.push({ thread, rank, at });
+  }
+  priority.sort((left, right) => left.rank - right.rank || right.at - left.at);
+  dated.sort((left, right) => right.at - left.at);
+  const rows: HaloSidebarRow[] = [];
+  const foldedSection = (
+    section: "pinned" | "priority",
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+  ) => {
+    if (threads.length === 0) return;
+    const key = `section:${section}`;
+    const expanded = !input.collapsedSections.has(key);
+    rows.push({ type: "section", key, section, expanded });
+    rows.push(...chatRows({ groupKey: key, projectKey: null, threads, expanded, options: input }));
+  };
+  foldedSection("pinned", input.pinned);
+  foldedSection(
+    "priority",
+    priority.map((entry) => entry.thread),
+  );
+  const buckets: { key: string; bucket: HaloDateBucket; threads: EnvironmentThreadShell[] }[] = [];
+  for (const { thread, at } of dated) {
+    const bucket = haloDateBucket(at, input.now);
+    const key = `date:${bucketKey(bucket)}`;
+    const current = buckets.at(-1);
+    if (current?.key === key) current.threads.push(thread);
+    else buckets.push({ key, bucket, threads: [thread] });
+  }
+  for (const { key, bucket, threads } of buckets) {
+    const expanded = !input.collapsedSections.has(key);
+    rows.push({ type: "date", key, bucket, expanded });
+    rows.push(...chatRows({ groupKey: key, projectKey: null, threads, expanded, options: input }));
+  }
+  rows.push(...historyRows(input.history, HALO_ALL_HISTORY_KEY, null));
+  return rows;
+}

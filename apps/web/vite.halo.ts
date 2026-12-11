@@ -5,4 +5,9 @@ export const haloSkippedUpstreamTests = [
   "src/components/chat/MessagesTimeline.logic.test.ts",
   // Halo titles notifications with the chat; see components/threadNotificationText.halo.ts.
   "src/components/ThreadNotificationCoordinator.badge.browser.test.ts",
+  // Halo's sidebar lists chats as its mobile app does (Sidebar.halo.browser.test.tsx).
+  "src/components/Sidebar.browser.test.tsx",
+  // It steps through chats in a project folder, which starts closed in Halo
+  // (Sidebar.shortcuts.halo.browser.test.tsx).
+  "src/components/Sidebar.shortcuts.browser.test.tsx",
 ];
