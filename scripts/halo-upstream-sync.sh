@@ -164,7 +164,7 @@ fi
 
 protected="$(git diff --name-only "$base" "$tree" -- \
   .github/workflows .github/actions scripts/halo-upstream-sync.sh scripts/halo-upstream-recovery.sh \
-  scripts/halo-upstream-merge-catalog.mjs apps/mobile/assets/halo)"
+  scripts/halo-upstream-merge-catalog.mjs apps/mobile/assets/halo apps/desktop/resources/halo)"
 if [[ -n "$protected" ]]; then
   echo "Changes to Halo's automation or branding assets need review."
   printf '%s\n' "$protected" | sed 's/^/  /'

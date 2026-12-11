@@ -7,6 +7,7 @@ import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { haloSkippedUpstreamTests } from "./vite.halo.ts";
 
 const repoEnv = loadRepoEnv();
 const domTests = ["src/preview/PickPreload.test.ts"];
@@ -214,7 +215,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: [...defaultInclude, "../../native/kde-snap-shot/src/*.test.ts"],
-          exclude: ["**/node_modules/**", ...domTests],
+          exclude: ["**/node_modules/**", ...domTests, ...haloSkippedUpstreamTests],
           setupFiles: [
             "../../packages/shared/src/testing/longTempDir.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
