@@ -16,9 +16,10 @@ This app has three variants:
 
 Run commands from `apps/mobile`.
 
-T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
-repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
-[`../../.env.example`](../../.env.example).
+Halo leaves T3 Connect out of every build, even when the repository-root `.env` carries T3 Code's
+public Clerk and relay settings; connect over your network or Tailscale instead. Other public
+configuration belongs in the repository-root `.env` or `.env.local`, not an `apps/mobile/.env`
+file. See [`../../.env.example`](../../.env.example).
 
 ## Development
 

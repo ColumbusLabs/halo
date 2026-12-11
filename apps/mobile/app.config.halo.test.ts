@@ -6,6 +6,9 @@ vi.mock("../../scripts/lib/public-config.ts", () => ({
   loadRepoEnv: () => ({
     APP_VARIANT: process.env.APP_VARIANT,
     HALO_IOS_BUILD_NUMBER: process.env.HALO_IOS_BUILD_NUMBER,
+    T3CODE_RELAY_URL: process.env.T3CODE_RELAY_URL,
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    EXPO_PUBLIC_CLERK_JWT_TEMPLATE: process.env.EXPO_PUBLIC_CLERK_JWT_TEMPLATE,
   }),
 }));
 
@@ -42,6 +45,15 @@ it.each([
   expect(config.android?.intentFilters?.flatMap((filter) => filter.data) ?? []).not.toContainEqual(
     expect.objectContaining({ host }),
   );
+});
+
+it("leaves T3 Connect out even when the repo env configures it", async () => {
+  vi.stubEnv("T3CODE_RELAY_URL", "https://relay.example.com");
+  vi.stubEnv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_example");
+  vi.stubEnv("EXPO_PUBLIC_CLERK_JWT_TEMPLATE", "relay");
+  const config = await loadConfig("production");
+  expect(config.extra?.relay).toEqual({ url: null });
+  expect(config.extra?.clerk).toEqual({ publishableKey: null, jwtTemplate: null });
 });
 
 it("never pulls upstream OTA updates into Halo", async () => {
