@@ -26,7 +26,7 @@ export function haloEveryAssistantReplyEntryIds(
       entry.kind === "message" &&
       entry.message.role === "assistant" &&
       !entry.message.streaming &&
-      entry.message.text.trim() !== ""
+      (entry.message.text.trim() !== "" || (entry.message.attachments?.length ?? 0) > 0)
         ? [entry.id]
         : [],
     ),
@@ -55,7 +55,8 @@ function entryEnd(entry: TimelineEntry): string {
       : entry.kind === "event"
         ? entry.projectedItem.item
         : undefined;
-  return item?.completedAt ? DateTime.formatIso(item.completedAt) : timelineEntryEnd(entry);
+  const end = item?.completedAt ?? item?.updatedAt;
+  return end ? DateTime.formatIso(end) : timelineEntryEnd(entry);
 }
 
 function stretchLabel(
@@ -64,12 +65,10 @@ function stretchLabel(
   hidden: ReadonlyArray<TimelineEntry>,
   resolve: MessageResolver,
 ): string {
-  const workEnd = hidden.map(entryEnd).reduce<string | null>(maxIsoTimestamp, null);
-  // A reply that starts after background work settled does not count the wait as work.
+  // The stretch runs until the next reply starts, so thinking after the last tool counts too,
+  // while background work that settles after that reply does not.
   const end =
-    workEnd !== null && closing !== null && Date.parse(closing.createdAt) < Date.parse(workEnd)
-      ? closing.createdAt
-      : workEnd;
+    closing?.createdAt ?? hidden.map(entryEnd).reduce<string | null>(maxIsoTimestamp, null);
   const elapsedMs = end === null ? null : computeElapsedMs(timelineEntryEnd(after), end);
   return elapsedMs === null
     ? resolve(msg("Worked"))
@@ -90,27 +89,41 @@ function splitFold(
     stretches.push({ after: entry, entries: [], closing: null });
   }
   if (stretches.length === 1) return [fold];
+  // Replies kept on screen can leave a fold with no work under it; it gets no row.
+  if (
+    !entries.some((entry) => fold.hiddenEntryIds.has(entry.id) && !timelineEntryIsCompaction(entry))
+  )
+    return [];
 
   const parts: Array<TurnFold & { entryIds: Set<string>; hiddenEntryIds: Set<string> }> = [];
   // A stretch with nothing to fold keeps its entries with a neighbouring row, so every entry of
   // the turn still belongs to one.
   let unclaimed: string[] = [];
+  let unclaimedHidden: string[] = [];
   for (const [index, stretch] of stretches.entries()) {
     const hidden = stretch.entries.filter((entry) => fold.hiddenEntryIds.has(entry.id));
     const ids = stretch.entries.map((entry) => entry.id);
+    const hiddenIds = hidden.map((entry) => entry.id);
     const first = stretch.entries[0];
-    // A compaction divider alone is not work worth a row of its own.
+    // A compaction divider alone is not work worth a row of its own; it stays folded with a
+    // neighbouring row, so only the latest divider shows, as upstream keeps it.
     if (first === undefined || hidden.every(timelineEntryIsCompaction)) {
       const previous = parts.at(-1);
-      if (previous) for (const id of ids) previous.entryIds.add(id);
-      else unclaimed.push(...ids);
+      if (previous) {
+        for (const id of ids) previous.entryIds.add(id);
+        for (const id of hiddenIds) previous.hiddenEntryIds.add(id);
+      } else {
+        unclaimed.push(...ids);
+        unclaimedHidden.push(...hiddenIds);
+      }
       continue;
     }
     const members = {
       entryIds: new Set([...unclaimed, ...ids]),
-      hiddenEntryIds: new Set(hidden.map((entry) => entry.id)),
+      hiddenEntryIds: new Set([...unclaimedHidden, ...hiddenIds]),
     };
     unclaimed = [];
+    unclaimedHidden = [];
     if (parts.length === 0) {
       // The turn's own row, with its total time. A turn that opens with a reply has nothing to
       // fold above that reply, so the row moves down to the first work.
@@ -130,7 +143,7 @@ function splitFold(
       label: stretchLabel(after, stretch.closing, hidden, resolve),
     });
   }
-  return parts.length === 0 ? [fold] : parts;
+  return parts;
 }
 
 /** Splits each fold at the replies it leaves on screen; each stretch of work gets its own row. */

@@ -396,6 +396,8 @@ export function SubagentNotificationLink(props: {
     intent?: SideThreadOpenIntent,
   ) => void;
   readonly fallback: ReactNode;
+  /** Halo names a delegated task for the model that ran it. */
+  readonly haloTitle?: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -421,7 +423,7 @@ export function SubagentNotificationLink(props: {
       origin={agent.origin}
       status={agent.status}
       driver={agent.driver}
-      title={formatSubagentDisplayTitle(agent.title ?? gt`Subagent`)}
+      title={props.haloTitle ?? formatSubagentDisplayTitle(agent.title ?? gt`Subagent`)}
       result={agent.result}
       progress={agent.progress}
       startedAt={agent.startedAt}

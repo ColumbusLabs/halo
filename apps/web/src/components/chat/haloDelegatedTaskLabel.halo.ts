@@ -99,10 +99,29 @@ export function useHaloDelegatedTaskLabel(
       : environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, item.threadId)),
     (thread) => thread?.projection.subagents.find((subagent) => subagent.id === taskId) ?? null,
   );
-  // A task in a linked environment runs a provider instance of that environment.
-  const provider = useAtomValue(
+  // A task in a linked environment runs a provider instance of that environment. Provider health
+  // pushes replace these objects, so the row reads only the finished label string.
+  const label = useAtomValue(
     serverEnvironment.providersValueAtom(task?.remoteChild?.environmentId ?? environmentId),
-    (providers) => providers?.find((entry) => entry.instanceId === task?.providerInstanceId),
+    (providers) =>
+      task === null
+        ? null
+        : (haloDelegatedTaskLabel(
+            item,
+            task,
+            providers?.find((entry) => entry.instanceId === task.providerInstanceId),
+            messages,
+          )?.label ?? null),
   );
-  return task === null ? null : haloDelegatedTaskLabel(item, task, provider, messages);
+  const outcome = haloDelegatedTaskOutcome(item);
+  return label === null || outcome === null ? null : { label, outcome };
+}
+
+export function haloDelegatedTaskOutcome(
+  item: OrchestrationV2TurnItem,
+): HaloDelegatedTaskOutcome | null {
+  if (item.type !== "notification") return null;
+  return (
+    (SINGLE_DELEGATED_TASK_SUMMARY.exec(item.summary)?.[2] as HaloDelegatedTaskOutcome) ?? null
+  );
 }

@@ -59,6 +59,23 @@ function tool(id: string, second: number, endedSecond = second): TimelineEntry {
   };
 }
 
+function compaction(id: string, second: number): TimelineEntry {
+  return {
+    id,
+    kind: "work",
+    createdAt: at(second),
+    entry: {
+      id,
+      createdAt: at(second),
+      runId,
+      label: "Context compacted",
+      tone: "info",
+      itemType: "context_compaction",
+      sourceActivityKind: "context-compaction",
+    } as never,
+  };
+}
+
 function rows(
   timelineEntries: ReadonlyArray<TimelineEntry>,
   options: {
@@ -100,11 +117,11 @@ describe("Halo turn folds", () => {
       "turn-fold:turn-1:reply:progress",
       "final",
     ]);
-    // The first row keeps the whole turn's time; later rows time their own work.
+    // The first row keeps the whole turn's time; later rows run from one reply to the next.
     expect(folds(rows(turn))).toEqual([
       ["turn-1", "Worked for 50s"],
-      ["turn-1:reply:plan", "Worked for 30s"],
-      ["turn-1:reply:progress", "Worked for 10s"],
+      ["turn-1:reply:plan", "Worked for 31s"],
+      ["turn-1:reply:progress", "Worked for 11s"],
     ]);
   });
 
@@ -134,7 +151,7 @@ describe("Halo turn folds", () => {
     ]);
     expect(folds(rows(opening))).toEqual([
       ["turn-1", "Worked for 20s"],
-      ["turn-1:reply:progress", "Worked for 12s"],
+      ["turn-1:reply:progress", "Worked for 13s"],
     ]);
   });
 
@@ -177,5 +194,23 @@ describe("Halo turn folds", () => {
     expect(
       ["read", "edit", "test", "plan", "final"].map((id) => byEntry.get(id)?.toString()),
     ).toEqual(["turn-1", "turn-1:reply:plan", "turn-1:reply:progress", undefined, undefined]);
+  });
+
+  it("keeps an earlier compaction divider folded when it sits alone between replies", () => {
+    const entries = [
+      message("user", "user", 0),
+      tool("read", 1, 2),
+      message("plan", "assistant", 3),
+      compaction("compaction-1", 4),
+      message("more", "assistant", 5),
+      compaction("compaction-2", 6),
+      tool("edit", 7, 8),
+      message("final", "assistant", 9),
+    ];
+    const shown = ids(rows(entries));
+    expect(shown).not.toContain("compaction-1");
+    expect(shown).toContain("plan");
+    expect(shown).toContain("more");
+    expect(shown).toContain("final");
   });
 });
