@@ -242,3 +242,27 @@ it("customizes 5-hour visibility, individual windows, provider order, and resets
     expect(headings).toEqual(["Claude Code", "Codex"]);
   });
 });
+
+it("still renders the Usage link when no provider reports limits", async () => {
+  setup();
+  await using screen = await render(
+    <HaloThreadUsageCard
+      environmentId={EnvironmentId.make("usage-card")}
+      density="full"
+      usage={{
+        providerInstanceId: instanceId,
+        model: null,
+        providers: [],
+        sources: [],
+        contextWindow: null,
+      }}
+    />,
+  );
+
+  await expect
+    .element(screen.getByRole("link", { name: "Usage" }))
+    .toHaveAttribute("href", "/usage");
+  await expect
+    .element(screen.getByRole("button", { name: "Customize limits" }))
+    .not.toBeInTheDocument();
+});

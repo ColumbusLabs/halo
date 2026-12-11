@@ -20,9 +20,11 @@ Halo connects directly over your network or Tailscale; neither Halo app includes
 - Halo's default branch carries the mobile and desktop app changes, mostly inside `apps/mobile`
   and Halo-owned `*.halo.*` files.
 - The daily upstream sync merges T3 Code changes into Halo's default branch after Halo CI passes.
-- Halo desktop ships each T3 Code release once the sync has merged it. Run
+- Halo desktop ships from `main` once the sync has merged a T3 Code release. Run
   `node scripts/halo-desktop-release.ts --check` to see what would ship and drop `--check` to
-  publish it; `--now` releases Halo changes before the next T3 Code release.
+  publish it; `--now` releases Halo changes before the next T3 Code release. Because builds track
+  upstream `main` against the shared `~/.t3` database, switching back to official T3 Code may
+  require T3 Code Nightly until the next official stable release catches up.
 
 ## Building
 

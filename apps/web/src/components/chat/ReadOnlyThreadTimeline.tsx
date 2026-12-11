@@ -19,7 +19,7 @@ import { deriveActiveWorkStartedAt, derivePhase } from "~/session-logic";
 import type { ChatFileAttachment } from "~/types";
 
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
-import { HaloLiveAccentColorContext } from "./HaloWorkingDots.halo";
+import { HaloLiveAccentProvider } from "./HaloWorkingDots.halo";
 import { MessagesTimeline, type MessagesTimelineHistoryControls } from "./MessagesTimeline";
 import { haloModelAccentColor } from "./modelPresets.halo";
 import { ScrollToEndButton } from "./TimelineOverlays";
@@ -96,48 +96,48 @@ export function ReadOnlyThreadTimeline(props: {
   return (
     <>
       <div className="relative min-h-0 flex-1">
-        <SideThreadsOpenContext value={false}>
-          <HaloLiveAccentColorContext
-            value={haloModelAccentColor(projection.thread.modelSelection.model, undefined)}
-          >
-            <MessagesTimeline
-              listRef={listRef}
-              timelineEntries={entries}
-              isWorking={isWorking}
-              activeTurnStartedAt={workStartedAt}
-              latestRun={activityRun}
-              runningRunId={runningRunId}
-              turnDiffSummaries={NO_TURN_DIFFS}
-              runs={projection.runs}
-              routeThreadKey={threadKey}
-              onOpenThread={ignore}
-              supportsConversationRollback={false}
-              onRevertToTurnCount={ignore}
-              isRevertingCheckpoint={false}
-              onImageExpand={props.onImageExpand}
-              onFileOpen={props.onFileOpen}
-              onFileDownload={props.onFileOpen}
-              renderHtmlRender={props.renderHtmlRender}
-              turnItemSource={props.turnItemSource}
-              historyControls={props.historyControls}
-              activeThreadEnvironmentId={NO_ENVIRONMENT_ID}
-              markdownCwd={undefined}
-              resolvedTheme={resolvedTheme}
-              timestampFormat="locale"
-              workspaceRoot={undefined}
-              anchorMessageId={null}
-              onAnchorReady={ignore}
-              onAnchorSizeChanged={ignore}
-              contentInsetEndAdjustment={0}
-              emptyPlaceholderInset={0}
-              liveFollowEnabled={follow.timelineLiveFollowEnabled}
-              onIsAtEndChange={follow.onIsAtEndChangeStable}
-              onViewportAttach={follow.attachTimelineViewport}
-              onFooterGrow={follow.onTimelineFooterGrowStable}
-              footer={props.renderFooter?.(items) ?? null}
-            />
-          </HaloLiveAccentColorContext>
-        </SideThreadsOpenContext>
+        <HaloLiveAccentProvider
+          as={SideThreadsOpenContext}
+          value={false}
+          accentColor={haloModelAccentColor(projection.thread.modelSelection.model, undefined)}
+        >
+          <MessagesTimeline
+            listRef={listRef}
+            timelineEntries={entries}
+            isWorking={isWorking}
+            activeTurnStartedAt={workStartedAt}
+            latestRun={activityRun}
+            runningRunId={runningRunId}
+            turnDiffSummaries={NO_TURN_DIFFS}
+            runs={projection.runs}
+            routeThreadKey={threadKey}
+            onOpenThread={ignore}
+            supportsConversationRollback={false}
+            onRevertToTurnCount={ignore}
+            isRevertingCheckpoint={false}
+            onImageExpand={props.onImageExpand}
+            onFileOpen={props.onFileOpen}
+            onFileDownload={props.onFileOpen}
+            renderHtmlRender={props.renderHtmlRender}
+            turnItemSource={props.turnItemSource}
+            historyControls={props.historyControls}
+            activeThreadEnvironmentId={NO_ENVIRONMENT_ID}
+            markdownCwd={undefined}
+            resolvedTheme={resolvedTheme}
+            timestampFormat="locale"
+            workspaceRoot={undefined}
+            anchorMessageId={null}
+            onAnchorReady={ignore}
+            onAnchorSizeChanged={ignore}
+            contentInsetEndAdjustment={0}
+            emptyPlaceholderInset={0}
+            liveFollowEnabled={follow.timelineLiveFollowEnabled}
+            onIsAtEndChange={follow.onIsAtEndChangeStable}
+            onViewportAttach={follow.attachTimelineViewport}
+            onFooterGrow={follow.onTimelineFooterGrowStable}
+            footer={props.renderFooter?.(items) ?? null}
+          />
+        </HaloLiveAccentProvider>
         {follow.showScrollToBottom ? (
           <ScrollToEndButton
             summary={null}
