@@ -23025,7 +23025,7 @@
     ["count", "plural", { "one": "1 video attached", "other": [["count"], " videos attached"] }]
   ],
   "bc94216e9cd008a7": "Model presets",
-  "dcf2b464aebcf299": "All models…",
+  "3a6cc2ccead5e6d8": "All models",
   "0dcd671bf51130c3": "Edit presets",
   "f699e28c11980922": "Switch between these from the composer’s model button. The mobile app shows the same list.",
   "cabaeb243ced8ba0": "No presets yet",

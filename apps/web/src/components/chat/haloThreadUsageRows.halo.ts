@@ -1,10 +1,17 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import {
+  PROVIDER_DISPLAY_NAMES,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
+  type UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
 import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 import {
   nextPoolReset,
-  type resolveThreadHttpQuotas,
+  resolveThreadDetailsLimits,
+  resolveThreadHttpQuotas,
   type ThreadDetailsLimits,
 } from "./ThreadDetailsUsage.logic";
 
@@ -109,6 +116,69 @@ export function haloUsageRingRow(rows: ReadonlyArray<HaloUsageRow>): HaloUsageRo
     current.find((row) => row.kind === "weekly") ??
     current[0]
   );
+}
+
+export interface HaloUsageProviderCard {
+  readonly provider: ServerProvider;
+  readonly rows: HaloUsageRow[];
+  readonly ringRow: HaloUsageRow;
+  readonly checkedAt: string | null;
+}
+
+/** One card per provider with limits to draw, the thread's own first. */
+export function haloUsageProviders(input: {
+  readonly currentInstanceId: ProviderInstanceId | null;
+  readonly model: string | null;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly now: number;
+  readonly driverOrder: readonly ServerProvider["driver"][];
+}): HaloUsageProviderCard[] {
+  const { currentInstanceId, model, providers, sources, now, driverOrder } = input;
+  const cards = providers.flatMap((provider): HaloUsageProviderCard[] => {
+    if (provider.enabled === false) return [];
+    const resolved = resolveThreadDetailsLimits(
+      provider.instanceId,
+      provider.instanceId === currentInstanceId ? model : null,
+      providers,
+      sources,
+      now,
+    );
+    const rows = haloUsageRows(
+      resolved,
+      resolveThreadHttpQuotas(provider.instanceId, sources),
+      now,
+    );
+    const ringRow = haloUsageRingRow(rows);
+    if (!ringRow) return [];
+    const checkedAt = resolved?.kind === "instance" ? resolved.limits.checkedAt : null;
+    return [{ provider, rows, ringRow, checkedAt }];
+  });
+
+  const isCurrent = (provider: ServerProvider) => provider.instanceId === currentInstanceId;
+  const rank = (provider: ServerProvider) => {
+    const index = driverOrder.indexOf(provider.driver);
+    return index < 0 ? driverOrder.length : index;
+  };
+  const name = (provider: ServerProvider) =>
+    provider.displayName ?? PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
+  const ordered = cards.toSorted(
+    ({ provider: a }, { provider: b }) =>
+      Number(isCurrent(b)) - Number(isCurrent(a)) ||
+      rank(a) - rank(b) ||
+      name(a).localeCompare(name(b)),
+  );
+
+  // Two instances signed in to one account spend the same limits.
+  const accounts = new Set<string>();
+  return ordered.filter(({ provider }) => {
+    const { email, workspaceId } = provider.auth;
+    if (!email) return true;
+    const key = `${provider.driver}|${email.toLowerCase()}|${workspaceId ?? ""}`;
+    if (accounts.has(key)) return false;
+    accounts.add(key);
+    return true;
+  });
 }
 
 /** Positive is quota in reserve, negative a deficit. Null when pace is unknown. */
