@@ -25,6 +25,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
+import { RefreshIcon } from "../ui/refresh-icon";
 import { Switch } from "../ui/switch";
 import { PROVIDER_PRESENTATION, PROVIDER_ORDER } from "../usage/usageProviders";
 import {
@@ -48,6 +49,7 @@ import {
   setHaloUsageWindowHidden,
   useHaloUsageLimitsPreferences,
 } from "./haloUsageLimitsPreferences.halo";
+import { useHaloThreadUsageRefresh } from "./haloThreadUsageRefresh.halo";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
 import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
@@ -99,6 +101,9 @@ export function HaloThreadUsageCard({
   const customized = isHaloUsageLimitsCustomized(prefs);
   const fiveHour = haloFiveHourVisibilitySummary(hiddenSet, allCards);
   const outdated = haloUsageReadingsOutdated(usageInput);
+  const usageRefresh = useHaloThreadUsageRefresh(environmentId, () =>
+    refreshProviders({ environmentId, input: { limitsOnly: true, fresh: true } }),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server to read outdated limits again, so the card can compare them with the clock
   useEffect(() => {
     if (!outdated) return;
@@ -136,16 +141,27 @@ export function HaloThreadUsageCard({
               <span>{gt`Usage`}</span>
               <ChevronRightIcon className="size-3 shrink-0 opacity-70" aria-hidden />
             </Link>
-            {allCards.length > 0 ? (
-              <UsageLimitsFilterPopover
-                allCards={allCards}
-                orderedAllCards={orderedAllCards}
-                hiddenSet={hiddenSet}
-                customized={customized}
-                fiveHour={fiveHour}
-                onChange={setPrefs}
-              />
-            ) : null}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt`Refresh usage`}
+                disabled={usageRefresh.refreshing}
+                onClick={usageRefresh.refresh}
+              >
+                <RefreshIcon refreshing={usageRefresh.refreshing} />
+              </Button>
+              {allCards.length > 0 ? (
+                <UsageLimitsFilterPopover
+                  allCards={allCards}
+                  orderedAllCards={orderedAllCards}
+                  hiddenSet={hiddenSet}
+                  customized={customized}
+                  fiveHour={fiveHour}
+                  onChange={setPrefs}
+                />
+              ) : null}
+            </div>
           </div>
           {visibleCards.map(({ provider, rows, ringRow, checkedAt }) => (
             <UsageCard
