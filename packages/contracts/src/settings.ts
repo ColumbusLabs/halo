@@ -2257,6 +2257,8 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   // Halo: replaces the whole list.
   haloModelPresets: Schema.optionalKey(Schema.NullOr(Schema.Array(HaloModelPreset))),
+  // Halo: a client's own list, applied under the write lock only while none is saved.
+  migrateHaloModelPresets: Schema.optionalKey(Schema.Array(HaloModelPreset)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */

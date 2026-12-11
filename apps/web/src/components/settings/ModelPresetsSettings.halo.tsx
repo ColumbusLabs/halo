@@ -58,8 +58,13 @@ export function ModelPresetsSettings({
     written !== null && written.base === stored ? written.value : sanitizeHaloModelPresets(stored);
 
   const save = (next: ReadonlyArray<HaloModelPreset>) => {
-    setWritten({ base: stored, value: next });
-    updateSettings({ haloModelPresets: next }, { onFailed: () => setWritten(null) });
+    const entry = { base: stored, value: next };
+    setWritten(entry);
+    // A later edit owns `written` by now; an earlier failure must not wipe it.
+    updateSettings(
+      { haloModelPresets: next },
+      { onFailed: () => setWritten((current) => (current === entry ? null : current)) },
+    );
   };
   const replace = (id: string, change: (preset: HaloModelPreset) => HaloModelPreset) =>
     save(presets.map((preset) => (preset.id === id ? change(preset) : preset)));

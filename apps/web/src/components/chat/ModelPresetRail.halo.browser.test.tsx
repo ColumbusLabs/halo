@@ -21,7 +21,7 @@ const environmentId = EnvironmentId.make("environment-1");
 
 vi.mock("../../state/environments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/environments")>()),
-  useEnvironment: () => ({ connection: { phase: "connected" } }),
+  useConnectedEnvironmentIds: () => ["environment-1"],
 }));
 
 vi.mock("../../hooks/useSettings", async (importOriginal) => ({

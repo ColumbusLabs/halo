@@ -5,6 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthSettingsWriteScope,
   sanitizeHaloModelPresets,
   type EnvironmentId,
   type HaloModelPreset,
@@ -13,14 +14,16 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { environmentCatalog } from "../../connection/catalog";
 import { m } from "../../i18n/messages";
 import { msg } from "gt-react-native";
 import type { ModelPreset } from "../../lib/modelPresets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { useEnvironmentPresentation } from "../../state/presentation";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /** The environment's saved list wins; until it has one, this phone's own presets stand in. */
@@ -58,23 +61,25 @@ const effectiveServerValue = (
   written: Written | undefined,
 ) => (written && written.base === stored ? written.value : stored);
 
-/** Environments this app session has already moved this phone's presets to. */
-const migratedEnvironments = new Set<EnvironmentId>();
+// One attempt per connection: the server takes a migration only while it has no list, and
+// servers that predate presets drop it, so a retry waits for the next connection.
+const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 
 export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const serverConfig = useEnvironmentServerConfig(environmentId);
-  // A cached config can predate another device's save, so only a live one migrates.
-  const connected =
-    useEnvironmentPresentation(environmentId).presentation?.connection.phase === "connected";
-  const written = useAtomValue(writtenAtom);
+  const connection = useEnvironmentQuery(
+    environmentId ? environmentCatalog.stateAtom(environmentId) : null,
+  ).data;
+  const connectionGeneration = connection?.phase === "connected" ? connection.generation : null;
+  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const writtenHere = useAtomValue(writtenAtom, (map) =>
+    environmentId === null ? undefined : map.get(environmentId),
+  );
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
 
   const stored = serverConfig?.settings.haloModelPresets ?? null;
-  const serverValue = effectiveServerValue(
-    stored,
-    environmentId === null ? undefined : written.get(environmentId),
-  );
+  const serverValue = effectiveServerValue(stored, writtenHere);
   const loaded = AsyncResult.isSuccess(preferences);
   const localPresets = loaded ? preferences.value.modelPresets : undefined;
   /** Undefined while neither the server nor this phone has answered. */
@@ -84,35 +89,34 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
       : resolveEnvironmentModelPresets(serverValue, localPresets, environmentId);
 
   const needsMigration =
-    connected &&
+    connectionGeneration !== null &&
+    canWriteSettings &&
     serverConfig !== null &&
     stored === null &&
     localPresets?.some((preset) => preset.environmentId === environmentId) === true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- copies this phone's presets to a connected server that has none
   useEffect(() => {
-    if (!needsMigration || environmentId === null || migratedEnvironments.has(environmentId))
+    if (
+      !needsMigration ||
+      environmentId === null ||
+      connectionGeneration === null ||
+      attemptedMigrationGenerations.get(environmentId) === connectionGeneration
+    )
       return;
-    migratedEnvironments.add(environmentId);
-    void (async () => {
-      try {
-        const current = appAtomRegistry.get(mobilePreferencesAtom);
-        if (!AsyncResult.isSuccess(current)) return;
-        const result = await updateSettings({
-          environmentId,
-          input: {
-            patch: {
-              haloModelPresets: presetsForServer(
-                resolveEnvironmentModelPresets(null, current.value.modelPresets, environmentId),
-              ),
-            },
-          },
-        });
-        if (result._tag === "Failure") migratedEnvironments.delete(environmentId);
-      } catch {
-        migratedEnvironments.delete(environmentId);
-      }
-    })();
-  }, [needsMigration, environmentId, updateSettings]);
+    attemptedMigrationGenerations.set(environmentId, connectionGeneration);
+    const current = appAtomRegistry.get(mobilePreferencesAtom);
+    if (!AsyncResult.isSuccess(current)) return;
+    void updateSettings({
+      environmentId,
+      input: {
+        patch: {
+          migrateHaloModelPresets: presetsForServer(
+            resolveEnvironmentModelPresets(null, current.value.modelPresets, environmentId),
+          ),
+        },
+      },
+    }).catch(() => undefined);
+  }, [needsMigration, environmentId, connectionGeneration, updateSettings]);
 
   /** Applies `transform` to the latest list, so quick edits compose. */
   const update = async (
@@ -131,13 +135,17 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
     const next = transform(current);
     if (next === current) return;
     const value = presetsForServer(next);
-    const setWritten = (entry: Written | null) => {
-      const map = new Map(appAtomRegistry.get(writtenAtom));
-      if (entry) map.set(environmentId, entry);
-      else map.delete(environmentId);
-      appAtomRegistry.set(writtenAtom, map);
+    const entry: Written = { base: latest, value };
+    const map = new Map(appAtomRegistry.get(writtenAtom));
+    map.set(environmentId, entry);
+    appAtomRegistry.set(writtenAtom, map);
+    // A later edit owns the entry by now; an earlier failure must not wipe it.
+    const clearWritten = () => {
+      const current = new Map(appAtomRegistry.get(writtenAtom));
+      if (current.get(environmentId) !== entry) return;
+      current.delete(environmentId);
+      appAtomRegistry.set(writtenAtom, current);
     };
-    setWritten({ base: latest, value });
     // Servers without this setting drop the patch, so the phone keeps its own copy until one lands.
     const savedLocally =
       latest === null
@@ -158,7 +166,7 @@ export function useEnvironmentModelPresets(environmentId: EnvironmentId | null) 
     });
     await savedLocally;
     if (result._tag !== "Failure") return;
-    setWritten(null);
+    clearWritten();
     if (latest === null || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
     Dialog.alert(
