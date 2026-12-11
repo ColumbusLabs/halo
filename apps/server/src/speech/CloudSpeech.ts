@@ -42,6 +42,7 @@ import {
   authorizeGemini,
   GEMINI_TRANSCRIBE_URL,
   geminiAudioBody,
+  geminiAudioTooLarge,
   readGeminiTranscription,
 } from "./geminiSpeech.halo.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
@@ -836,6 +837,11 @@ export const layer = Layer.effect(
           (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
         );
         const audio = wave(samples);
+        if (provider === "gemini" && geminiAudioTooLarge(audio))
+          return yield* new SpeechInvalidAudioError({
+            byteLength: pcm.byteLength,
+            message: "This recording is too long for Gemini. Keep it under about seven minutes.",
+          });
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           authorize(provider, key),
           provider === "gemini"

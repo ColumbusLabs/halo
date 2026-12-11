@@ -8,6 +8,12 @@ const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-1";
 export const GEMINI_TRANSCRIBE_URL =
   "https://generativelanguage.googleapis.com/v1beta/interactions";
 
+// Inline audio shares Google's 20 MB request limit with the JSON around it, so the base64 stays
+// under 19 MB, as on the phone. 16 kHz mono 16-bit WAV reaches that after about seven minutes.
+export const MAX_GEMINI_WAV_BYTES = Math.floor(19_000_000 / 4) * 3;
+
+export const geminiAudioTooLarge = (wav: ArrayBuffer) => wav.byteLength > MAX_GEMINI_WAV_BYTES;
+
 export const authorizeGemini = (key: string) => HttpClientRequest.setHeader("x-goog-api-key", key);
 
 export function geminiAudioBody(wav: ArrayBuffer) {
@@ -53,7 +59,9 @@ export const readGeminiTranscription = Effect.fn("CloudSpeech.readGeminiTranscri
   const failure = (reason: CloudSpeechError["reason"]) =>
     new CloudSpeechError({ provider: "gemini", reason });
   if (response.status < 200 || response.status >= 300) {
-    const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+    // Only a 400 needs its body, to tell a bad key from a bad request.
+    const body =
+      response.status === 400 ? yield* response.text.pipe(Effect.orElseSucceed(() => "")) : "";
     return yield* failure(failureReason(response.status, body));
   }
   const interaction = yield* HttpClientResponse.schemaBodyJson(Interaction)(response).pipe(

@@ -9,6 +9,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
+import * as CloudSpeechGemini from "./geminiSpeech.halo.ts";
 
 const testLayer = CloudSpeech.layer.pipe(
   Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
@@ -123,5 +124,22 @@ it.effect("never sends the saved Google key back to clients", () =>
         ServerSettings.redactServerSettingsForClient(saved, { secretReferences: true }),
       ),
     ).not.toContain("google-key");
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("keeps a recording too long for Gemini's request limit on the Mac", () =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech;
+    yield* service.setKey("gemini", Redacted.make("google-key"));
+    const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "hi" }));
+    // Just past the cap: 16-bit WAV is two bytes a sample plus its header.
+    const samples = new Float32Array(Math.ceil(CloudSpeechGemini.MAX_GEMINI_WAV_BYTES / 2));
+    const error = yield* Effect.flip(
+      service
+        .transcribe("gemini", new Uint8Array(samples.buffer), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS)
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    );
+    expect(error).toMatchObject({ _tag: "SpeechInvalidAudioError" });
+    expect(upstream).not.toHaveBeenCalled();
   }).pipe(Effect.provide(testLayer)),
 );
