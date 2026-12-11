@@ -23051,5 +23051,7 @@
   "a17993c45c9a1203": [["visible"], " of ", ["total"], " shown"],
   "5c67614c47c0bcbe": "All limits are hidden",
   "1f089b88d8447eb6": ["Move ", ["provider"], " up"],
-  "224edbc635c7b80f": ["Move ", ["provider"], " down"]
+  "224edbc635c7b80f": ["Move ", ["provider"], " down"],
+  "8411212fae10917c": ["+", ["percent"], "%"],
+  "6e8aef0f9abf4baa": ["−", ["percent"], "%"]
 }

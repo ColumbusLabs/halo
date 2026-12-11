@@ -1,4 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
+import { HALO_FOOTER_CONTROLS_CLASS } from "./haloComposerLayout.halo";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -4811,6 +4812,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-footer-controls="true"
                     className={cn(
                       "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
+                      HALO_FOOTER_CONTROLS_CLASS,
                       dictationTakesFooter && "hidden",
                     )}
                   >

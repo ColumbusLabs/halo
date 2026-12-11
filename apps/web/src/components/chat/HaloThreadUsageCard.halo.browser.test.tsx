@@ -93,9 +93,11 @@ it("fills in the ring, each window and its pace", async () => {
   await expect.element(screen.getByText(/^Updated /)).toBeVisible();
   await expect.element(screen.getByText("72% left")).toBeVisible();
   await expect.element(screen.getByText("8% left")).toBeVisible();
-  await expect.element(screen.getByText(/% in reserve$/)).toBeVisible();
-  await expect.element(screen.getByText(/% deficit$/)).toBeVisible();
-  await expect.element(screen.getByText(/^Resets in /).first()).toBeVisible();
+  await expect.element(screen.getByLabelText(/% in reserve$/)).toBeVisible();
+  await expect.element(screen.getByLabelText(/% deficit$/)).toBeVisible();
+  await expect.element(screen.getByLabelText(/^Resets in /).first()).toBeVisible();
+  await expect.element(screen.getByText(/^\+\d+%$/)).toBeVisible();
+  await expect.element(screen.getByText(/^−\d+%$/)).toBeVisible();
   await expect
     .element(screen.getByRole("link", { name: "Usage" }))
     .toHaveAttribute("href", "/usage");
@@ -103,6 +105,17 @@ it("fills in the ring, each window and its pace", async () => {
     .element(screen.getByRole("link", { name: /Claude Code/ }))
     .toHaveAttribute("href", "/usage");
   expect(state.refresh).not.toHaveBeenCalled();
+});
+
+it("renders each usage window on a single text line above its bar", async () => {
+  setup();
+  await using screen = await render(card("full"));
+
+  const windows = Array.from(screen.container.querySelectorAll("[data-halo-usage-window]"));
+  expect(windows).toHaveLength(2);
+  for (const row of windows) {
+    expect(row.children).toHaveLength(2);
+  }
 });
 
 it.each([

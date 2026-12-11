@@ -1,6 +1,11 @@
 import type { ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
+import {
+  HALO_COMPOSER_TRAY_CLASS,
+  HALO_COMPOSER_TRAY_HOST_CLASS,
+  HALO_CONTEXT_STRIP_CLASS,
+} from "./haloComposerLayout.halo";
 
 function Shell({
   contextRow = false,
@@ -23,6 +28,7 @@ function Shell({
         "has-data-[composer-banner-surface=attached]:before:hidden",
         // With a context row below, the card paints its own glass (see Host) so the row stays bare.
         "data-context-row:before:hidden",
+        HALO_COMPOSER_TRAY_CLASS,
         className,
       )}
       {...props}
@@ -42,6 +48,7 @@ function Host({ className, ...props }: ComponentProps<"div">) {
         "group-data-context-row/composer-surface:before:pointer-events-none group-data-context-row/composer-surface:before:absolute group-data-context-row/composer-surface:before:inset-0 group-data-context-row/composer-surface:before:-z-1 group-data-context-row/composer-surface:before:rounded-2xl group-data-context-row/composer-surface:before:bg-(--chat-composer-glass-surface)/(--glass-opacity) group-data-context-row/composer-surface:before:backdrop-blur-(--glass-blur) group-data-context-row/composer-surface:before:backdrop-saturate-(--glass-saturation)",
         outlineClasses,
         "group-has-data-[composer-banner-surface=attached]/composer-surface:shadow-none group-has-data-[composer-banner-surface=attached]/composer-surface:before:hidden group-has-data-[composer-banner-surface=attached]/composer-surface:after:hidden",
+        HALO_COMPOSER_TRAY_HOST_CLASS,
         className,
       )}
       {...props}
@@ -69,6 +76,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
       data-slot="composer-context-strip"
       className={cn(
         "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
+        HALO_CONTEXT_STRIP_CLASS,
         className,
       )}
       {...props}
