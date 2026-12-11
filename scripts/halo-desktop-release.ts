@@ -21,7 +21,10 @@ import { loadRepoEnv } from "./lib/public-config.ts";
 class HaloDesktopReleaseError extends Schema.TaggedError<
   HaloDesktopReleaseError,
   { readonly brand: unique symbol }
->()("HaloDesktopReleaseError", { message: Schema.String }) {}
+>()("HaloDesktopReleaseError", {
+  message: Schema.String,
+  cause: Schema.optionalKey(Schema.Defect()),
+}) {}
 
 const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 const HALO_INTERIM = /^(\d+)\.(\d+)\.(\d+)-halo\.(\d+)$/;
@@ -278,7 +281,11 @@ const release = Command.make(
     yield* fs.makeDirectory(cacheRoot, { recursive: true });
     yield* acquireDevRunnerLock(cacheRoot, "Halo desktop release").pipe(
       Effect.mapError(
-        () => new HaloDesktopReleaseError({ message: `Another Halo desktop release is running.` }),
+        (cause) =>
+          new HaloDesktopReleaseError({
+            message: `Another Halo desktop release is running.`,
+            cause,
+          }),
       ),
     );
 
