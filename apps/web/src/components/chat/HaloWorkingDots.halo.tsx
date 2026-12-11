@@ -1,19 +1,23 @@
-import { BrainIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
+import "./haloWorkingDots.halo.css";
 import { TimelineRowActivityCtx, type TimelineWorkEntry } from "./timelineRowContext";
 
 /** True inside a live row whose reasoning is still running. */
 export const HaloReasoningRunningContext = createContext(false);
 
-/** The reasoning icon: moving dots while the model thinks, the brain once it has. */
+/** Model/provider accent tint for active 3×3 working dots inside a thread timeline. */
+export const HaloLiveAccentColorContext = createContext<string | undefined>(undefined);
+
+/** The reasoning icon: moving dots while the model thinks, an ellipsis when idle or done. */
 export function HaloReasoningIcon({ className }: { readonly className: string }) {
   return use(HaloReasoningRunningContext) ? (
     <HaloWorkingDots className={className} />
   ) : (
-    <BrainIcon className={className} aria-hidden />
+    <EllipsisIcon className={className} aria-hidden />
   );
 }
 
@@ -48,40 +52,58 @@ export function HaloLiveThoughtIcon(props: {
   );
 }
 
-/** The sidebar's working status: the dots in the text color around them. */
-export function HaloWorkingStatusIcon({ className }: { readonly className: string }) {
+/** The sidebar's working status: the 3×3 dots tinted with the thread's model accent. */
+export function HaloWorkingStatusIcon({
+  className,
+  color,
+}: {
+  readonly className: string;
+  readonly color?: string | undefined;
+}) {
   return (
     <span ref={observeVisibleAnimation} className="flex shrink-0 items-center justify-center">
-      <HaloWorkingDots className={className} />
+      <HaloWorkingDots className={className} color={color} />
     </span>
   );
 }
 
-// Negative delays start the wave mid-cycle, so no dot waits for its first dim.
-const DOT_DELAYS = ["-1.2s", "-0.9s", "-0.6s"];
+const DOT_INDICES = [0, 1, 2] as const;
 
 /**
- * Three dots dimming in turn. The stepped pulse only repaints between holds, and it pauses with
- * the row's other animations when off screen; reduced motion leaves the dots still.
+ * Three dots hopping across a 3×3 grid, matching mobile's live activity indicator. Pauses with
+ * the row's other animations when off screen; reduced motion leaves the diagonal static.
  */
-function HaloWorkingDots({ className }: { readonly className?: string }) {
+function HaloWorkingDots({
+  className,
+  color,
+}: {
+  readonly className?: string;
+  readonly color?: string | undefined;
+}) {
+  const contextColor = use(HaloLiveAccentColorContext);
+  const dotColor = color ?? contextColor;
   return (
     <span
       data-halo-working-dots
       aria-hidden
-      className={cn(className, "flex items-center justify-center gap-0.5")}
+      className={cn(
+        className,
+        "inline-flex shrink-0 items-center justify-center opacity-100 light:brightness-100",
+      )}
     >
-      {DOT_DELAYS.map((delay) => (
-        <span
-          key={delay}
-          className="size-[3px] shrink-0 rounded-full bg-current motion-safe:animate-status-pulse"
-          // Inline, so the class's animation shorthand can't reset it.
-          style={{
-            animationDelay: delay,
-            animationPlayState: "var(--visible-animation-state, paused)",
-          }}
-        />
-      ))}
+      <span className="relative block size-[10px] shrink-0">
+        {DOT_INDICES.map((index) => (
+          <span
+            key={index}
+            data-halo-dot={index}
+            className={cn(
+              "absolute top-0 left-0 size-[3px] rounded-full",
+              dotColor === undefined && "bg-info",
+            )}
+            style={dotColor === undefined ? undefined : { backgroundColor: dotColor }}
+          />
+        ))}
+      </span>
     </span>
   );
 }

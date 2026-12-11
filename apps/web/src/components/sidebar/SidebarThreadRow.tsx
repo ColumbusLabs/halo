@@ -134,6 +134,7 @@ import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
+import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
@@ -665,9 +666,18 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
-function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+function TopStatusIcon(props: {
+  icon: keyof typeof TOP_STATUS_ICONS;
+  className: string;
+  workingColor?: string | undefined;
+}) {
   if (props.icon === "working") {
-    return <HaloWorkingStatusIcon className={cn("shrink-0", props.className)} />;
+    return (
+      <HaloWorkingStatusIcon
+        className={cn("shrink-0", props.className)}
+        color={props.workingColor}
+      />
+    );
   }
   const Icon = TOP_STATUS_ICONS[props.icon];
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
@@ -1020,6 +1030,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
+  const workingColor =
+    topStatus?.icon === "working"
+      ? haloModelAccentColor(
+          thread.modelSelection.model,
+          providerEntry?.driverKind,
+          providerEntry?.accentColor,
+        )
+      : undefined;
   const showInstanceBadge =
     providerEntry !== null &&
     shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
@@ -1534,7 +1552,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : (
       <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-        <TopStatusIcon icon={topStatus.icon} className="size-4" />
+        <TopStatusIcon icon={topStatus.icon} className="size-4" workingColor={workingColor} />
         {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
@@ -1944,7 +1962,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
+                      <TopStatusIcon
+                        icon={topStatus.icon}
+                        className="size-3"
+                        workingColor={workingColor}
+                      />
                       {outline ? null : topStatus.label}
                     </span>
                   ) : outline ? null : (

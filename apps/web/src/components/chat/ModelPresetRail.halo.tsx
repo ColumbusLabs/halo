@@ -37,6 +37,7 @@ import type { ModelEsque } from "./providerIconUtils";
 // Track geometry in px. The thumb stays PAD inside the track at both ends.
 const THUMB = 24;
 const PAD = 4;
+const DRAG_THRESHOLD = 4;
 
 function GeminiMark({ className }: { className?: string }) {
   const gradient = useId();
@@ -97,7 +98,16 @@ function ModelPresetRail(props: {
   const gt = useGT();
   const { stops } = props;
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [dragFraction, setDragFraction] = useState<number | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    moved: boolean;
+    rect: DOMRect;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
   const currentIndex = stops.findIndex((stop) => stop.id === props.currentPresetId);
   const previewIndex =
     previewId === null ? currentIndex : stops.findIndex((stop) => stop.id === previewId);
@@ -114,12 +124,38 @@ function ModelPresetRail(props: {
   const accent = modelFamilyAccent(shown.model, shown.driverKind);
   const unavailable = gt`Unavailable`;
 
+  const fractionForClientX = (clientX: number, rect: DOMRect) => {
+    const travel = rect.width - 2 * PAD - THUMB;
+    if (stops.length < 2 || travel <= 0) return stops.length === 1 ? 0.5 : 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left - PAD - THUMB / 2) / travel));
+  };
+
+  const stopIndexForFraction = (value: number) => {
+    if (stops.length < 2) return 0;
+    return Math.round(value * (stops.length - 1));
+  };
+
+  const cancelDrag = (pointerId: number) => {
+    if (dragRef.current?.pointerId !== pointerId) return;
+    dragRef.current = null;
+    setDragFraction(null);
+    setPreviewId(null);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       props.onClose();
       return;
+    }
+    if (
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight" ||
+      event.key === "Enter" ||
+      event.key === " "
+    ) {
+      suppressClickRef.current = false;
     }
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
@@ -136,6 +172,9 @@ function ModelPresetRail(props: {
   const span = `(100% - ${2 * PAD + THUMB}px)`;
   const fraction = (index: number) => (stops.length === 1 ? 0.5 : index / (stops.length - 1));
   const centerOf = (index: number) => `calc(${PAD + THUMB / 2}px + ${span} * ${fraction(index)})`;
+  const activeFraction = dragFraction ?? fraction(focusIndex);
+  const dragging = dragFraction !== null;
+  const showThumb = dragging || previewIndex >= 0;
   const status =
     preview?.available === false ? (
       <span className="text-muted-foreground">{unavailable}</span>
@@ -185,20 +224,72 @@ function ModelPresetRail(props: {
       </div>
       {stops.length > 0 ? (
         <div
+          ref={trackRef}
           role="radiogroup"
           aria-label={gt`Model presets`}
           dir="ltr"
-          className="relative h-8 w-full rounded-full border border-border bg-muted/40"
-          onPointerLeave={() => setPreviewId(null)}
+          className="relative h-8 w-full touch-none select-none rounded-full border border-border bg-muted/40"
+          onPointerDown={(event) => {
+            if (event.button !== 0 || stops.length === 0) return;
+            suppressClickRef.current = false;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const value = fractionForClientX(event.clientX, rect);
+            const stop = stops[stopIndexForFraction(value)];
+            dragRef.current = {
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              moved: false,
+              rect,
+            };
+            try {
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+            } catch {
+              // Synthetic pointer events without an active hardware pointer cannot be captured.
+            }
+            if (stop) setPreviewId(stop.id);
+          }}
+          onPointerMove={(event) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            if (!drag.moved && Math.abs(event.clientX - drag.startX) >= DRAG_THRESHOLD) {
+              drag.moved = true;
+            }
+            if (drag.moved) {
+              const value = fractionForClientX(event.clientX, drag.rect);
+              setDragFraction(value);
+              setPreviewId(stops[stopIndexForFraction(value)]?.id ?? null);
+            }
+          }}
+          onPointerUp={(event) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            dragRef.current = null;
+            setDragFraction(null);
+            if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+            suppressClickRef.current = true;
+            const stop = stops[stopIndexForFraction(fractionForClientX(event.clientX, drag.rect))];
+            if (stop?.available) props.onApply(stop.selection);
+          }}
+          onPointerCancel={(event) => cancelDrag(event.pointerId)}
+          onLostPointerCapture={(event) => cancelDrag(event.pointerId)}
+          onClickCapture={(event) => {
+            if (!suppressClickRef.current) return;
+            suppressClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
         >
           <span
             aria-hidden
             className={cn(
               "absolute top-1 left-1 h-6 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
-              previewIndex < 0 && "opacity-0",
+              dragging && "transition-none",
+              !showThumb && "opacity-0",
             )}
             style={{
-              width: `calc(${THUMB}px + ${span} * ${fraction(focusIndex)})`,
+              width: `calc(${THUMB}px + ${span} * ${activeFraction})`,
               backgroundColor: color,
             }}
           />
@@ -233,8 +324,6 @@ function ModelPresetRail(props: {
                   !stop.available && "cursor-not-allowed",
                 )}
                 style={{ left: centerOf(index) }}
-                onPointerEnter={() => setPreviewId(stop.id)}
-                onFocus={() => setPreviewId(stop.id)}
                 onClick={() => {
                   if (stop.available) props.onApply(stop.selection);
                 }}
@@ -254,9 +343,10 @@ function ModelPresetRail(props: {
             data-model-preset-thumb
             className={cn(
               "pointer-events-none absolute top-1 size-6 -translate-x-1/2 rounded-full bg-foreground shadow-md ring-1 ring-black/10 transition-[left] duration-200 ease-out motion-reduce:transition-none",
-              previewIndex < 0 && "opacity-0",
+              dragging && "transition-none",
+              !showThumb && "opacity-0",
             )}
-            style={{ left: centerOf(focusIndex) }}
+            style={{ left: `calc(${PAD + THUMB / 2}px + ${span} * ${activeFraction})` }}
           />
         </div>
       ) : null}
@@ -426,7 +516,7 @@ export function useHaloPresetRail(input: {
         {...(openingFullPicker || input.fullPickerOpen ? { finalFocus: false } : {})}
         anchor={triggerRef}
         side="top"
-        align="start"
+        align="center"
         padding="compact"
         initialFocus={initialFocusRef}
       >

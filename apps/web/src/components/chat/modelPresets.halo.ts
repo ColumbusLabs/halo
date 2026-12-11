@@ -1,3 +1,4 @@
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type {
   HaloModelPreset,
   ModelCapabilities,
@@ -243,6 +244,14 @@ export function modelBrand(model: string, driver: string | undefined): ModelBran
 export function modelFamilyAccent(model: string, driver: string | undefined): string | undefined {
   const brand = modelBrand(model, driver);
   return MODEL_FAMILIES.find((family) => family.brand === brand)?.color;
+}
+
+export function haloModelAccentColor(
+  model: string,
+  driver: string | undefined,
+  providerAccentColor?: string | undefined,
+): string | undefined {
+  return modelFamilyAccent(model, driver) ?? normalizeProviderAccentColor(providerAccentColor);
 }
 
 export interface HaloPresetStop {
