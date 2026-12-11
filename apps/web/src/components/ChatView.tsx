@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { resolveHaloDefaultModelSelection } from "./chat/defaultModelPreset.halo";
+import { HALO_PERMISSIONS_IN_COMPOSER_ROW } from "./chat/haloComposerLayout.halo";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -359,6 +360,8 @@ import {
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
 import { useCitedHistory } from "./chat/citationProcedure";
 import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
+import { HaloLiveAccentProvider } from "./chat/HaloWorkingDots.halo";
+import { haloModelAccentColor } from "./chat/modelPresets.halo";
 import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
@@ -3840,6 +3843,18 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  const threadProviderEntry =
+    providerInstanceEntries.find(
+      (entry) =>
+        entry.instanceId ===
+        (activeRuntime?.providerInstanceId ?? activeThread.modelSelection.instanceId),
+    ) ?? selectedProviderEntry;
+  const haloLiveAccentColor = haloModelAccentColor(
+    activeThread.modelSelection.model,
+    threadProviderEntry?.driverKind,
+    threadProviderEntry?.accentColor,
+  );
+
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -4069,7 +4084,11 @@ export default function ChatView(props: ChatViewProps) {
               {...conversationArea}
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
-              <WorkspaceMutationIdContext value={workspaceMutationId}>
+              <HaloLiveAccentProvider
+                as={WorkspaceMutationIdContext}
+                value={workspaceMutationId}
+                accentColor={haloLiveAccentColor}
+              >
                 <ThreadTimeline
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
@@ -4185,7 +4204,7 @@ export default function ChatView(props: ChatViewProps) {
                     ? {}
                     : { historyControls: threadHistoryControls })}
                 />
-              </WorkspaceMutationIdContext>
+              </HaloLiveAccentProvider>
 
               {showScrollToBottom && !isThreadFindActive && (
                 <ScrollToEndButton
@@ -4397,7 +4416,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                                 permissionsShownInStrip={
-                                  showComposerContextStrip && !isServerThread
+                                  !HALO_PERMISSIONS_IN_COMPOSER_ROW &&
+                                  showComposerContextStrip &&
+                                  !isServerThread
                                 }
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
@@ -4499,7 +4520,7 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread
+                                  {...(isServerThread || HALO_PERMISSIONS_IN_COMPOSER_ROW
                                     ? {}
                                     : {
                                         trailing: (

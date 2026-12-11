@@ -9,6 +9,12 @@ import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLim
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 import {
+  haloUsageWindowPreferenceKey,
+  isFiveHourUsageWindow,
+  orderHaloUsageProviders,
+  type HaloUsageLimitsPreferences,
+} from "./haloUsageLimitsPreferences.halo";
+import {
   nextPoolReset,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
@@ -29,6 +35,7 @@ export interface HaloUsageRow {
   readonly restores: number | null;
   /** The window reset after this reading, so its share no longer holds. */
   readonly expired: boolean;
+  readonly isFiveHour: boolean;
 }
 
 // As on iPhone: an old reading cannot be compared with a clock that keeps moving.
@@ -59,6 +66,7 @@ function windowRow(
     resetsAt: Number.isFinite(reset) && !expired ? reset : null,
     restores: null,
     expired,
+    isFiveHour: isFiveHourUsageWindow(window),
   };
 }
 
@@ -99,6 +107,12 @@ export function haloUsageRows(
         resetsAt: next?.at ?? null,
         restores: next && window.members.length > 1 ? next.restoresPercent : null,
         expired: false,
+        isFiveHour: isFiveHourUsageWindow({
+          id: window.id,
+          kind: window.kind,
+          label: window.label,
+          windowDurationMins: window.members[0]?.window.windowDurationMins,
+        }),
       };
     }),
     ...quotaRows,
@@ -194,6 +208,22 @@ export function haloUsageProviders(
     if (accounts.has(key)) return false;
     accounts.add(key);
     return true;
+  });
+}
+
+export function filterHaloUsageCards(
+  cards: ReadonlyArray<HaloUsageProviderCard>,
+  prefs: HaloUsageLimitsPreferences,
+): HaloUsageProviderCard[] {
+  const ordered = orderHaloUsageProviders(cards, prefs.providerOrder);
+  if (prefs.hiddenWindows.length === 0) return ordered;
+  const hiddenSet = new Set(prefs.hiddenWindows);
+  return ordered.flatMap((card): HaloUsageProviderCard[] => {
+    const visibleRows = card.rows.filter(
+      (row) => !hiddenSet.has(haloUsageWindowPreferenceKey(card.provider.instanceId, row.key)),
+    );
+    const ringRow = haloUsageRingRow(visibleRows) ?? visibleRows[0];
+    return visibleRows.length > 0 && ringRow ? [{ ...card, rows: visibleRows, ringRow }] : [];
   });
 }
 

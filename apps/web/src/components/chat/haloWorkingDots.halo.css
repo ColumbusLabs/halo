@@ -1,0 +1,115 @@
+@keyframes halo-working-dot-0 {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  12.5% {
+    translate: 3.5px 0;
+  }
+  25% {
+    translate: 7px 0;
+  }
+  37.5% {
+    translate: 7px 3.5px;
+  }
+  50% {
+    translate: 7px 7px;
+  }
+  62.5% {
+    translate: 3.5px 7px;
+  }
+  75% {
+    translate: 0 7px;
+  }
+  87.5% {
+    translate: 0 3.5px;
+  }
+}
+
+@keyframes halo-working-dot-1 {
+  0%,
+  100% {
+    translate: 3.5px 3.5px;
+  }
+  12.5% {
+    translate: 3.5px 3.5px;
+  }
+  25% {
+    translate: 0 3.5px;
+  }
+  37.5% {
+    translate: 3.5px 0;
+  }
+  50% {
+    translate: 3.5px 3.5px;
+  }
+  62.5% {
+    translate: 0 3.5px;
+  }
+  75% {
+    translate: 3.5px 0;
+  }
+  87.5% {
+    translate: 3.5px 3.5px;
+  }
+}
+
+@keyframes halo-working-dot-2 {
+  0%,
+  100% {
+    translate: 7px 7px;
+  }
+  12.5% {
+    translate: 0 7px;
+  }
+  25% {
+    translate: 3.5px 7px;
+  }
+  37.5% {
+    translate: 0 7px;
+  }
+  50% {
+    translate: 0 0;
+  }
+  62.5% {
+    translate: 7px 0;
+  }
+  75% {
+    translate: 7px 3.5px;
+  }
+  87.5% {
+    translate: 7px 0;
+  }
+}
+
+[data-halo-working-dots] [data-halo-dot="0"] {
+  translate: 0 0;
+}
+
+[data-halo-working-dots] [data-halo-dot="1"] {
+  translate: 3.5px 3.5px;
+}
+
+[data-halo-working-dots] [data-halo-dot="2"] {
+  translate: 7px 7px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-halo-working-dots] [data-halo-dot="0"] {
+    animation: halo-working-dot-0 1.44s steps(1, end) infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+    will-change: var(--visible-animation-will-change, auto);
+  }
+
+  [data-halo-working-dots] [data-halo-dot="1"] {
+    animation: halo-working-dot-1 1.44s steps(1, end) infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+    will-change: var(--visible-animation-will-change, auto);
+  }
+
+  [data-halo-working-dots] [data-halo-dot="2"] {
+    animation: halo-working-dot-2 1.44s steps(1, end) infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+    will-change: var(--visible-animation-will-change, auto);
+  }
+}

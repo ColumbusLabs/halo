@@ -14,8 +14,9 @@ import { useGT, useLocale, plural, part } from "gt-react";
 import { BellIcon, ChevronDownIcon, EllipsisIcon, FolderIcon, HistoryIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
-import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
+import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
+import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import type { useOlderSettledShelf } from "../../state/olderSettledShelf";
@@ -268,23 +269,6 @@ const MORE_ROW_CLASS_NAME =
 
 const BUSY_STATUSES = new Set(["preparing", "working", "waiting", "connecting", "reconnecting"]);
 
-function WorkingDots() {
-  return (
-    <span aria-hidden ref={observeVisibleAnimation} className="flex shrink-0 items-center gap-0.5">
-      {[0, 1, 2].map((index) => (
-        <span
-          key={index}
-          className="size-1 rounded-full bg-info motion-safe:animate-status-pulse"
-          style={{
-            animationDelay: `${index * 200}ms`,
-            animationPlayState: "var(--visible-animation-state, paused)",
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
 /** A running agent under its chat; it opens the agent's own chat. */
 function AgentRow(props: {
   readonly row: Extract<HaloListRow, { type: "agent" }>;
@@ -314,7 +298,7 @@ function AgentRow(props: {
           .join(", ")}
         onClick={() => props.onOpenThread(agent.ref)}
         className={cn(
-          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           indented ? "ps-10" : "ps-4",
           props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
         )}
@@ -327,7 +311,10 @@ function AgentRow(props: {
         </span>
         <span className="min-w-0 flex-1 truncate">{agent.title}</span>
         {busy ? (
-          <WorkingDots />
+          <HaloWorkingStatusIcon
+            className="size-3"
+            color={haloModelAccentColor(agent.model, undefined)}
+          />
         ) : statusText ? (
           <span className="shrink-0">{statusText}</span>
         ) : null}

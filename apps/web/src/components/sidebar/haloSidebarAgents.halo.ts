@@ -20,6 +20,7 @@ export interface HaloAgentRow {
   readonly ref: ScopedThreadRef;
   readonly title: string;
   readonly status: ThreadListStatus;
+  readonly model: string;
 }
 
 export const NO_HALO_AGENTS: ReadonlyMap<string, ReadonlyArray<HaloAgentRow>> = new Map();
@@ -57,6 +58,7 @@ interface LiveChild {
   readonly parentEnvironmentId: ScopedThreadRef["environmentId"];
   readonly parentThreadId: ScopedThreadRef["threadId"];
   readonly title: string | undefined;
+  readonly model: string | undefined;
   readonly orderMs: number;
 }
 
@@ -79,6 +81,7 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
         parentEnvironmentId: thread.environmentId,
         parentThreadId: thread.lineage.parentThreadId,
         title: undefined,
+        model: undefined,
         orderMs: Date.parse(thread.createdAt),
       });
     } else if (
@@ -92,6 +95,7 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
         parentEnvironmentId: thread.delegatedFrom.environmentId,
         parentThreadId: thread.delegatedFrom.threadId,
         title: undefined,
+        model: undefined,
         orderMs: Date.parse(thread.createdAt),
       });
     }
@@ -103,6 +107,7 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
         parentEnvironmentId: thread.environmentId,
         parentThreadId: thread.id,
         title: task.description,
+        model: undefined,
         orderMs: Number.POSITIVE_INFINITY,
       });
     }
@@ -157,6 +162,7 @@ export function haloAgentRowsByParent(
         parentEnvironmentId: parent.environmentId,
         parentThreadId: parent.id,
         title: subagent.title ?? (subagent.prompt.trim() || undefined),
+        model: subagent.model ?? undefined,
         orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
       });
     }
@@ -194,6 +200,7 @@ export function haloAgentRowsByParent(
         title,
         // A provider's own subagent reads idle on its shell; its record says it runs.
         status: LIVE_STATUSES.has(status) ? status : ("working" as const),
+        model: shell?.modelSelection.model ?? child.model ?? "",
       },
     };
     const parentKey = keyOf(parent.environmentId, parent.threadId);
@@ -225,7 +232,12 @@ export function sameHaloAgentRows(
       previous.length !== rows.length ||
       !rows.every((row, index) => {
         const other = previous[index]!;
-        return other.key === row.key && other.title === row.title && other.status === row.status;
+        return (
+          other.key === row.key &&
+          other.title === row.title &&
+          other.status === row.status &&
+          other.model === row.model
+        );
       })
     ) {
       return false;

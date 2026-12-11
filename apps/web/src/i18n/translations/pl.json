@@ -24980,5 +24980,16 @@
   "d01cbbcbbb3545c6": "Przenieś w górę",
   "020d18c320e5dd3f": "Przenieś w dół",
   "f57f53a4cd075b4f": "Usuń zestaw",
-  "1950ba02bf457b08": "Dodaj zestaw"
+  "1950ba02bf457b08": "Dodaj zestaw",
+  "90078c14e75a9abf": "Przywróć domyślne",
+  "44b6021353512d47": "Dostosuj limity",
+  "3bd4dd3a061b32c1": "Pokaż limity 5-godzinne",
+  "7929f030d5ef0bef": "Ukryte",
+  "c5e1ebd3f229e282": "Wszystkie limity widoczne",
+  "a17993c45c9a1203": ["Widoczne: ", ["visible"], " z ", ["total"]],
+  "5c67614c47c0bcbe": "Wszystkie limity są ukryte",
+  "1f089b88d8447eb6": ["Przenieś ", ["provider"], " w górę"],
+  "224edbc635c7b80f": ["Przenieś ", ["provider"], " w dół"],
+  "8411212fae10917c": ["+", ["percent"], "%"],
+  "6e8aef0f9abf4baa": ["−", ["percent"], "%"]
 }

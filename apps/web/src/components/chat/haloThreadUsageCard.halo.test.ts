@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  filterHaloUsageCards,
   haloUsageProviders,
   haloUsageReadingsOutdated,
   haloUsageReserve,
@@ -15,6 +16,13 @@ import {
   haloUsageRows,
   haloUsageTone,
 } from "./haloThreadUsageRows.halo";
+import {
+  DEFAULT_HALO_USAGE_LIMITS_PREFERENCES,
+  haloUsageWindowPreferenceKey,
+  isFiveHourUsageWindow,
+  moveHaloUsageProviderOrder,
+  setHaloFiveHourWindowsHidden,
+} from "./haloUsageLimitsPreferences.halo";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
 
@@ -158,5 +166,70 @@ describe("Halo usage card providers", () => {
     expect(
       haloUsageReadingsOutdated({ ...input, providers: [provider("codex", { enabled: false })] }),
     ).toBe(false);
+  });
+
+  it("detects five-hour windows across providers and label formats", () => {
+    expect(isFiveHourUsageWindow(session)).toBe(true);
+    expect(
+      isFiveHourUsageWindow({
+        id: "primary",
+        kind: "session",
+        label: "Primary",
+        windowDurationMins: 300,
+      }),
+    ).toBe(true);
+    expect(
+      isFiveHourUsageWindow({
+        id: "gemini-5h",
+        kind: "other",
+        label: "Gemini Models · 5-hour",
+      }),
+    ).toBe(true);
+    expect(isFiveHourUsageWindow(weekly)).toBe(false);
+  });
+
+  it("filters hidden windows, hides 5-hour windows, reorders providers, and drops empty cards", () => {
+    const claude = provider("claudeAgent", {
+      usageLimits: { checkedAt: "2026-10-30T11:59:00.000Z", windows: [session, weekly] },
+    });
+    const codex = provider("codex", {
+      usageLimits: { checkedAt: "2026-10-30T11:59:00.000Z", windows: [session] },
+    });
+    const cards = haloUsageProviders({
+      currentInstanceId: ProviderInstanceId.make("claudeAgent"),
+      model: null,
+      providers: [codex, claude],
+      sources: [],
+      now,
+      driverOrder,
+    });
+
+    expect(
+      filterHaloUsageCards(cards, DEFAULT_HALO_USAGE_LIMITS_PREFERENCES).map(
+        (c) => c.provider.instanceId,
+      ),
+    ).toEqual(["claudeAgent", "codex"]);
+
+    const hiddenSessionKey = haloUsageWindowPreferenceKey("claudeAgent", "five_hour");
+    const withHiddenClaudeSession = filterHaloUsageCards(cards, {
+      providerOrder: [],
+      hiddenWindows: [hiddenSessionKey],
+    });
+    expect(withHiddenClaudeSession[0]?.rows.map((r) => r.key)).toEqual(["seven_day"]);
+    expect(withHiddenClaudeSession[0]?.ringRow.key).toBe("seven_day");
+
+    const hiddenFiveHours = setHaloFiveHourWindowsHidden([], cards, true);
+    const withoutFiveHours = filterHaloUsageCards(cards, {
+      providerOrder: [],
+      hiddenWindows: hiddenFiveHours,
+    });
+    expect(withoutFiveHours.map((c) => c.provider.instanceId)).toEqual(["claudeAgent"]);
+    expect(withoutFiveHours[0]?.rows.map((r) => r.key)).toEqual(["seven_day"]);
+
+    const reordered = filterHaloUsageCards(cards, {
+      providerOrder: moveHaloUsageProviderOrder(["claudeAgent", "codex"], [], 1, 0),
+      hiddenWindows: [],
+    });
+    expect(reordered.map((c) => c.provider.instanceId)).toEqual(["codex", "claudeAgent"]);
   });
 });

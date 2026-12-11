@@ -1047,12 +1047,19 @@ function CheckoutGitActionsControl({
   const inlineSuccessExpired = useDeadlinePassed(inlineSuccess?.expiresAtMs ?? null);
   const visibleInlineSuccess = inlineSuccessExpired ? null : inlineSuccess;
 
+  const gitStatusRevision =
+    activeEnvironmentId !== null && gitCwd !== null && workspaceMutationId !== null
+      ? `${activeEnvironmentId}\u0000${gitCwd}\u0000${workspaceMutationId}`
+      : undefined;
   const gitStatusQuery = useEnvironmentQuery(
     activeEnvironmentId !== null && gitCwd !== null
-      ? vcsEnvironment.status({
-          environmentId: activeEnvironmentId,
-          input: { cwd: gitCwd },
-        })
+      ? revisionedQuery(
+          vcsEnvironment.status({
+            environmentId: activeEnvironmentId,
+            input: { cwd: gitCwd },
+          }),
+          gitStatusRevision,
+        )
       : null,
   );
   const refreshVcsStatus = useAtomCommand(vcsEnvironment.refreshStatus, {
@@ -1774,7 +1781,10 @@ function CheckoutGitActionsControl({
                 size="sm"
                 part="row"
                 disabled={!onOpenChanges}
-                onClick={onOpenChanges}
+                onClick={() => {
+                  requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
+                  onOpenChanges?.();
+                }}
               />
             }
           >
