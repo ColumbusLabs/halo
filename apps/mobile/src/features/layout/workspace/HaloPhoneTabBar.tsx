@@ -20,7 +20,6 @@ import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTa
 // The bar only draws on iPhone; the Android names just satisfy the shared symbol type.
 const SELECTED_ICONS: Partial<Record<string, AppSymbolName>> = {
   threads: { ios: "text.bubble.fill", android: "chat" },
-  workspace: { ios: "square.grid.2x2.fill", android: "folder" },
 };
 
 /** Halo's iPhone tab bar: a translucent edge-darkening row along the bottom edge, with a pill behind the open tab. */

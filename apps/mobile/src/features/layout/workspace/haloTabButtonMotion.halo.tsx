@@ -114,7 +114,7 @@ export function HaloAnimatedTabButton(props: {
   const handlePress = () => {
     runHaloButtonFeedback(reducedMotion, () => {
       switch (props.tab) {
-        case "workspace":
+        case "issues":
           iconScale.set(
             withSequence(
               withTiming(0.88, PRESS_TIMING),
