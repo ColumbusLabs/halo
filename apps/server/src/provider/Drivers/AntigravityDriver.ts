@@ -66,6 +66,11 @@ import {
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
 import {
+  isRecoverableAntigravitySignInError,
+  makeAntigravitySignInRecovery,
+  startWithSignInRecovery,
+} from "../antigravitySignInRecovery.halo.ts";
+import {
   antigravityModelOptions,
   antigravityServesT3Code,
   antigravitySessionMode,
@@ -446,6 +451,16 @@ export const AntigravityDriver: ProviderDriver<
       ),
     );
     const profileDirectory = directories.profile;
+    const signInRecovery = yield* makeAntigravitySignInRecovery({
+      platform: hostPlatform,
+      authMethod: auth.authMethod,
+      profileDirectory,
+      userHome,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(HostProcess.Platform, hostPlatform),
+    );
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
     const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
@@ -787,7 +802,14 @@ export const AntigravityDriver: ProviderDriver<
             ),
           ),
         start: () =>
-          startCompatible().pipe(
+          startWithSignInRecovery({
+            start: startCompatible(),
+            recover: signInRecovery.recover,
+            canRecover: (cause) =>
+              runtimeInput.onAuthorizationUrl === undefined &&
+              isRecoverableAntigravitySignInError(cause),
+          }).pipe(
+            Effect.tap(() => signInRecovery.noteStarted),
             Effect.tapError((cause): Effect.Effect<void> =>
               runtimeInput.onAuthorizationUrl === undefined &&
               isAntigravitySignInRequiredError(cause)
@@ -848,6 +870,7 @@ export const AntigravityDriver: ProviderDriver<
       readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
     }) {
       if (auth.authMethod !== "oauth-personal") return undefined;
+      yield* signInRecovery.discardRecovered;
       const cwd = yield* fileSystem
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-login-" })
         .pipe(
@@ -962,7 +985,9 @@ export const AntigravityDriver: ProviderDriver<
         Effect.suspend(() => provider.onSignedIn).pipe(
           Effect.andThen(publishCatalog(started, runtime)),
         ),
-      onSignedOut: Effect.suspend(() => provider.onSignedOut),
+      onSignedOut: signInRecovery.markSignedOut.pipe(
+        Effect.andThen(Effect.suspend(() => provider.onSignedOut)),
+      ),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
     });
