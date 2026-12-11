@@ -15728,7 +15728,6 @@
   "2d88cd7fbd517a40": "Återställ panelanimationer till standard",
   "8e7e8ecec78893de": "Återställ miljöidentifiering till standard",
   "1c5bd1c48e01c189": "Miljöidentifiering",
-  "505798f02721ab9f": "Behåll gren- och worktree-kontroller under inmatningsfältet efter att en tråd har startat.",
   "ce581268956c79c1": "Återställ kontext i inmatningsfältet till standard",
   "b5b841f1f227da08": "Håll inmatningsfältets kontext synlig i aktiva trådar",
   "23b9335e655cc1be": "Avarkivera",
@@ -21287,6 +21286,7 @@
   "fb3e47fd490abb12": "Rensa trådsökningen",
   "dc86c8aff6df73a3": ["Ny tråd i aktuellt projekt: Shift+klick (", ["shortcut"], ")"],
   "632c589328065f7f": "Ny tråd i aktuellt projekt: Shift+klick",
+  "a959d634705a5dc5": "Ny chatt",
   "0470729a34dd357e": [
     "Använder ",
     ["usage"],
@@ -21947,6 +21947,7 @@
   "5adbe01453656c71": "Användningsperiod",
   "8751a5e7387b6e20": "Användningsmått",
   "5261e23d30fab800": "Uppdatera gränser",
+  "e0bf7ddf3dafc54b": "Kopiera fullständig sökväg",
   "956bbf714c7aa12a": "Uppdatera användning",
   "d2da9b34a4ad54f6": "Anslut en miljö för att se gränser.",
   "7c77c69eb7aa0d05": "Anslut en miljö för att se användning.",

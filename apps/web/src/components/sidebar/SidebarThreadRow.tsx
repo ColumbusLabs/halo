@@ -1,3 +1,4 @@
+import { HaloProjectIcon } from "./HaloProjectIcon.halo";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -130,7 +131,7 @@ import {
 } from "../ThreadStatusIndicators";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { useThreadShell } from "../../state/entities";
-import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+import type { ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
@@ -366,7 +367,7 @@ function SidebarThreadTooltip({
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
-              <ProjectFavicon
+              <HaloProjectIcon
                 project={project}
                 fallbackProjects={projectIconFallbacks}
                 className="size-3 shrink-0"
@@ -1281,9 +1282,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start text-(length:--halo-sidebar-font-size) transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        shouldRecede ? "font-normal" : "font-medium",
+        isUnread ? "font-medium" : "font-normal",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : cn(
@@ -1428,7 +1429,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
   const projectFavicon = props.project ? (
-    <ProjectFavicon
+    <HaloProjectIcon
       project={props.project}
       fallbackProjects={projectIconFallbacks}
       className={cn(
@@ -1829,7 +1830,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : "flex h-[33px] items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
@@ -1854,7 +1855,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               >
                 {props.project ? (
-                  <ProjectFavicon
+                  <HaloProjectIcon
                     project={props.project}
                     fallbackProjects={projectIconFallbacks}
                     className="size-4"
@@ -2423,7 +2424,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         }
       >
         {props.project ? (
-          <ProjectFavicon
+          <HaloProjectIcon
             project={props.project}
             fallbackProjects={projectIconFallbacks}
             className={cn(

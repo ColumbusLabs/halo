@@ -15868,7 +15868,6 @@
   "2d88cd7fbd517a40": "Panel-Animationen auf Standard zurücksetzen",
   "8e7e8ecec78893de": "Umgebungskennzeichnung auf Standard zurücksetzen",
   "1c5bd1c48e01c189": "Umgebungskennzeichnung",
-  "505798f02721ab9f": "Branch- und Worktree-Steuerelemente nach dem Start eines Threads unter dem Eingabefeld behalten.",
   "ce581268956c79c1": "Kontext im Eingabefeld auf Standard zurücksetzen",
   "b5b841f1f227da08": "Kontext des Eingabefelds in aktiven Threads sichtbar halten",
   "23b9335e655cc1be": "Aus dem Archiv holen",
@@ -21479,6 +21478,7 @@
   "fb3e47fd490abb12": "Thread-Suche leeren",
   "dc86c8aff6df73a3": ["Neuer Thread im aktuellen Projekt: Shift+Klick (", ["shortcut"], ")"],
   "632c589328065f7f": "Neuer Thread im aktuellen Projekt: Shift+Klick",
+  "a959d634705a5dc5": "Neuer Chat",
   "0470729a34dd357e": [
     "Belegt ",
     ["usage"],
@@ -22159,6 +22159,7 @@
   "5adbe01453656c71": "Nutzungszeitraum",
   "8751a5e7387b6e20": "Nutzungsmetrik",
   "5261e23d30fab800": "Limits aktualisieren",
+  "e0bf7ddf3dafc54b": "Vollständigen Pfad kopieren",
   "956bbf714c7aa12a": "Nutzung aktualisieren",
   "d2da9b34a4ad54f6": "Verbinde eine Umgebung, um Limits zu sehen.",
   "7c77c69eb7aa0d05": "Verbinde eine Umgebung, um die Nutzung zu sehen.",
