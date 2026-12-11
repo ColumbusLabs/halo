@@ -23163,7 +23163,14 @@
   ],
   "906ff163a619191c": "Använd en parkopplingskod i stället",
   "9aa90ed77edb372b": [
-    ["count", "plural", { "one": "1 video bifogad", "other": [["count"], " videor bifogade"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": "1 video bifogad",
+        "other": [["count"], " videor bifogade"]
+      }
+    ]
   ],
   "bc94216e9cd008a7": "Modellförval",
   "3a6cc2ccead5e6d8": "Alla modeller",
@@ -23176,5 +23183,14 @@
   "d01cbbcbbb3545c6": "Flytta upp",
   "020d18c320e5dd3f": "Flytta ned",
   "f57f53a4cd075b4f": "Ta bort förval",
-  "1950ba02bf457b08": "Lägg till förval"
+  "1950ba02bf457b08": "Lägg till förval",
+  "90078c14e75a9abf": "Återställ till standard",
+  "44b6021353512d47": "Anpassa gränser",
+  "3bd4dd3a061b32c1": "Visa 5-timmarsgränser",
+  "7929f030d5ef0bef": "Dold",
+  "c5e1ebd3f229e282": "Alla gränser visas",
+  "a17993c45c9a1203": [["visible"], " av ", ["total"], " visas"],
+  "5c67614c47c0bcbe": "Alla gränser är dolda",
+  "1f089b88d8447eb6": ["Flytta upp ", ["provider"]],
+  "224edbc635c7b80f": ["Flytta ned ", ["provider"]]
 }

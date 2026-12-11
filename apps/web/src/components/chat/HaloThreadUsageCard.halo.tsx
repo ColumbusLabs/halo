@@ -8,6 +8,12 @@ import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { useEffect } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -17,14 +23,31 @@ import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AnimatedHeight } from "../AnimatedHeight";
+import { Button } from "../ui/button";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
+import { Switch } from "../ui/switch";
 import { PROVIDER_PRESENTATION, PROVIDER_ORDER } from "../usage/usageProviders";
 import {
+  filterHaloUsageCards,
+  type HaloUsageProviderCard,
   type HaloUsageRow,
   haloUsageProviders,
   haloUsageReadingsOutdated,
   haloUsageReserve,
   haloUsageTone,
 } from "./haloThreadUsageRows.halo";
+import {
+  DEFAULT_HALO_USAGE_LIMITS_PREFERENCES,
+  type HaloUsageLimitsPreferences,
+  haloFiveHourVisibilitySummary,
+  haloUsageWindowPreferenceKey,
+  isHaloUsageLimitsCustomized,
+  moveHaloUsageProviderOrder,
+  orderHaloUsageProviders,
+  setHaloFiveHourWindowsHidden,
+  setHaloUsageWindowHidden,
+  useHaloUsageLimitsPreferences,
+} from "./haloUsageLimitsPreferences.halo";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
 import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
@@ -40,25 +63,42 @@ function presentationOf(driver: ServerProvider["driver"]) {
   return kind ? PROVIDER_PRESENTATION[kind] : null;
 }
 
+function providerDisplayName(provider: ServerProvider): string {
+  const presentation = presentationOf(provider.driver);
+  return (
+    provider.displayName ??
+    presentation?.label ??
+    PROVIDER_DISPLAY_NAMES[provider.driver] ??
+    provider.driver
+  );
+}
+
 /** The mobile usage card, sized for the thread details card and pinned under its blocks. */
 export function HaloThreadUsageCard({
   environmentId,
   usage,
-  density,
+  density: _density,
 }: {
   readonly environmentId: EnvironmentId;
   readonly usage: ThreadDetailsUsageInput;
-  readonly density: "full" | "compact" | "essential";
+  readonly density?: "full" | "compact" | "essential";
 }) {
+  const gt = useGT();
+  const [prefs, setPrefs] = useHaloUsageLimitsPreferences();
   const { providerInstanceId, model, providers, sources } = usage;
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const usageInput = { currentInstanceId: providerInstanceId, model, providers, sources, now };
-  const cards = haloUsageProviders({ ...usageInput, driverOrder: DRIVER_ORDER });
-  const outdated = haloUsageReadingsOutdated(usageInput);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
+  const usageInput = { currentInstanceId: providerInstanceId, model, providers, sources, now };
+  const allCards = haloUsageProviders({ ...usageInput, driverOrder: DRIVER_ORDER });
+  const visibleCards = filterHaloUsageCards(allCards, prefs);
+  const orderedAllCards = orderHaloUsageProviders(allCards, prefs.providerOrder);
+  const hiddenSet = new Set(prefs.hiddenWindows);
+  const customized = isHaloUsageLimitsCustomized(prefs);
+  const fiveHour = haloFiveHourVisibilitySummary(hiddenSet, allCards);
+  const outdated = haloUsageReadingsOutdated(usageInput);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server to read outdated limits again, so the card can compare them with the clock
   useEffect(() => {
     if (!outdated) return;
@@ -72,10 +112,10 @@ export function HaloThreadUsageCard({
   // The thread's provider keeps the plain block when it draws no card: it explains limits that
   // need permission or could not be read.
   const currentFallback =
-    !cards.some((card) => card.provider.instanceId === providerInstanceId) &&
+    !allCards.some((card) => card.provider.instanceId === providerInstanceId) &&
     (resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now) !== null ||
       resolveThreadHttpQuotas(providerInstanceId, sources).length > 0);
-  if (cards.length === 0 && !currentFallback) return null;
+  if (allCards.length === 0 && !currentFallback) return null;
 
   return (
     // Counts as card content, so "Choose what to show" stays away while usage is up.
@@ -86,21 +126,236 @@ export function HaloThreadUsageCard({
     >
       <AnimatedHeight>
         <div className="flex flex-col gap-2">
-          {cards.map(({ provider, rows, ringRow, checkedAt }) => (
+          <div className="flex items-center justify-between gap-2 px-3 pt-2">
+            <Link
+              to="/usage"
+              className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            >
+              <span>{gt`Usage`}</span>
+              <ChevronRightIcon className="size-3 shrink-0 opacity-70" aria-hidden />
+            </Link>
+            {allCards.length > 0 ? (
+              <UsageLimitsFilterPopover
+                allCards={allCards}
+                orderedAllCards={orderedAllCards}
+                hiddenSet={hiddenSet}
+                customized={customized}
+                fiveHour={fiveHour}
+                onChange={setPrefs}
+              />
+            ) : null}
+          </div>
+          {visibleCards.map(({ provider, rows, ringRow, checkedAt }) => (
             <UsageCard
               key={provider.instanceId}
               headingId={`thread-details-usage-heading-${provider.instanceId}`}
               provider={provider}
               ringRow={ringRow}
-              rows={density === "full" ? rows : density === "compact" ? [ringRow] : []}
+              rows={rows}
               checkedAt={checkedAt}
               now={now}
             />
           ))}
+          {allCards.length > 0 && visibleCards.length === 0 && !currentFallback ? (
+            <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-muted-foreground">
+              <span>{gt`All limits are hidden`}</span>
+              <Button
+                variant="ghost-muted"
+                size="xs"
+                onClick={() => setPrefs(DEFAULT_HALO_USAGE_LIMITS_PREFERENCES)}
+              >
+                {gt`Reset to defaults`}
+              </Button>
+            </div>
+          ) : null}
           {currentFallback ? <ThreadDetailsUsage {...usage} environmentId={environmentId} /> : null}
         </div>
       </AnimatedHeight>
     </div>
+  );
+}
+
+function UsageLimitsFilterPopover({
+  allCards,
+  orderedAllCards,
+  hiddenSet,
+  customized,
+  fiveHour,
+  onChange,
+}: {
+  readonly allCards: ReadonlyArray<HaloUsageProviderCard>;
+  readonly orderedAllCards: ReadonlyArray<HaloUsageProviderCard>;
+  readonly hiddenSet: ReadonlySet<string>;
+  readonly customized: boolean;
+  readonly fiveHour: { readonly hasFiveHour: boolean; readonly anyVisible: boolean };
+  readonly onChange: (
+    value:
+      | HaloUsageLimitsPreferences
+      | ((current: HaloUsageLimitsPreferences) => HaloUsageLimitsPreferences),
+  ) => void;
+}) {
+  const gt = useGT();
+  const orderedInstanceIds = orderedAllCards.map((entry) => entry.provider.instanceId);
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="ghost-muted" size="icon-xs" />}
+        aria-label={gt`Customize limits`}
+      >
+        <SlidersHorizontalIcon />
+        {customized ? (
+          <span aria-hidden className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />
+        ) : null}
+      </PopoverTrigger>
+      <PopoverPopup align="end" side="bottom" width="sm" padding="compact">
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <PopoverTitle>{gt`Customize limits`}</PopoverTitle>
+            {customized ? (
+              <Button
+                variant="ghost-muted"
+                size="xs"
+                onClick={() => onChange(DEFAULT_HALO_USAGE_LIMITS_PREFERENCES)}
+              >
+                {gt`Reset to defaults`}
+              </Button>
+            ) : null}
+          </div>
+          {fiveHour.hasFiveHour ? (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2">
+              <span className="min-w-0 text-xs font-medium text-foreground">
+                {gt`Show 5-hour limits`}
+              </span>
+              <Switch
+                size="sm"
+                aria-label={gt`Show 5-hour limits`}
+                checked={fiveHour.anyVisible}
+                onCheckedChange={(checked) =>
+                  onChange((cur) => ({
+                    ...cur,
+                    hiddenWindows: setHaloFiveHourWindowsHidden(
+                      cur.hiddenWindows,
+                      allCards,
+                      !checked,
+                    ),
+                  }))
+                }
+              />
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            {orderedAllCards.map((card, index) => {
+              const name = providerDisplayName(card.provider);
+              const visibleCount = card.rows.filter(
+                (row) =>
+                  !hiddenSet.has(haloUsageWindowPreferenceKey(card.provider.instanceId, row.key)),
+              ).length;
+              return (
+                <div
+                  key={card.provider.instanceId}
+                  className="overflow-hidden rounded-md border border-border/60"
+                >
+                  <div className="flex items-center justify-between gap-2 bg-muted/20 px-2.5 py-1.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">{name}</div>
+                      <div className="text-2xs text-muted-foreground">
+                        {visibleCount === 0
+                          ? gt`Hidden`
+                          : visibleCount === card.rows.length
+                            ? gt`All limits shown`
+                            : gt`${{ visible: visibleCount }} of ${{ total: card.rows.length }} shown`}
+                      </div>
+                    </div>
+                    {orderedAllCards.length > 1 ? (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <Button
+                          variant="ghost-muted"
+                          size="icon-xs"
+                          disabled={index === 0}
+                          aria-label={gt`Move ${{ provider: name }} up`}
+                          onClick={() =>
+                            onChange((cur) => ({
+                              ...cur,
+                              providerOrder: moveHaloUsageProviderOrder(
+                                orderedInstanceIds,
+                                cur.providerOrder,
+                                index,
+                                index - 1,
+                              ),
+                            }))
+                          }
+                        >
+                          <ChevronUpIcon />
+                        </Button>
+                        <Button
+                          variant="ghost-muted"
+                          size="icon-xs"
+                          disabled={index === orderedAllCards.length - 1}
+                          aria-label={gt`Move ${{ provider: name }} down`}
+                          onClick={() =>
+                            onChange((cur) => ({
+                              ...cur,
+                              providerOrder: moveHaloUsageProviderOrder(
+                                orderedInstanceIds,
+                                cur.providerOrder,
+                                index,
+                                index + 1,
+                              ),
+                            }))
+                          }
+                        >
+                          <ChevronDownIcon />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  {card.rows.map((row) => {
+                    const windowKey = haloUsageWindowPreferenceKey(
+                      card.provider.instanceId,
+                      row.key,
+                    );
+                    const visible = !hiddenSet.has(windowKey);
+                    const rowLabel = row.accountLabel
+                      ? `${row.label} · ${row.accountLabel}`
+                      : row.label;
+                    return (
+                      <div
+                        key={row.key}
+                        className="flex items-center justify-between gap-2.5 border-t border-border/50 px-2.5 py-1.5"
+                      >
+                        <span
+                          className={cn(
+                            "min-w-0 truncate text-xs",
+                            visible ? "text-foreground" : "text-muted-foreground",
+                          )}
+                        >
+                          {rowLabel}
+                        </span>
+                        <Switch
+                          size="sm"
+                          aria-label={`${name}: ${rowLabel}`}
+                          checked={visible}
+                          onCheckedChange={(checked) =>
+                            onChange((cur) => ({
+                              ...cur,
+                              hiddenWindows: setHaloUsageWindowHidden(
+                                cur.hiddenWindows,
+                                windowKey,
+                                !checked,
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
 
@@ -122,11 +377,7 @@ function UsageCard({
   const gt = useGT();
   const presentation = presentationOf(provider.driver);
   const color = presentation?.color ?? "var(--primary)";
-  const name =
-    provider.displayName ??
-    presentation?.label ??
-    PROVIDER_DISPLAY_NAMES[provider.driver] ??
-    provider.driver;
+  const name = providerDisplayName(provider);
   const updated = useRelativeTimeState(checkedAt);
   return (
     <ThreadDetailsSection
