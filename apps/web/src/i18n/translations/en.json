@@ -23016,5 +23016,17 @@
   "906ff163a619191c": "Use a pairing code instead",
   "9aa90ed77edb372b": [
     ["count", "plural", { "one": "1 video attached", "other": [["count"], " videos attached"] }]
-  ]
+  ],
+  "bc94216e9cd008a7": "Model presets",
+  "dcf2b464aebcf299": "All models…",
+  "0dcd671bf51130c3": "Edit presets",
+  "f699e28c11980922": "Switch between these from the composer’s model button. The mobile app shows the same list.",
+  "cabaeb243ced8ba0": "No presets yet",
+  "1c76aaa227bcabd9": "The composer suggests models until you add one.",
+  "53c8399aefddae78": "Preset name",
+  "6f85b1476095c970": "Default for new chats",
+  "d01cbbcbbb3545c6": "Move up",
+  "020d18c320e5dd3f": "Move down",
+  "f57f53a4cd075b4f": "Remove preset",
+  "1950ba02bf457b08": "Add preset"
 }

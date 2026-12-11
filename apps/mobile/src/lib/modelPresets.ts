@@ -96,7 +96,7 @@ function validPresetDescriptors(option: ModelOption, selection: ModelSelection) 
 }
 
 export function resolveModelPreset(
-  preset: ModelPreset,
+  preset: Pick<ModelPreset, "selection"> & Partial<ModelPreset>,
   options: ReadonlyArray<ModelOption>,
 ): ModelOption | null {
   const option = options.find(

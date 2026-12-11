@@ -514,12 +514,15 @@ export function NewTaskFlowProvider(
     selectedProject?.id ?? null,
   );
   const activeEnvironmentId = selectedProject?.environmentId ?? selectedEnvironmentId;
-  const mobileDefaultPreset =
-    activeEnvironmentId !== null && AsyncResult.isSuccess(mobilePreferences)
-      ? (mobilePreferences.value.modelPresets?.find(
-          (preset) => preset.environmentId === activeEnvironmentId && preset.isDefault,
-        ) ?? null)
-      : null;
+  const phoneModelPresets = AsyncResult.isSuccess(mobilePreferences)
+    ? mobilePreferences.value.modelPresets
+    : undefined;
+  // Inline on purpose: the compiler drops the model options cache if these go through a call.
+  // The environment's saved presets win; until it has them, this phone's own stand in.
+  const presetCandidates =
+    projectDefaults.serverConfig?.settings.haloModelPresets ??
+    phoneModelPresets?.filter((preset) => preset.environmentId === activeEnvironmentId);
+  const mobileDefaultPreset = presetCandidates?.find((preset) => preset.isDefault) ?? null;
   const resolvedMobileDefaultOption = mobileDefaultPreset
     ? resolveModelPreset(mobileDefaultPreset, modelOptions)
     : null;

@@ -23386,5 +23386,17 @@
   "906ff163a619191c": "Stattdessen einen Kopplungscode verwenden",
   "9aa90ed77edb372b": [
     ["count", "plural", { "one": "1 Video angehängt", "other": [["count"], " Videos angehängt"] }]
-  ]
+  ],
+  "bc94216e9cd008a7": "Modellvorgaben",
+  "dcf2b464aebcf299": "Alle Modelle…",
+  "0dcd671bf51130c3": "Vorgaben bearbeiten",
+  "f699e28c11980922": "Wechsle zwischen ihnen über die Modellschaltfläche im Eingabefeld. Die mobile App zeigt dieselbe Liste.",
+  "cabaeb243ced8ba0": "Noch keine Vorgaben",
+  "1c76aaa227bcabd9": "Das Eingabefeld schlägt Modelle vor, bis du eine hinzufügst.",
+  "53c8399aefddae78": "Name der Vorgabe",
+  "6f85b1476095c970": "Standard für neue Chats",
+  "d01cbbcbbb3545c6": "Nach oben",
+  "020d18c320e5dd3f": "Nach unten",
+  "f57f53a4cd075b4f": "Vorgabe entfernen",
+  "1950ba02bf457b08": "Vorgabe hinzufügen"
 }

@@ -21,6 +21,7 @@ import {
 } from "../composerDraftStore";
 import { newDraftId, newThreadId } from "../lib/utils";
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
+import { resolveHaloDefaultModelSelection } from "../components/chat/defaultModelPreset.halo";
 import {
   deriveLogicalProjectKeyFromSettings,
   getProjectOrderKey,
@@ -181,7 +182,12 @@ export function createNewThreadHandler(router: AnyRouter) {
       project?.id ?? null,
       project,
     );
-    const configuredDefaultModelSelection = projectSettings.settings.defaultModelSelection ?? null;
+    const configuredDefaultModelSelection = resolveHaloDefaultModelSelection({
+      settings: targetServerSettings,
+      projectSettings,
+      providers: environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+      projectId: projectRef.projectId,
+    });
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??

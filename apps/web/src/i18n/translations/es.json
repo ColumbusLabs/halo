@@ -23316,5 +23316,17 @@
   "906ff163a619191c": "Usar un código de emparejamiento en su lugar",
   "9aa90ed77edb372b": [
     ["count", "plural", { "one": "1 vídeo adjunto", "other": [["count"], " vídeos adjuntos"] }]
-  ]
+  ],
+  "bc94216e9cd008a7": "Preajustes de modelos",
+  "dcf2b464aebcf299": "Todos los modelos…",
+  "0dcd671bf51130c3": "Editar preajustes",
+  "f699e28c11980922": "Cambia entre ellos con el botón de modelo del cuadro de mensaje. La app móvil muestra la misma lista.",
+  "cabaeb243ced8ba0": "Aún no hay preajustes",
+  "1c76aaa227bcabd9": "El cuadro de mensaje sugiere modelos hasta que añadas uno.",
+  "53c8399aefddae78": "Nombre del preajuste",
+  "6f85b1476095c970": "Predeterminado para chats nuevos",
+  "d01cbbcbbb3545c6": "Subir",
+  "020d18c320e5dd3f": "Bajar",
+  "f57f53a4cd075b4f": "Quitar preajuste",
+  "1950ba02bf457b08": "Añadir preajuste"
 }
