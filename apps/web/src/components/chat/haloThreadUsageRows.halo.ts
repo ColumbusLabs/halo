@@ -125,34 +125,50 @@ export interface HaloUsageProviderCard {
   readonly checkedAt: string | null;
 }
 
-/** One card per provider with limits to draw, the thread's own first. */
-export function haloUsageProviders(input: {
+interface HaloUsageProvidersInput {
   readonly currentInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly now: number;
-  readonly driverOrder: readonly ServerProvider["driver"][];
-}): HaloUsageProviderCard[] {
-  const { currentInstanceId, model, providers, sources, now, driverOrder } = input;
+}
+
+function resolveProviderUsage(provider: ServerProvider, input: HaloUsageProvidersInput) {
+  const { currentInstanceId, model, providers, sources, now } = input;
+  const resolved = resolveThreadDetailsLimits(
+    provider.instanceId,
+    provider.instanceId === currentInstanceId ? model : null,
+    providers,
+    sources,
+    now,
+  );
+  const rows = haloUsageRows(resolved, resolveThreadHttpQuotas(provider.instanceId, sources), now);
+  const checkedAt = resolved?.kind === "instance" ? resolved.limits.checkedAt : null;
+  return { rows, checkedAt };
+}
+
+/**
+ * Whether any enabled provider's reading is too old to compare with the clock, including one whose
+ * windows have all reset since and so draws no card.
+ */
+export function haloUsageReadingsOutdated(input: HaloUsageProvidersInput): boolean {
+  return input.providers.some((provider) => {
+    if (provider.enabled === false) return false;
+    const { checkedAt } = resolveProviderUsage(provider, input);
+    return checkedAt !== null && haloUsageOutdated(checkedAt, input.now);
+  });
+}
+
+/** One card per provider with limits to draw, the thread's own first. */
+export function haloUsageProviders(
+  input: HaloUsageProvidersInput & { readonly driverOrder: readonly ServerProvider["driver"][] },
+): HaloUsageProviderCard[] {
+  const { currentInstanceId, providers, driverOrder } = input;
   const cards = providers.flatMap((provider): HaloUsageProviderCard[] => {
     if (provider.enabled === false) return [];
-    const resolved = resolveThreadDetailsLimits(
-      provider.instanceId,
-      provider.instanceId === currentInstanceId ? model : null,
-      providers,
-      sources,
-      now,
-    );
-    const rows = haloUsageRows(
-      resolved,
-      resolveThreadHttpQuotas(provider.instanceId, sources),
-      now,
-    );
+    const { rows, checkedAt } = resolveProviderUsage(provider, input);
     const ringRow = haloUsageRingRow(rows);
-    if (!ringRow) return [];
-    const checkedAt = resolved?.kind === "instance" ? resolved.limits.checkedAt : null;
-    return [{ provider, rows, ringRow, checkedAt }];
+    return ringRow ? [{ provider, rows, ringRow, checkedAt }] : [];
   });
 
   const isCurrent = (provider: ServerProvider) => provider.instanceId === currentInstanceId;

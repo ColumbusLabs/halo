@@ -20,8 +20,8 @@ import { AnimatedHeight } from "../AnimatedHeight";
 import { PROVIDER_PRESENTATION, PROVIDER_ORDER } from "../usage/usageProviders";
 import {
   type HaloUsageRow,
-  haloUsageOutdated,
   haloUsageProviders,
+  haloUsageReadingsOutdated,
   haloUsageReserve,
   haloUsageTone,
 } from "./haloThreadUsageRows.halo";
@@ -53,17 +53,9 @@ export function HaloThreadUsageCard({
   const { providerInstanceId, model, providers, sources } = usage;
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const cards = haloUsageProviders({
-    currentInstanceId: providerInstanceId,
-    model,
-    providers,
-    sources,
-    now,
-    driverOrder: DRIVER_ORDER,
-  });
-  const outdated = cards.some(
-    (card) => card.checkedAt !== null && haloUsageOutdated(card.checkedAt, now),
-  );
+  const usageInput = { currentInstanceId: providerInstanceId, model, providers, sources, now };
+  const cards = haloUsageProviders({ ...usageInput, driverOrder: DRIVER_ORDER });
+  const outdated = haloUsageReadingsOutdated(usageInput);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -77,13 +69,13 @@ export function HaloThreadUsageCard({
     );
   }, [environmentId, outdated, refreshProviders]);
 
-  if (
-    cards.length === 0 &&
-    !resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now) &&
-    resolveThreadHttpQuotas(providerInstanceId, sources).length === 0
-  ) {
-    return null;
-  }
+  // The thread's provider keeps the plain block when it draws no card: it explains limits that
+  // need permission or could not be read.
+  const currentFallback =
+    !cards.some((card) => card.provider.instanceId === providerInstanceId) &&
+    (resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now) !== null ||
+      resolveThreadHttpQuotas(providerInstanceId, sources).length > 0);
+  if (cards.length === 0 && !currentFallback) return null;
 
   return (
     // Counts as card content, so "Choose what to show" stays away while usage is up.
@@ -93,28 +85,20 @@ export function HaloThreadUsageCard({
       className="border-border/65 [div:has([data-thread-details-block]:not(:empty))~&]:border-t"
     >
       <AnimatedHeight>
-        {cards.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {cards.map(({ provider, rows, ringRow, checkedAt }, index) => (
-              <UsageCard
-                key={provider.instanceId}
-                headingId={
-                  index === 0
-                    ? "thread-details-usage-heading"
-                    : `thread-details-usage-heading-${index}`
-                }
-                provider={provider}
-                ringRow={ringRow}
-                rows={density === "full" ? rows : density === "compact" ? [ringRow] : []}
-                checkedAt={checkedAt}
-                now={now}
-              />
-            ))}
-          </div>
-        ) : (
-          // Limits that need permission, or could not be read, keep the plain block.
-          <ThreadDetailsUsage {...usage} environmentId={environmentId} />
-        )}
+        <div className="flex flex-col gap-2">
+          {cards.map(({ provider, rows, ringRow, checkedAt }) => (
+            <UsageCard
+              key={provider.instanceId}
+              headingId={`thread-details-usage-heading-${provider.instanceId}`}
+              provider={provider}
+              ringRow={ringRow}
+              rows={density === "full" ? rows : density === "compact" ? [ringRow] : []}
+              checkedAt={checkedAt}
+              now={now}
+            />
+          ))}
+          {currentFallback ? <ThreadDetailsUsage {...usage} environmentId={environmentId} /> : null}
+        </div>
       </AnimatedHeight>
     </div>
   );
