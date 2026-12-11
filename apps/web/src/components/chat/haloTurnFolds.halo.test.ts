@@ -1,0 +1,181 @@
+import { MessageId, RunId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vite-plus/test";
+
+import type { TimelineEntry } from "../../session-logic";
+import {
+  deriveMessagesTimelineRows,
+  timelineTurnFoldRunIdsByEntryId,
+  type MessagesTimelineRow,
+} from "./MessagesTimeline.logic";
+
+const runId = RunId.make("turn-1");
+const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+
+function message(
+  id: string,
+  role: "user" | "assistant",
+  second: number,
+  endedSecond = second,
+  streaming = false,
+): TimelineEntry {
+  return {
+    id,
+    kind: "message",
+    createdAt: at(second),
+    message: {
+      id: MessageId.make(id),
+      role,
+      text: id,
+      runId: role === "user" ? null : runId,
+      createdAt: at(second),
+      updatedAt: at(endedSecond),
+      streaming,
+    },
+  };
+}
+
+function tool(id: string, second: number, endedSecond = second): TimelineEntry {
+  return {
+    id,
+    kind: "work",
+    createdAt: at(second),
+    entry: {
+      id,
+      createdAt: at(second),
+      runId,
+      label: "Ran command",
+      tone: "tool",
+      itemType: "command_execution",
+      toolLifecycleStatus: "completed",
+      projectedItem: {
+        item: {
+          type: "command_execution",
+          status: "completed",
+          completedAt: DateTime.makeUnsafe(at(endedSecond)),
+        },
+      } as never,
+    },
+  };
+}
+
+function rows(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+  options: {
+    expandedRunIds?: ReadonlySet<RunId>;
+    toolCallVisibility?: "zen";
+  } = {},
+): MessagesTimelineRow[] {
+  return deriveMessagesTimelineRows({
+    timelineEntries,
+    isWorking: false,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+    ...options,
+  });
+}
+
+const ids = (derived: ReadonlyArray<MessagesTimelineRow>) => derived.map((row) => row.id);
+const folds = (derived: ReadonlyArray<MessagesTimelineRow>) =>
+  derived.flatMap((row) => (row.kind === "turn-fold" ? [[String(row.runId), row.label]] : []));
+
+const turn = [
+  message("user", "user", 0),
+  tool("read", 1, 2),
+  message("plan", "assistant", 3, 4),
+  tool("edit", 5, 34),
+  message("progress", "assistant", 35, 36),
+  tool("test", 37, 46),
+  message("final", "assistant", 47, 50),
+];
+
+describe("Halo turn folds", () => {
+  it("keeps every reply on screen and gives each stretch of work its own row", () => {
+    expect(ids(rows(turn))).toEqual([
+      "user",
+      "turn-fold:turn-1",
+      "plan",
+      "turn-fold:turn-1:reply:plan",
+      "progress",
+      "turn-fold:turn-1:reply:progress",
+      "final",
+    ]);
+    // The first row keeps the whole turn's time; later rows time their own work.
+    expect(folds(rows(turn))).toEqual([
+      ["turn-1", "Worked for 50s"],
+      ["turn-1:reply:plan", "Worked for 30s"],
+      ["turn-1:reply:progress", "Worked for 10s"],
+    ]);
+  });
+
+  it("opens one stretch of work at a time", () => {
+    const opened = rows(turn, { expandedRunIds: new Set([RunId.make("turn-1:reply:plan")]) });
+    expect(ids(opened)).toContain("edit");
+    expect(ids(opened)).not.toContain("read");
+    expect(ids(opened)).not.toContain("test");
+  });
+
+  it("adds no row above a reply that opens the turn", () => {
+    const opening = [
+      message("user", "user", 0),
+      message("plan", "assistant", 1, 2),
+      tool("read", 3, 4),
+      message("progress", "assistant", 5, 6),
+      tool("edit", 7, 18),
+      message("final", "assistant", 19, 20),
+    ];
+    expect(ids(rows(opening))).toEqual([
+      "user",
+      "plan",
+      "turn-fold:turn-1",
+      "progress",
+      "turn-fold:turn-1:reply:progress",
+      "final",
+    ]);
+    expect(folds(rows(opening))).toEqual([
+      ["turn-1", "Worked for 20s"],
+      ["turn-1:reply:progress", "Worked for 12s"],
+    ]);
+  });
+
+  it("adds no row between replies that have no work between them", () => {
+    const entries = [
+      message("user", "user", 0),
+      tool("read", 1),
+      message("plan", "assistant", 2),
+      message("more", "assistant", 3),
+      message("final", "assistant", 4),
+    ];
+    expect(ids(rows(entries))).toEqual(["user", "turn-fold:turn-1", "plan", "more", "final"]);
+  });
+
+  it("leaves a turn of replies alone unfolded", () => {
+    const entries = [
+      message("user", "user", 0),
+      message("plan", "assistant", 2),
+      message("final", "assistant", 4),
+    ];
+    expect(ids(rows(entries))).toEqual(["user", "plan", "final"]);
+  });
+
+  it("does not fold a turn that is still streaming", () => {
+    const streaming = [...turn.slice(0, -1), message("final", "assistant", 47, 47, true)];
+    expect(folds(rows(streaming))).toEqual([]);
+  });
+
+  it("leaves zen as the final answer alone", () => {
+    expect(ids(rows(turn, { toolCallVisibility: "zen" }))).toEqual(["user", "final"]);
+  });
+
+  it("reports the row that hides each entry, so find and citations open it", () => {
+    const byEntry = timelineTurnFoldRunIdsByEntryId({
+      timelineEntries: turn,
+      latestRun: null,
+      runningRunId: null,
+      isWorking: false,
+    });
+    expect(
+      ["read", "edit", "test", "plan", "final"].map((id) => byEntry.get(id)?.toString()),
+    ).toEqual(["turn-1", "turn-1:reply:plan", "turn-1:reply:progress", undefined, undefined]);
+  });
+});

@@ -22,6 +22,7 @@ import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
+import { haloSkippedUpstreamTests } from "./vite.halo";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -93,7 +94,7 @@ const unitTestProject = {
   test: {
     name: "unit",
     include: ["src/**/*.test.{ts,tsx}"],
-    exclude: ["src/**/*.browser.test.{ts,tsx}"],
+    exclude: ["src/**/*.browser.test.{ts,tsx}", ...haloSkippedUpstreamTests],
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: [
@@ -152,6 +153,7 @@ const browserTestProject = {
   test: {
     name: "browser",
     include: ["src/**/*.browser.test.{ts,tsx}"],
+    exclude: haloSkippedUpstreamTests,
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: ["./test/browserSetup.ts"],

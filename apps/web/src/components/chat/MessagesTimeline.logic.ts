@@ -88,6 +88,7 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { isHostPath } from "@t3tools/shared/path";
+import { haloEveryAssistantReplyEntryIds, haloSplitTurnFoldsAtReplies } from "./haloTurnFolds.halo";
 
 export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
@@ -514,14 +515,14 @@ export function resolveTimelineMinimapNavigationInteractive(collapsedWidth: numb
   return collapsedWidth >= TIMELINE_MINIMAP_NAVIGATION_REACH;
 }
 
-function computeElapsedMs(startIso: string, endIso: string): number | null {
+export function computeElapsedMs(startIso: string, endIso: string): number | null {
   const start = Date.parse(startIso);
   const end = Date.parse(endIso);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
   return Math.max(0, end - start);
 }
 
-function maxIsoTimestamp(a: string | null, b: string | null): string | null {
+export function maxIsoTimestamp(a: string | null, b: string | null): string | null {
   if (a === null) return b;
   if (b === null) return a;
   const aMs = Date.parse(a);
@@ -810,7 +811,7 @@ function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<Timeli
   return new Set(lastAssistantMessageIdByResponseKey.values());
 }
 
-interface TurnFold {
+export interface TurnFold {
   runId: RunId;
   anchorEntryId: string;
   createdAt: string;
@@ -1019,7 +1020,7 @@ export function timelineEntryStartsResponse(entry: TimelineEntry): boolean {
   );
 }
 
-function timelineEntryEnd(entry: TimelineEntry): string {
+export function timelineEntryEnd(entry: TimelineEntry): string {
   if (entry.kind === "message") return entry.message.updatedAt;
   // Work cut short by Stop or a restart ends when it stopped, not when it started.
   const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
@@ -1029,7 +1030,7 @@ function timelineEntryEnd(entry: TimelineEntry): string {
   return maxIsoTimestamp(entry.createdAt, DateTime.formatIso(item.completedAt)) ?? entry.createdAt;
 }
 
-function timelineEntryIsCompaction(entry: TimelineEntry): boolean {
+export function timelineEntryIsCompaction(entry: TimelineEntry): boolean {
   return entry.kind === "work" && entry.entry.sourceActivityKind === "context-compaction";
 }
 
@@ -1344,6 +1345,7 @@ function deriveTurnFolds(input: {
   const { groupsByRunId, runlessKey } =
     input.turnGroups ?? groupTimelineEntriesByTurn(input.timelineEntries);
 
+  const haloReplyEntryIds = haloEveryAssistantReplyEntryIds(input.timelineEntries);
   const foldsByAnchorEntryId = new Map<string, TurnFold>();
   for (const [runId, group] of groupsByRunId) {
     if (
@@ -1382,7 +1384,8 @@ function deriveTurnFolds(input: {
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
         input.liveSubagentEntryIds.has(entry.id) ||
-        input.retainedAssistantReplyEntryIds.has(entry.id)
+        input.retainedAssistantReplyEntryIds.has(entry.id) ||
+        haloReplyEntryIds.has(entry.id)
       ) {
         continue;
       }
@@ -1484,7 +1487,7 @@ function deriveTurnFolds(input: {
       });
     }
   }
-  return foldsByAnchorEntryId;
+  return haloSplitTurnFoldsAtReplies(foldsByAnchorEntryId, input.timelineEntries, input.resolve);
 }
 
 function attachTrailingToolGroupsToAssistant(
