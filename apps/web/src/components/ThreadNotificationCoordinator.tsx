@@ -45,6 +45,7 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import { haloThreadNotificationText } from "./threadNotificationText.halo";
+import { haloWithLatestReply } from "../state/haloLatestReply.halo";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
@@ -181,6 +182,7 @@ export function startThreadNotifications(
     environmentId: EnvironmentId,
     state: NotificationState,
     kind: ThreadNotificationKind,
+    reply?: string | null,
   ) => {
     const { thread, status } = state;
     if (
@@ -209,6 +211,7 @@ export function startThreadNotifications(
       status,
       statusTitle,
       thread,
+      reply,
       projectTitle: registry
         .get(environmentProjects.projectsAtom)
         .find(
@@ -393,7 +396,11 @@ export function startThreadNotifications(
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
-        if (state) present(environmentId, state, kind);
+        if (!state) return;
+        if (kind !== "completion") return present(environmentId, state, kind);
+        haloWithLatestReply(registry, environmentId, threadId, (reply) =>
+          present(environmentId, state, kind, reply),
+        );
       }),
     };
     let threads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;

@@ -60,6 +60,12 @@ describe("Halo usage card rows", () => {
     expect(haloUsageReserve(row!)).toBeNull();
   });
 
+  it("rings the week once an exhausted session has reset", () => {
+    const spent = { ...session, usedPercent: 100, resetsAt: "2026-10-30T11:00:00.000Z" };
+    const rows = haloUsageRows(instance({ windows: [weekly, spent] }), [], now);
+    expect(haloUsageRingRow(rows)?.kind).toBe("weekly");
+  });
+
   it.each([
     { case: "wait for permission", limits: { needsUsageAccess: true as const } },
     { case: "could not be read", limits: { unavailable: { reason: "probeFailed" as const } } },

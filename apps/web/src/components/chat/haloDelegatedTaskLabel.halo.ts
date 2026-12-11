@@ -45,7 +45,10 @@ export function haloDelegatedTaskId(item: OrchestrationV2TurnItem | undefined) {
  */
 export function haloDelegatedTaskLabel(
   item: OrchestrationV2TurnItem,
-  task: Pick<OrchestrationV2Subagent, "driver" | "model" | "modelSelection" | "remoteChild">,
+  task: Pick<
+    OrchestrationV2Subagent,
+    "driver" | "model" | "modelSelection" | "executedModel" | "remoteChild"
+  >,
   provider: Pick<ServerProvider, "driver" | "models"> | undefined,
   resolve: MessageResolver,
 ): HaloDelegatedTaskLabel | null {
@@ -55,7 +58,8 @@ export function haloDelegatedTaskLabel(
   const driver = provider?.driver ?? (task.remoteChild === undefined ? task.driver : undefined);
   if (driver === undefined) return null;
   const { modelLabel, modelSlug } = resolveSubagentMetadata(
-    { model: task.model, modelSelection: task.modelSelection, provider },
+    // The model the provider reported running beats the one asked for.
+    { model: task.executedModel ?? task.model, modelSelection: task.modelSelection, provider },
     resolve,
   );
   const model = modelSlug === null ? providerClients.get(driver)?.label : modelLabel;

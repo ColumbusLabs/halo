@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -10,6 +11,7 @@ import {
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import { fileContextReference } from "../../lib/composerContextRecords";
 import { reconcileAttachmentContextReferences } from "./composerContextUndo";
+import { importPastedComposerText } from "../composerInlineTokenPaste";
 import { isHaloStripOnlyMedia } from "./haloComposerMedia.halo";
 
 const file = (id: string, name: string, mimeType: string): ComposerFileAttachment => ({
@@ -107,5 +109,47 @@ describe("unchipped media", () => {
     );
     expect(draft?.files.map((attached) => attached.id)).toEqual([video.id, document.id]);
     expect(collectInlineContextIds(draft?.prompt ?? "")).toEqual(documentOnly);
+  });
+});
+
+describe("pasting a copied message", () => {
+  const record = (id: string, name: string, mimeType: string) => ({
+    version: 1 as const,
+    kind: "file" as const,
+    contextId: ComposerContextId.make(`file-${id}`),
+    label: name,
+    attachmentId: id,
+    name,
+    mimeType,
+    sizeBytes: 3,
+  });
+  const clip = record("clip", "Screen Recording.mov", "video/quicktime");
+  const report = record("report", "report.pdf", "application/pdf");
+  const reference = (entry: ReturnType<typeof record>) => formatComposerContextReference(entry);
+  const paste = (text: string, records: ReadonlyArray<ReturnType<typeof record>>) =>
+    importPastedComposerText(
+      {
+        text,
+        context: {
+          version: 1,
+          source: { environmentId: EnvironmentId.make("env-1") },
+          records,
+        },
+      },
+      (fragment) =>
+        new Map(
+          fragment.records.flatMap((entry) =>
+            typeof entry === "object" && entry !== null && "contextId" in entry
+              ? [[String(entry.contextId), String(entry.contextId)] as const]
+              : [],
+          ),
+        ),
+    );
+
+  it("stages a video without writing its chip into the prompt", () => {
+    expect(paste(reference(clip), [clip])).toBe("");
+    expect(paste(`Look ${reference(clip)} and ${reference(report)}`, [clip, report])).toBe(
+      `Look  and ${reference(report)}`,
+    );
   });
 });
