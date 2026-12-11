@@ -94,6 +94,7 @@ import {
   resolvePreferredThreadWorktreePath,
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
+import { threadCommitPush } from "./threadCommitPush.halo";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { draftRouteIdentity } from "./thread-route-state";
@@ -1522,6 +1523,34 @@ function ThreadRouteContent(
     selectedThreadCreation?.message.creation?.workspaceMode === "worktree" ||
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
+  const commitPush = threadCommitPush({
+    status: requiresWorktreePath && !selectedThreadWorktreePath ? null : rootStatus,
+    completedAt: composer.selectedThreadActivityRun?.completedAt ?? null,
+    canWrite:
+      detailLive && routeConnectionState === "connected" && gitActions.canWriteSourceControl,
+    busy:
+      composer.activeThreadBusy ||
+      composer.activeWorkStartedAt !== null ||
+      composer.isCompacting ||
+      composer.selectedThreadDetailBehindShell ||
+      creationState !== null ||
+      gitState.gitOperationLabel !== null ||
+      requests.activePendingApproval !== null ||
+      requests.activePendingUserInput !== null,
+  });
+  const handleCommitPush = () => {
+    if (!commitPush) return;
+    const { action, expectedBranch, confirm } = commitPush;
+    if (confirm) {
+      navigation.navigate("GitConfirm", {
+        environmentId: String(environmentId),
+        threadId: String(threadId),
+        confirmAction: action,
+      });
+      return;
+    }
+    void gitActions.onRunSelectedThreadGitAction({ action, expectedBranch });
+  };
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
   return (
     <>
@@ -1569,6 +1598,8 @@ function ThreadRouteContent(
         selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
         selectedThreadDetailRef={selectedThreadDetailRef}
         changeSummary={changeSummary}
+        commitPushAction={commitPush?.action}
+        onCommitPush={handleCommitPush}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
         contentPresentation={contentPresentation}
         syncing={syncingMessages}

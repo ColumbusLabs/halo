@@ -278,6 +278,8 @@ export interface ThreadDetailScreenProps {
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly changeSummary?: ThreadChangeSummary | null;
+  readonly commitPushAction?: "commit_push" | "push";
+  readonly onCommitPush?: () => void;
   readonly onOpenAgentsInspector?: () => void;
   readonly contentPresentation: ThreadContentPresentation;
   /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
@@ -1056,9 +1058,19 @@ function ThreadDetailBody(
     }
     return null;
   })();
+  const commitPush =
+    props.commitPushAction &&
+    props.onCommitPush &&
+    !props.draftMode &&
+    contentPresentationKind === "ready" &&
+    !props.missingWorkspace &&
+    !props.queuedRunEdit
+      ? { action: props.commitPushAction, onPress: props.onCommitPush }
+      : null;
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
+    commitPush !== null ||
     queuedCount > 0 ||
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
@@ -1942,6 +1954,7 @@ function ThreadDetailBody(
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
+                    commitPush={commitPush}
                     extensionStatus={
                       floatingStatus !== null && floatingStatus.kind === "goal"
                         ? extensionStatus
