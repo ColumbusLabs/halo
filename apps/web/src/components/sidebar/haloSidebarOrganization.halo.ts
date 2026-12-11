@@ -268,15 +268,6 @@ export function haloProjectRows(
   ) => {
     if (group.length === 0 && pinnedChats.length === 0) return;
     rows.push({ type: "section", key: `section:${name}`, section: name, expanded: null });
-    rows.push(
-      ...chatRows({
-        groupKey: `section:${name}`,
-        projectKey: null,
-        threads: pinnedChats,
-        expanded: true,
-        options: input,
-      }),
-    );
     for (const project of group) {
       const chats = newestFirst(chatsByProject.get(project.key) ?? []);
       const expanded = input.expandedProjects.has(project.key);
@@ -309,6 +300,15 @@ export function haloProjectRows(
         rows.push(threadRow(history.openChat.thread, project.key));
       }
     }
+    rows.push(
+      ...chatRows({
+        groupKey: `section:${name}`,
+        projectKey: null,
+        threads: pinnedChats,
+        expanded: true,
+        options: input,
+      }),
+    );
   };
   section(
     "pinned",
@@ -390,6 +390,7 @@ export function haloChronologicalRows(
     readonly chats: ReadonlyArray<EnvironmentThreadShell>;
     readonly now: Date;
     readonly prioritize: boolean;
+    readonly pinnedProjectKeys?: readonly string[];
     readonly collapsedSections: ReadonlySet<string>;
     readonly lastVisitedAt?: ((thread: EnvironmentThreadShell) => string | undefined) | undefined;
     readonly history?: HaloSidebarHistory | undefined;
@@ -411,10 +412,22 @@ export function haloChronologicalRows(
     section: "pinned" | "priority",
     threads: ReadonlyArray<EnvironmentThreadShell>,
   ) => {
-    if (threads.length === 0) return;
+    const shortcuts = section === "pinned" ? (input.pinnedProjectKeys ?? []) : [];
+    if (threads.length === 0 && shortcuts.length === 0) return;
     const key = `section:${section}`;
     const expanded = !input.collapsedSections.has(key);
     rows.push({ type: "section", key, section, expanded });
+    if (expanded) {
+      for (const projectKey of shortcuts) {
+        rows.push({
+          type: "project",
+          key: `project:${projectKey}`,
+          projectKey,
+          expanded: false,
+          chats: [],
+        });
+      }
+    }
     rows.push(
       ...chatRows({
         groupKey: key,

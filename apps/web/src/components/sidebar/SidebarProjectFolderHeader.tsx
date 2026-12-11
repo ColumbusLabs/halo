@@ -1,17 +1,18 @@
+import { HaloProjectIcon } from "./HaloProjectIcon.halo";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
+import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { cn } from "~/lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -34,14 +35,10 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
-/**
- * A project folder in the boring sidebar. It reads like a shelf header: a trailing
- * count and chevron, with the count only while closed and a status dot whenever hidden
- * threads need you.
- */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
+  scoped?: boolean | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
@@ -70,16 +67,14 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         })),
       )
     : null;
-  const hasCount = collapsed && hiddenThreads.length > 0;
+  const shortcut = props.scoped !== undefined;
   return (
-    <li
-      data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
-    >
+    <li data-testid="sidebar-project-folder" className="group/project-folder relative list-none">
       <button
         type="button"
         data-sidebar-row={rowId}
-        aria-expanded={!collapsed}
+        aria-expanded={shortcut ? undefined : !collapsed}
+        aria-pressed={props.scoped}
         onClick={() => props.onToggle(group)}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -89,45 +84,35 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
-        className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-[33px] w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) ps-2.5 pe-9 text-left aria-pressed:bg-sidebar-row-hover outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ProjectFavicon
+        <HaloProjectIcon
           project={group}
+          expanded={shortcut ? props.scoped === true : !collapsed}
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
           className="size-4 shrink-0"
         />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90">
+        <span className="min-w-0 flex-1 truncate text-(length:--halo-sidebar-font-size) font-normal text-sidebar-foreground/90">
           {group.displayName}
         </span>
         {dot ? (
-          <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
+          <>
+            {dot === "working" ? (
+              <HaloWorkingStatusIcon className="size-3" />
+            ) : (
+              <span className={cn("size-2 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])} />
+            )}
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
-          </span>
+          </>
         ) : null}
-        {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
-        <span
-          className={cn(
-            "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
-            !hasCount &&
-              "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
-          )}
-        >
-          {hasCount ? (
-            <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {hiddenThreads.length}
-            </span>
-          ) : null}
-        </span>
-        <ChevronDownIcon
-          aria-hidden
-          className={cn(
-            "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
-            collapsed && "-rotate-90",
-          )}
-        />
       </button>
-      {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      <span
+        className={cn(
+          "absolute inset-y-0 end-1 flex items-center",
+          !group.pinned &&
+            "opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
+        )}
+      >
         <SharedTooltipTrigger
           render={
             <Button

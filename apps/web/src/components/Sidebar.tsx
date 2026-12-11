@@ -137,6 +137,8 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { isHaloProject } from "./sidebar/HaloProjectIcon.halo";
+import { HaloSidebarIconPicker } from "./sidebar/HaloSidebarIconPicker.halo";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
@@ -1300,6 +1302,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   const { canPinProjectGroup: canPinProject, setProjectGroupPinned } = useProjectPin();
+  const operableEnvironments = useEnvironmentsWithScope(
+    connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
+    AuthOrchestrationOperateScope,
+  );
+  const [iconProjectKey, setIconProjectKey] = useState<string | null>(null);
+  const iconProject =
+    iconProjectKey === null
+      ? undefined
+      : projectGroups.find((group) => group.projectKey === iconProjectKey);
+  const canChooseIcon = (group: SidebarProjectSnapshot) =>
+    !group.memberProjects.some(isHaloProject) &&
+    group.memberProjects.every((member) => operableEnvironments.has(member.environmentId));
+  if (iconProjectKey !== null && (!iconProject || !canChooseIcon(iconProject)))
+    setIconProjectKey(null);
   const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
     const [entry] = buildSidebarProjectPickerEntries({
@@ -1333,6 +1349,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : { id: "pin", label: gt`Pin project`, icon: "pin" },
                   ]
                 : []),
+              ...(canChooseIcon(group) ? [{ id: "choose-icon", label: gt`Choose icon` }] : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
             ],
             position,
@@ -1350,6 +1367,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "pin":
           case "unpin":
             setProjectGroupPinned(group, clicked.value === "pin");
+            return;
+          case "choose-icon":
+            setIconProjectKey(group.projectKey);
             return;
           case "project-settings":
             openProjectSettings(group);
@@ -1445,6 +1465,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Halo shows no group outlines, so an unpinned group member stays with the other chats.
   const haloPinnedThreads = pinnedThreads.filter((thread) => thread.pinnedAt != null);
   const haloChats = useHaloSidebarChats({
+    pinCandidates: scopeGroups,
     projects:
       scopedProjectGroups.length === 0
         ? [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
@@ -2426,10 +2447,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState === null
       ? NO_DRAGGED_ORDER
       : resolveDraggedSettledOrder(dragState, threadByKey, settledThreads);
-  const operableEnvironments = useEnvironmentsWithScope(
-    connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
-    AuthOrchestrationOperateScope,
-  );
   const reorderableKeys = new Set(
     [...draggableThreadKeys].filter((key) => {
       const thread = threadByKey.get(key);
@@ -3578,6 +3595,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {iconProject ? (
+        <HaloSidebarIconPicker group={iconProject} onClose={() => setIconProjectKey(null)} />
+      ) : null}
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
@@ -3603,6 +3623,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   />
                 </>
               }
+              onScheduledTasks={() => {
+                if (isMobile) setOpenMobile(false);
+                void router.navigate({ to: "/settings/scheduled-tasks" });
+              }}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -3956,6 +3980,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <HaloSidebarChats
                           key="halo-chats"
                           chats={haloChats}
+                          scopedKey={
+                            scopedProjectGroups.length === 1
+                              ? scopedProjectGroups[0]?.projectKey
+                              : undefined
+                          }
+                          onScope={setProjectScopeKeys}
                           renderThread={(thread, folderRow, navigationHeading) =>
                             renderThreadRow(
                               thread,

@@ -15611,7 +15611,6 @@
   "2d88cd7fbd517a40": "Reset panel animations to default",
   "8e7e8ecec78893de": "Reset environment identification to default",
   "1c5bd1c48e01c189": "Environment identification",
-  "505798f02721ab9f": "Keep branch and worktree controls below the composer after a thread starts.",
   "ce581268956c79c1": "Reset composer context to default",
   "b5b841f1f227da08": "Keep composer context visible in active threads",
   "23b9335e655cc1be": "Unarchive",
@@ -21131,6 +21130,7 @@
   "fb3e47fd490abb12": "Clear thread search",
   "dc86c8aff6df73a3": ["New thread in current project: Shift+click (", ["shortcut"], ")"],
   "632c589328065f7f": "New thread in current project: Shift+click",
+  "a959d634705a5dc5": "New chat",
   "0470729a34dd357e": [
     "Using ",
     ["usage"],
@@ -21799,6 +21799,7 @@
   "5adbe01453656c71": "Usage period",
   "8751a5e7387b6e20": "Usage metric",
   "5261e23d30fab800": "Refresh limits",
+  "e0bf7ddf3dafc54b": "Copy full path",
   "956bbf714c7aa12a": "Refresh usage",
   "d2da9b34a4ad54f6": "Connect an environment to see limits.",
   "7c77c69eb7aa0d05": "Connect an environment to see usage.",

@@ -318,7 +318,7 @@ describe("sidebar render isolation", () => {
     expect(jumpLabelsSince(beforeRelease)).toEqual([]);
   });
 
-  it("virtualizes a large projects menu, isolates thread rows, and defers offscreen and flyby favicons", async () => {
+  it("virtualizes projects without loading favicons or re-rendering thread rows", async () => {
     using stack = new DisposableStack();
     const style = document.createElement("style");
     style.textContent = appCss;
@@ -328,7 +328,6 @@ describe("sidebar render isolation", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
-    // The project view draws a folder icon per project, which this counts as menu requests.
     showHaloView("chronological");
 
     const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
@@ -378,15 +377,6 @@ describe("sidebar render isolation", () => {
     );
     await expect.element(screen.getByText("Thread 3").first()).toBeInTheDocument();
 
-    const requestedMenuProjectCwds = () =>
-      new Set(
-        vi
-          .mocked(projectFaviconUrlAtom)
-          .mock.calls.map(([target]) => target.cwd)
-          .filter((cwd) => cwd !== projects[0]!.workspaceRoot),
-      );
-    expect(requestedMenuProjectCwds().size).toBe(0);
-
     const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
     const beforeOpen = rowRenders();
     await userEvent.click(screen.getByRole("combobox", { name: "Projects", exact: true }));
@@ -397,13 +387,12 @@ describe("sidebar render isolation", () => {
       const items = document.querySelectorAll('[data-slot="combobox-item"]');
       expect(items.length).toBeGreaterThan(0);
       expect(items.length).toBeLessThan(35);
-      expect(requestedMenuProjectCwds().size).toBeGreaterThan(0);
     });
     expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
 
     const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
     expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
-    expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
+    expect(projectFaviconUrlAtom).not.toHaveBeenCalled();
 
     // Highlight an early option via keyboard before manually scrolling far away;
     // aria-activedescendant must keep resolving to that same mounted option.
@@ -431,13 +420,13 @@ describe("sidebar render isolation", () => {
     });
 
     await vi.waitFor(() => {
-      const hasDeepLoaded = Array.from(requestedMenuProjectCwds()).some((cwd) => {
-        const match = /^\/projects\/project-(\d+)$/.exec(cwd);
-        return match !== null && Number(match[1]) >= 65;
-      });
-      expect(hasDeepLoaded).toBe(true);
+      expect(
+        Array.from(document.querySelectorAll('[data-slot="combobox-item"]')).some(
+          (item) => Number(/project-(\d+)/.exec(item.textContent ?? "")?.[1]) >= 65,
+        ),
+      ).toBe(true);
     });
-    expect(requestedMenuProjectCwds().has("/projects/project-030")).toBe(false);
+    expect(projectFaviconUrlAtom).not.toHaveBeenCalled();
     expect(searchInputEl.getAttribute("aria-activedescendant")).toBe(activeIdBeforeScroll);
     const activeOptionAfterScroll = document.getElementById(activeIdBeforeScroll);
     expect(activeOptionAfterScroll).not.toBeNull();
@@ -464,8 +453,7 @@ describe("sidebar render isolation", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
     const reopenedSearch = page.getByPlaceholder("Search projects...");
     await expect.element(page.getByText("project-095")).toBeVisible();
-    await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
-    expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
+    expect(projectFaviconUrlAtom).not.toHaveBeenCalled();
 
     await userEvent.type(reopenedSearch, "project-001");
     await expect.element(page.getByText("project-001")).toBeVisible();
@@ -728,8 +716,8 @@ async function useDesktopViewport() {
 
 // Halo draws no cards: a chat outside a project folder is one line, as one inside is.
 describe("sidebar thread rows", () => {
-  it("draws a working chat and a pinned one as one line with their status", async () => {
-    showHaloView("chronological");
+  it("keeps chat status and targets the pinned project when starting a chat from Priority", async () => {
+    showHaloView("priority");
     await using _viewport = await useDesktopViewport();
     const proj = project("t3code");
     const working = makeThreadFixture({
@@ -755,7 +743,13 @@ describe("sidebar thread rows", () => {
       hasPendingUserInput: true,
     });
 
-    vi.mocked(useProjects).mockReturnValue([proj]);
+    const startChat = vi.fn().mockResolvedValue(null);
+    const pin = {
+      ...project("release-radar"),
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+      projectIcon: { kind: "lucide", name: "calendar", color: "red" },
+    } as const;
+    vi.mocked(useProjects).mockReturnValue([proj, pin]);
     vi.mocked(useQuietThreadShells).mockReturnValue([working, pinned]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -763,7 +757,7 @@ describe("sidebar thread rows", () => {
       activeThread: null,
       defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
       defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
+      handleNewThread: startChat,
       routeDraftId: null,
       routeThreadRef: null,
     });
@@ -786,5 +780,19 @@ describe("sidebar thread rows", () => {
     expect(row("thread-working").textContent).toContain("Working");
     expect(row("thread-working").querySelector("[data-halo-working-dots]")).not.toBeNull();
     expect(row("thread-pinned").textContent).toContain("Input");
+    const shortcut = screen.getByRole("button", { name: "release-radar", exact: true });
+    await expect.element(shortcut).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "New thread in release-radar" }))
+      .toBeVisible();
+    await vi.waitFor(() =>
+      expect(shortcut.element().querySelector(".lucide-calendar")).not.toBeNull(),
+    );
+    await userEvent.click(shortcut);
+    await expect.element(shortcut).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(shortcut);
+    await expect.element(shortcut).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(screen.getByRole("button", { name: "New thread in release-radar" }));
+    expect(startChat).toHaveBeenCalledWith(scopeProjectRef(pin.environmentId, pin.id));
   });
 });

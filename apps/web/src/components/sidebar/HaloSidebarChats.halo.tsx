@@ -11,7 +11,7 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useGT, useLocale, plural, part } from "gt-react";
-import { BellIcon, ChevronDownIcon, EllipsisIcon, FolderIcon, HistoryIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, ListFilterIcon, FolderIcon, HistoryIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -23,7 +23,6 @@ import type { useOlderSettledShelf } from "../../state/olderSettledShelf";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import {
   chatsNeedingAgentDetail,
@@ -91,6 +90,7 @@ const agentRowsAtom = (() => {
 export interface HaloSidebarChatsInput {
   /** The project groups the sidebar's filter shows, pinned first. */
   readonly projects: ReadonlyArray<SidebarProjectSnapshot>;
+  readonly pinCandidates: readonly SidebarProjectSnapshot[];
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly pinnedThreads: ReadonlyArray<EnvironmentThreadShell>;
@@ -168,11 +168,15 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     keepVisible: (thread: EnvironmentThreadShell) => haloThreadKey(thread) === input.routeThreadKey,
     history: history.history,
   };
+  const shortcuts = byProject
+    ? []
+    : input.pinCandidates.filter((group) => group.pinned && !group.archived && !group.isScratch);
   const listRows: HaloListRow[] = byProject
     ? haloProjectRows({ ...options, projects, expandedProjects })
     : haloChronologicalRows({
         ...options,
         now: nowDate,
+        pinnedProjectKeys: shortcuts.map((group) => group.projectKey),
         prioritize: organization === "priority",
         collapsedSections,
         lastVisitedAt: (thread) =>
@@ -231,8 +235,9 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     routeRowThreadKey: input.routeThreadKey,
     threadByKey,
     threadKeys: [...threadByKey.keys()],
-    /** The project view lists its folders even with no chats in them. */
-    hasProjectRows: byProject && projects.some((project) => !project.standalone),
+    byProject,
+    hasProjectRows:
+      shortcuts.length > 0 || (byProject && projects.some((project) => !project.standalone)),
     layoutKey: rows.map((row) => row.key).join("\n"),
     /** Changes when something opens or closes, which moves rows that did not change. */
     expansionKey: rows
@@ -244,7 +249,9 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
             : "",
       )
       .join(),
-    groupByKey: new Map(input.projects.map((group) => [group.projectKey, group] as const)),
+    groupByKey: new Map(
+      [...input.projects, ...shortcuts].map((group) => [group.projectKey, group] as const),
+    ),
     toggleSection: (key: string) => {
       if (!collapsedSections.has(key) && showAll.has(key)) toggleShowAll(key);
       preferences.toggleSection(key);
@@ -323,6 +330,26 @@ function AgentRow(props: {
   );
 }
 
+function HaloSectionHeader({
+  children,
+  expanded,
+  accessory,
+  ...props
+}: ComponentProps<"button"> & { expanded: boolean; accessory?: ReactNode }) {
+  return (
+    <button
+      {...props}
+      type="button"
+      aria-expanded={expanded}
+      className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-normal text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <span className="truncate">{children}</span>
+      <ChevronDownIcon aria-hidden className={cn("size-3 shrink-0", !expanded && "-rotate-90")} />
+      {accessory}
+    </button>
+  );
+}
+
 export function HaloSidebarChats(props: {
   readonly chats: HaloSidebarChatsModel;
   /** Draws a chat row with the sidebar's own actions; `folderRow` marks one inside a folder. */
@@ -334,6 +361,8 @@ export function HaloSidebarChats(props: {
   readonly routeThreadKey: string | null;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
   readonly onToggleSnoozed: () => void;
+  readonly scopedKey: string | undefined;
+  readonly onScope: (keys: readonly string[]) => void;
   readonly onNewThreadInProject: (group: SidebarProjectSnapshot) => void;
   readonly onProjectContextMenu: ComponentProps<typeof SidebarProjectFolderHeader>["onContextMenu"];
 }) {
@@ -395,17 +424,17 @@ export function HaloSidebarChats(props: {
             className="mt-2 list-none first:mt-0"
           >
             {row.expanded === null ? (
-              <div className="flex h-7 items-center px-2 text-xs font-medium text-sidebar-muted-foreground">
+              <div className="flex h-8 items-center px-2.5 text-sm font-normal text-sidebar-muted-foreground">
                 {sectionLabels[row.section]}
               </div>
             ) : (
-              <CollapsibleSectionHeader
+              <HaloSectionHeader
                 data-sidebar-row={row.key}
                 expanded={row.expanded}
                 onClick={() => chats.toggleSection(row.key)}
               >
                 {sectionLabels[row.section]}
-              </CollapsibleSectionHeader>
+              </HaloSectionHeader>
             )}
           </li>
         );
@@ -417,19 +446,19 @@ export function HaloSidebarChats(props: {
             data-testid="halo-sidebar-date"
             className="mt-2 list-none first:mt-0"
           >
-            <CollapsibleSectionHeader
+            <HaloSectionHeader
               data-sidebar-row={row.key}
               expanded={row.expanded}
               onClick={() => chats.toggleSection(row.key)}
             >
               {dateLabel(row.bucket)}
-            </CollapsibleSectionHeader>
+            </HaloSectionHeader>
           </li>
         );
       case "snoozed":
         return (
           <li key={row.key} data-thread-selection-safe className="mt-2 list-none">
-            <CollapsibleSectionHeader
+            <HaloSectionHeader
               data-sidebar-row="shelf:snoozed"
               data-testid="sidebar-snoozed-shelf-toggle"
               expanded={row.expanded}
@@ -437,7 +466,7 @@ export function HaloSidebarChats(props: {
               accessory={<span className="font-normal tabular-nums">{row.count}</span>}
             >
               {gt({ context: "sidebar section" })`Snoozed`}
-            </CollapsibleSectionHeader>
+            </HaloSectionHeader>
           </li>
         );
       case "project": {
@@ -452,7 +481,11 @@ export function HaloSidebarChats(props: {
             group={group}
             collapsed={!row.expanded}
             hiddenThreads={row.expanded ? NO_THREADS : routeFiltered}
-            onToggle={(toggled) => chats.toggleProject(toggled.projectKey)}
+            scoped={chats.byProject ? undefined : props.scopedKey === group.projectKey}
+            onToggle={() => {
+              if (chats.byProject) chats.toggleProject(group.projectKey);
+              else props.onScope(props.scopedKey === group.projectKey ? [] : [group.projectKey]);
+            }}
             onNewThread={props.onNewThreadInProject}
             onContextMenu={props.onProjectContextMenu}
           />
@@ -553,7 +586,7 @@ export function HaloSidebarOrganizationMenu() {
   return (
     <Menu>
       <MenuTrigger render={<SidebarHeaderIconButton label={gt`Organize chats`} />}>
-        <EllipsisIcon />
+        <ListFilterIcon />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup
