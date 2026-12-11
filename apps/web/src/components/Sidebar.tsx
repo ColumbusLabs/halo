@@ -1994,7 +1994,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (members.length > 0)
       return members.map((member) => scopeThreadRef(member.environmentId, member.id));
     const selected = useThreadSelectionStore.getState().selectedThreadKeys;
-    const keys = selected.has(key) ? [...selected] : [key];
+    // Like the bulk menu, carry only selected rows the list still shows.
+    const keys = selected.has(key)
+      ? [...selected].filter(
+          (candidate) => candidate === key || threadByKeyRef.current.has(candidate),
+        )
+      : [key];
     return keys.flatMap((candidate) => {
       const ref = parseScopedThreadKey(candidate);
       return ref ? [ref] : [];

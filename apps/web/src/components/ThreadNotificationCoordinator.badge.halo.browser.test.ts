@@ -21,6 +21,11 @@ const state = vi.hoisted(() => ({
   unlock: vi.fn(),
   badge: vi.fn(),
   settingsListeners: new Set<() => void>(),
+  reply: null as string | null,
+}));
+// The reply is read from the server; here it answers at once.
+vi.mock(import("../state/haloLatestReply.halo"), () => ({
+  haloWithLatestReply: (_registry, _environmentId, _threadId, present) => present(state.reply),
 }));
 vi.mock(import("./ui/toast"), async (original) => {
   const actual = await original();
@@ -229,6 +234,7 @@ function setup() {
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
   state.inApp = false;
+  state.reply = null;
   state.settingsListeners.clear();
   useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
@@ -449,6 +455,21 @@ it("closes a completion notification once the thread is read on another client",
   state.shells.set("one", completed("2026-09-13T07:06:00.000Z"));
   expect(notification.close).toHaveBeenCalled();
   expect(state.badge).toHaveBeenLastCalledWith(0);
+});
+
+it("quotes the finished thread's reply under its title", async () => {
+  await using app = setup();
+  app.start();
+  state.reply = "**Shipped** the fix and the `vp test` run passed.";
+  state.shells.set(
+    "one",
+    shell({
+      latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+    }),
+  );
+  const notification = TestNotification.sent[0]!;
+  expect(notification.title).toBe("Test thread");
+  expect(notification.options.body).toBe("Shipped the fix and the vp test run passed.");
 });
 
 it("gives each Windows notification for a thread its own tag and closes the previous one", async () => {

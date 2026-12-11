@@ -138,6 +138,7 @@ import {
   type PullRequestRef,
   WS_METHODS,
   WsRpcGroup,
+  HALO_LATEST_REPLY_METHOD,
 } from "@t3tools/contracts";
 import {
   HttpRouter,
@@ -154,6 +155,7 @@ import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
+import { haloLatestReply } from "./orchestration-v2/haloLatestReply.halo.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
@@ -2826,6 +2828,7 @@ export const layerWsRpc = (
               ...(input.compactIds === true ? { idTable: true as const } : {}),
             })),
           ),
+        [HALO_LATEST_REPLY_METHOD]: (input) => haloLatestReply(threadManagement, input.threadId),
         [ORCHESTRATION_V2_WS_METHODS.getThreadLinkMetadata]: (input) =>
           threadManagement.getThreadLinkMetadata(input.threadIds).pipe(
             Effect.mapError(

@@ -141,6 +141,44 @@ export function parseHaloReleases(json: string): HaloReleaseInventory {
   return { published, drafts };
 }
 
+/** The commit `git ls-remote` names for exactly `tag`, peeled when annotated; null when absent. */
+export function taggedCommit(lsRemote: string, tag: string): string | null {
+  let commit: string | null = null;
+  for (const line of lsRemote.split("\n")) {
+    const [sha, ref] = line.trim().split(/\s+/);
+    if (!sha) continue;
+    if (ref === `refs/tags/${tag}^{}`) return sha;
+    if (ref === `refs/tags/${tag}`) commit = sha;
+  }
+  return commit;
+}
+
+/** Built files the published release is missing. GitHub keeps these names as they are. */
+export function missingReleaseAssets(
+  files: ReadonlyArray<string>,
+  uploaded: ReadonlyArray<string>,
+): string[] {
+  const names = new Set(uploaded);
+  return files.filter((name) => !names.has(name));
+}
+
+const remoteTagCommit = Effect.fn("haloDesktopRelease.remoteTagCommit")(function* (
+  repoRoot: string,
+  tag: string,
+) {
+  const text = yield* runOrFail(
+    "git",
+    [
+      "ls-remote",
+      `https://github.com/${HALO_DESKTOP_UPDATE_REPOSITORY}.git`,
+      `refs/tags/${tag}`,
+      `refs/tags/${tag}^{}`,
+    ],
+    { cwd: repoRoot },
+  );
+  return taggedCommit(text, tag);
+});
+
 const haloReleases = Effect.fn("haloDesktopRelease.haloReleases")(function* (repoRoot: string) {
   const text = yield* runOrFail(
     "gh",
@@ -258,13 +296,21 @@ const release = Command.make(
       return;
     }
     if (releases.drafts.includes(version)) {
+      // `gh release create` uploads into a draft, so one left behind may be missing files.
       return yield* new HaloDesktopReleaseError({
-        message: `A draft GitHub release already exists for v${version}. Publish or delete it before releasing ${version}.`,
+        message: `A draft GitHub release already exists for v${version}, possibly from an interrupted upload. Delete it with \`gh release delete v${version} --repo ${HALO_DESKTOP_UPDATE_REPOSITORY} --cleanup-tag\` and release again.`,
       });
     }
     const source = (yield* runOrFail("git", ["rev-parse", "origin/main"], {
       cwd: repoRoot,
     })).trim();
+    // `gh release create --target` keeps an existing tag where it is.
+    const existingTag = yield* remoteTagCommit(repoRoot, `v${version}`);
+    if (existingTag !== null && existingTag !== source) {
+      return yield* new HaloDesktopReleaseError({
+        message: `Tag v${version} already points at ${existingTag.slice(0, 12)}, not ${source.slice(0, 12)}. Delete the tag before releasing ${version}.`,
+      });
+    }
     yield* Console.log(
       `Halo desktop ${version} from ${source.slice(0, 12)} (T3 Code ${upstream.version}).`,
     );
@@ -370,9 +416,22 @@ const release = Command.make(
       ],
       { cwd: repoRoot },
     );
-    if (!latest.startsWith(`v${version} `) || !latest.includes("latest-mac.yml")) {
+    const [latestTag = "", ...uploaded] = latest.trim().split(" ");
+    if (latestTag !== `v${version}`) {
       return yield* new HaloDesktopReleaseError({
-        message: `GitHub's latest Halo release is not v${version} with its update manifest.`,
+        message: `GitHub's latest Halo release is ${latestTag || "missing"}, not v${version}.`,
+      });
+    }
+    const missing = missingReleaseAssets(files, uploaded);
+    if (missing.length > 0) {
+      return yield* new HaloDesktopReleaseError({
+        message: `GitHub's v${version} release is missing ${missing.join(", ")}.`,
+      });
+    }
+    const publishedTag = yield* remoteTagCommit(repoRoot, `v${version}`);
+    if (publishedTag !== source) {
+      return yield* new HaloDesktopReleaseError({
+        message: `Tag v${version} points at ${publishedTag?.slice(0, 12) ?? "nothing"}, not the build's ${source.slice(0, 12)}.`,
       });
     }
     yield* Console.log(

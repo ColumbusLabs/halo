@@ -12,3 +12,24 @@ export function isHaloStripOnlyMedia(
 ): boolean {
   return attachment.type === "image" || videoMimeType(attachment) !== null;
 }
+
+/** Copied pictures and videos paste into the strip, so their references leave the pasted text. */
+export function haloStripOnlyContextIds(records: ReadonlyArray<unknown>): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (typeof record !== "object" || record === null || !("contextId" in record)) continue;
+    const { contextId } = record;
+    if (typeof contextId !== "string" || !("kind" in record)) continue;
+    if (record.kind === "image") ids.add(contextId);
+    else if (
+      record.kind === "file" &&
+      "name" in record &&
+      "mimeType" in record &&
+      typeof record.name === "string" &&
+      typeof record.mimeType === "string" &&
+      isHaloStripOnlyMedia({ type: "file", name: record.name, mimeType: record.mimeType })
+    )
+      ids.add(contextId);
+  }
+  return ids;
+}

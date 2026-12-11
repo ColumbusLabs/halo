@@ -20,6 +20,8 @@ export interface HaloUsageRow {
   readonly resetsAt: number | null;
   /** Share a pool of accounts gets back at that reset. Null for a single account. */
   readonly restores: number | null;
+  /** The window reset after this reading, so its share no longer holds. */
+  readonly expired: boolean;
 }
 
 // As on iPhone: an old reading cannot be compared with a clock that keeps moving.
@@ -49,6 +51,7 @@ function windowRow(
     evenPace: comparable ? paceRemainingPercent(window, now) : null,
     resetsAt: Number.isFinite(reset) && !expired ? reset : null,
     restores: null,
+    expired,
   };
 }
 
@@ -88,18 +91,23 @@ export function haloUsageRows(
         evenPace: window.paceRemainingPercent,
         resetsAt: next?.at ?? null,
         restores: next && window.members.length > 1 ? next.restoresPercent : null,
+        expired: false,
       };
     }),
     ...quotaRows,
   ];
 }
 
-/** The window the ring shows, in iPhone's order: five hours, then the week, then whatever is first. */
+/**
+ * The window the ring shows, in iPhone's order: five hours, then the week, then whatever is first.
+ * A window that has reset since its reading is skipped, as on iPhone.
+ */
 export function haloUsageRingRow(rows: ReadonlyArray<HaloUsageRow>): HaloUsageRow | undefined {
+  const current = rows.filter((row) => !row.expired);
   return (
-    rows.find((row) => row.kind === "session") ??
-    rows.find((row) => row.kind === "weekly") ??
-    rows[0]
+    current.find((row) => row.kind === "session") ??
+    current.find((row) => row.kind === "weekly") ??
+    current[0]
   );
 }
 
