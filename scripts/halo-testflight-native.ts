@@ -20,6 +20,7 @@ import {
   HALO_TARGETS,
   HALO_TEAM_ID,
   expectHaloFields,
+  haloBinaryUUIDs,
   haloExportOptions,
   readHaloPlist,
   verifyHaloExportOptions,
@@ -1042,6 +1043,72 @@ const verifyArchive = Effect.fn("haloNative.verifyArchive")(function* (
   return signedBundles;
 }, Effect.scoped);
 
+// The prebuilt iOS pods ship their device symbols as separate Maven artifacts.
+const runtimeSymbols = [
+  ["React", "React-Core-prebuilt", "reactnative-core"],
+  ["ReactNativeDependencies", "ReactNativeDependencies", "reactnative-dependencies"],
+  ["hermesvm", "hermes-engine", "hermes-framework"],
+] as const;
+
+const installHaloRuntimeSymbols = Effect.fn("haloNative.installRuntimeSymbols")(function* (
+  archive: string,
+  podLock: string,
+  cache: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const app = path.join(archive, "Products", "Applications", "Halo.app", "Frameworks");
+  for (const [name, pod, artifact] of runtimeSymbols) {
+    const framework = name + ".framework";
+    const binary = path.join(app, framework, name);
+    const bundle = framework + ".dSYM";
+    const destination = path.join(archive, "dSYMs", bundle);
+    if (!(yield* fs.exists(binary)) || (yield* fs.exists(destination))) continue;
+    const version = new RegExp(`^  - ${pod} \\(([0-9.]+)\\)`, "m").exec(podLock)?.[1];
+    if (!version)
+      return yield* failure(`Cannot identify the installed ${pod} version for symbol download.`);
+    const [uuid] = yield* haloBinaryUUIDs(binary);
+    const cached = path.join(cache, uuid + "-" + bundle);
+    if (!(yield* fs.exists(cached))) {
+      const hermes = name === "hermesvm";
+      const group = hermes ? "hermes" : "react";
+      const module = hermes ? "hermes-ios" : "react-native-artifacts";
+      const url = `https://repo.maven.apache.org/maven2/com/facebook/${group}/${module}/${version}/${module}-${version}-${artifact}-dSYM-release.tar.gz`;
+      const temp = yield* fs.makeTempDirectoryScoped({ directory: cache, prefix: "symbols-" });
+      const tarball = path.join(temp, "symbols.tar.gz");
+      const slice = hermes ? "iphoneos" : "ios-arm64";
+      yield* run(`Downloading ${name} ${version} symbols`, "/usr/bin/curl", [
+        "-q",
+        "--fail",
+        "--location",
+        "--proto",
+        "=https",
+        "--silent",
+        "--show-error",
+        "--retry",
+        "3",
+        "--max-time",
+        "300",
+        "--output",
+        tarball,
+        url,
+      ]);
+      yield* run(`Extracting ${name} symbols`, "/usr/bin/tar", [
+        "-xzf",
+        tarball,
+        "-C",
+        temp,
+        `./${slice}/${bundle}`,
+      ]);
+      const extracted = path.join(temp, slice, bundle);
+      if (!(yield* haloBinaryUUIDs(extracted)).includes(uuid!))
+        return yield* failure(`Downloaded ${name} symbols do not match ${uuid}.`);
+      yield* fs.rename(extracted, cached);
+    }
+    yield* fs.copy(cached, destination);
+  }
+}, Effect.scoped);
+
 export const archiveHaloNative = Effect.fn("haloNative.archive")(function* (
   input: HaloNativeInput,
 ) {
@@ -1109,6 +1176,11 @@ export const archiveHaloNative = Effect.fn("haloNative.archive")(function* (
       yield* fs.writeFileString(
         path.join(ctx.lane, PUBLIC_ENV_STAMP_NAME),
         `${ctx.stamps.publicEnv}\n`,
+      );
+      yield* installHaloRuntimeSymbols(
+        temporaryArchive,
+        yield* fs.readFileString(path.join(stage.app, "ios", "Podfile.lock")),
+        ctx.lane,
       );
       const signed = yield* verifyArchive(temporaryArchive, input, ctx.certificate);
       const launcherIcons = yield* verifyHaloArchiveLauncherIcons(

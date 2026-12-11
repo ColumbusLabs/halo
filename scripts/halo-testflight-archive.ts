@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -102,6 +103,54 @@ export const expectHaloFields = Effect.fn("haloArchive.expectFields")(function* 
   }
 });
 
+export const haloBinaryUUIDs = Effect.fn("haloArchive.binaryUUIDs")(function* (file: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const output = yield* spawner.string(
+    ChildProcess.make("/usr/bin/xcrun", ["dwarfdump", "--uuid", file]),
+  );
+  const ids = Array.from(output.matchAll(/^UUID: ([a-f0-9-]{36}) /gim), (match) =>
+    match[1]!.toUpperCase(),
+  );
+  if (!ids.length)
+    return yield* new HaloArchiveError({ message: `No Mach-O UUID found in ${file}.` });
+  return ids;
+});
+
+const verifyHaloSymbols = Effect.fn("haloArchive.verifySymbols")(function* (archive: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const products = path.join(archive, "Products", "Applications");
+  const bundles = HALO_TARGETS.map(({ product }) => path.join(products, product));
+  for (const bundle of bundles) {
+    const frameworks = path.join(bundle, "Frameworks");
+    if (!(yield* fs.exists(frameworks))) continue;
+    for (const entry of yield* fs.readDirectory(frameworks)) {
+      if (entry.endsWith(".framework")) bundles.push(path.join(frameworks, entry));
+    }
+  }
+  const missing: string[] = [];
+  for (const bundle of bundles) {
+    const name = path.basename(bundle);
+    const executable = path.basename(name, path.extname(name));
+    const dwarf = path.join(
+      archive,
+      "dSYMs",
+      name + ".dSYM",
+      "Contents",
+      "Resources",
+      "DWARF",
+      executable,
+    );
+    const expected = yield* haloBinaryUUIDs(path.join(bundle, executable));
+    const actual = (yield* fs.exists(dwarf)) ? yield* haloBinaryUUIDs(dwarf) : [];
+    for (const uuid of expected) if (!actual.includes(uuid)) missing.push(`${name} (${uuid})`);
+  }
+  if (missing.length)
+    return yield* new HaloArchiveError({
+      message: `Missing matching Halo dSYMs: ${missing.join(", ")}`,
+    });
+});
+
 export const verifyHaloSignedBundles = Effect.fn("haloArchive.verifySignedBundles")(function* (
   archive: string,
   { version, build }: { readonly version: string; readonly build: string },
@@ -128,6 +177,7 @@ export const verifyHaloSignedBundles = Effect.fn("haloArchive.verifySignedBundle
       message: "The Halo archive’s signature failed verification.",
     });
   }
+  yield* verifyHaloSymbols(archive);
   return { products, app };
 });
 
