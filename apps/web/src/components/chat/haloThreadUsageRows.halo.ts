@@ -42,7 +42,7 @@ export interface HaloUsageRow {
 const FRESH_MS = 15 * 60_000;
 const CLOCK_SKEW_MS = 60_000;
 
-export function haloUsageOutdated(checkedAt: string, now: number): boolean {
+function haloUsageOutdated(checkedAt: string, now: number): boolean {
   const checked = Date.parse(checkedAt);
   return !Number.isFinite(checked) || checked > now + CLOCK_SKEW_MS || now - checked > FRESH_MS;
 }

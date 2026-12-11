@@ -156,6 +156,9 @@ overrides:
   # @cloudflare/unenv-preset peers on this exact version, but alchemy's runtime
   # takes a caret range, so lockfile-free installs drift to a newer prerelease.
   unenv: 2.0.0-rc.24
+  # @astrojs/mdx 8.2 peers on @astrojs/markdown-satteri ^0.5, but blume pins ^0.4,
+  # so lockfile-free installs fail. Drop once blume accepts satteri 0.5.
+  "blume>@astrojs/mdx": 8.1.6
   # The dbus-next patch drops usocket from the package, but pnpm resolves from the
   # registry manifest, so the edge has to be cut here as well.
   "dbus-next>usocket": "-"
