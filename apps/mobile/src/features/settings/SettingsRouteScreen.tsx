@@ -39,7 +39,8 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
 import { pushHaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
 import { haloPhoneSettingsSections } from "./haloSettingsSections";
-import { useGT, useMessages } from "gt-react-native";
+import { usePendingHaloProviderUpdateCountForTargets } from "./haloProviderUpdatesAtom.halo";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -236,6 +237,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const pendingProviderUpdates = usePendingHaloProviderUpdateCountForTargets(selectedTargets);
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -256,12 +258,17 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
     label: string,
-    extra?: Pick<SettingsListRow, "disabled" | "value">,
+    extra?: Pick<SettingsListRow, "disabled" | "value" | "badge">,
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
-  const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
+  const serverPage = (
+    target: SettingsPageTarget,
+    icon: SettingsListRow["icon"],
+    label: string,
+    extra?: Pick<SettingsListRow, "badge">,
+  ) =>
     page(target, icon, label, {
       disabled: noServerTargets,
-      ...(noServerTargets ? { value: gt({ context: "connection status" })`Offline` } : {}),
+      ...(noServerTargets ? { value: gt({ context: "connection status" })`Offline` } : extra),
     });
   return [
     {
@@ -277,7 +284,22 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
       title: gt`Connections`,
       rows: [
         ...connections,
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
+        serverPage(
+          "SettingsProviderAccounts",
+          "person.crop.circle",
+          gt`Providers`,
+          !noServerTargets && pendingProviderUpdates > 0
+            ? {
+                badge: gt`${plural(
+                  { count: pendingProviderUpdates },
+                  {
+                    one: part`${{ count: pendingProviderUpdates }} update`,
+                    other: part`${{ count: pendingProviderUpdates }} updates`,
+                  },
+                )}`,
+              }
+            : undefined,
+        ),
       ],
     },
     {

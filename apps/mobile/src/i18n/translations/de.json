@@ -14633,5 +14633,45 @@
   "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
   "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
   "308d0f4d21435be5": [["target"], " ist in T3 Code nicht online."],
-  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen."
+  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
+  "8332a2754be27d49": "Anbieter konnte nicht aktualisiert werden.",
+  "46d9a0fb65ef1153": "Nach Anbieter-Updates konnte nicht gesucht werden.",
+  "53c8acdf68159a03": "CLI-Updates",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Update verfügbar"],
+        "other": [["count"], " Updates verfügbar"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Alle aktualisieren",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Auf ", ["latest"], " aktualisieren"],
+  "769c4618aa7a9080": "Update abgeschlossen, aber die installierte Version hat sich nicht geändert.",
+  "85abacfc1b8d1398": [["provider"], " aktualisiert"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Update"],
+        "other": [["count"], " Updates"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Einstellungen, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anbieter-Update verfügbar"],
+        "other": [["count"], " Anbieter-Updates verfügbar"]
+      }
+    ]
+  ]
 }

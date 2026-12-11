@@ -14590,5 +14590,45 @@
   "a225a064cdcfc41a": [["target"], " aún no ha aprobado este dispositivo."],
   "9a0dec0467a9d35e": ["No se pudo conectar con ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " no está en línea en T3 Code."],
-  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento."
+  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
+  "8332a2754be27d49": "No se pudo actualizar el proveedor.",
+  "46d9a0fb65ef1153": "No se pudieron buscar actualizaciones de proveedores.",
+  "53c8acdf68159a03": "Actualizaciones de CLI",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actualización disponible"],
+        "other": [["count"], " actualizaciones disponibles"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Actualizar todo",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Actualizar a ", ["latest"]],
+  "769c4618aa7a9080": "La actualización finalizó, pero la versión instalada no cambió.",
+  "85abacfc1b8d1398": [["provider"], " actualizado"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actualización"],
+        "other": [["count"], " actualizaciones"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Ajustes, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actualización de proveedor disponible"],
+        "other": [["count"], " actualizaciones de proveedor disponibles"]
+      }
+    ]
+  ]
 }
