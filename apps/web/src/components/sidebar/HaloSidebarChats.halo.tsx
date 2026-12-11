@@ -147,6 +147,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     routeThreadKey: input.routeThreadKey,
   });
 
+  const nowDate = new Date(`${now}:00.000Z`);
   const options = {
     pinned: input.pinnedThreads,
     chats: [...input.activeThreads, ...input.workingThreads],
@@ -158,7 +159,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     ? haloProjectRows({ ...options, projects, expandedProjects })
     : haloChronologicalRows({
         ...options,
-        now: new Date(`${now}:00.000Z`),
+        now: nowDate,
         prioritize: organization === "priority",
         collapsedSections,
         lastVisitedAt: (thread) =>
@@ -211,12 +212,14 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
 
   return {
     rows,
-    /** The year the date headings count from. */
-    year: Number(now.slice(0, 4)),
+    /** The local year the date headings count from, matching their buckets. */
+    year: nowDate.getFullYear(),
+    /** The chat row the route highlights; a subagent route highlights its parent chat. */
+    routeRowThreadKey: input.routeThreadKey,
     threadByKey,
     threadKeys: [...threadByKey.keys()],
     /** The project view lists its folders even with no chats in them. */
-    hasProjectRows: byProject && projects.length > 0,
+    hasProjectRows: byProject && projects.some((project) => !project.standalone),
     layoutKey: rows.map((row) => row.key).join("\n"),
     /** Changes when something opens or closes, which moves rows that did not change. */
     expansionKey: rows
@@ -229,7 +232,10 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
       )
       .join(),
     groupByKey: new Map(input.projects.map((group) => [group.projectKey, group] as const)),
-    toggleSection: preferences.toggleSection,
+    toggleSection: (key: string) => {
+      if (!collapsedSections.has(key) && showAll.has(key)) toggleShowAll(key);
+      preferences.toggleSection(key);
+    },
     toggleShowAll,
     toggleHistory: history.toggle,
     showMoreHistory: history.showMore,
@@ -321,7 +327,11 @@ function AgentRow(props: {
 export function HaloSidebarChats(props: {
   readonly chats: HaloSidebarChatsModel;
   /** Draws a chat row with the sidebar's own actions; `folderRow` marks one inside a folder. */
-  readonly renderThread: (thread: EnvironmentThreadShell, folderRow?: string) => ReactNode;
+  readonly renderThread: (
+    thread: EnvironmentThreadShell,
+    folderRow?: string,
+    navigationHeading?: string,
+  ) => ReactNode;
   readonly routeThreadKey: string | null;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
   readonly onToggleSnoozed: () => void;
@@ -367,7 +377,7 @@ export function HaloSidebarChats(props: {
   return chats.rows.map((row) => {
     switch (row.type) {
       case "thread":
-        return props.renderThread(row.thread, folderRowOf(row.projectKey));
+        return props.renderThread(row.thread, folderRowOf(row.projectKey), row.parentRow);
       case "agent":
         return (
           <AgentRow
@@ -435,7 +445,7 @@ export function HaloSidebarChats(props: {
         const group = chats.groupByKey.get(row.projectKey);
         if (!group) return null;
         const routeFiltered = row.chats.filter(
-          (thread) => haloThreadKey(thread) !== props.routeThreadKey,
+          (thread) => haloThreadKey(thread) !== chats.routeRowThreadKey,
         );
         return (
           <SidebarProjectFolderHeader
@@ -465,7 +475,7 @@ export function HaloSidebarChats(props: {
             <button
               type="button"
               data-sidebar-row={row.key}
-              data-sidebar-parent={folderRowOf(row.projectKey)}
+              data-sidebar-parent={row.parentRow ?? folderRowOf(row.projectKey)}
               onClick={() => chats.toggleShowAll(row.groupKey)}
               className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}
             >
@@ -508,7 +518,7 @@ export function HaloSidebarChats(props: {
             <button
               type="button"
               data-sidebar-row={row.key}
-              data-sidebar-parent={folderRowOf(row.projectKey) ?? "shelf:settled"}
+              data-sidebar-parent={row.parentRow}
               aria-disabled={row.state === "loading"}
               onClick={chats.showMoreHistory}
               className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}

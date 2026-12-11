@@ -510,7 +510,9 @@ function useSidebarThreads(input: {
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
+    folderGroups === null &&
+    !HALO_SIDEBAR;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -569,7 +571,8 @@ function useSidebarThreads(input: {
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
+    // Halo's History pages finished chats itself; a remembered upstream shelf must not fetch.
+    expanded: !HALO_SIDEBAR && settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -1439,6 +1442,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projects: logicalProjectKeys,
     settledThreads,
   });
+  // Halo shows no group outlines, so an unpinned group member stays with the other chats.
+  const haloPinnedThreads = pinnedThreads.filter((thread) => thread.pinnedAt != null);
   const haloChats = useHaloSidebarChats({
     projects:
       scopedProjectGroups.length === 0
@@ -1446,8 +1451,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups,
     scopedProjectKeys,
     environmentIds: [...serverConfigs.keys()],
-    pinnedThreads,
-    activeThreads,
+    pinnedThreads: haloPinnedThreads,
+    activeThreads:
+      haloPinnedThreads.length === pinnedThreads.length
+        ? activeThreads
+        : [...pinnedThreads.filter((thread) => thread.pinnedAt == null), ...activeThreads],
     workingThreads,
     settledThreads,
     settledCount,
@@ -1459,11 +1467,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadKey: routeRowThreadKey,
     isSearching: isSearchingThreads,
   });
-  // Jumps and traversal follow the rows on screen. Search results still need every listed chat.
+  // Jumps, traversal and bulk actions follow the rows on screen, never chats folded away.
   const orderedThreadKeys = HALO_SIDEBAR ? haloChats.threadKeys : listThreadKeys;
-  const threadByKey = HALO_SIDEBAR
-    ? new Map([...listThreadByKey, ...haloChats.threadByKey])
-    : listThreadByKey;
+  const threadByKey = HALO_SIDEBAR ? haloChats.threadByKey : listThreadByKey;
   // Unpin group also covers pinned members the outline hides (other projects, snoozed, settled),
   // since any of them would bring the group back to Pinned.
   const pinnedThreadsByGroup = threadGroups(
@@ -3791,6 +3797,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       section: SidebarSection,
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
+                      // A foldable heading the row sits under, for keyboard navigation only.
+                      navigationHeading?: string,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -3836,6 +3844,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           section={section}
                           navigationParent={
                             outline?.id ??
+                            navigationHeading ??
                             folderRow ??
                             (section === "working" || section === "snoozed" || section === "settled"
                               ? `shelf:${section}`
@@ -3942,11 +3951,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <HaloSidebarChats
                           key="halo-chats"
                           chats={haloChats}
-                          renderThread={(thread, folderRow) =>
+                          renderThread={(thread, folderRow, navigationHeading) =>
                             renderThreadRow(
                               thread,
                               sectionByThreadKey.get(threadShellKey(thread)) ?? "active",
                               folderRow,
+                              navigationHeading,
                             )
                           }
                           routeThreadKey={routeThreadKey}

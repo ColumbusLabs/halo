@@ -77,12 +77,15 @@ export type HaloSidebarRow =
       readonly thread: EnvironmentThreadShell;
       /** The folder the row sits in. */
       readonly projectKey: string | null;
+      /** The foldable heading the row sits under, when that is not its folder. */
+      readonly parentRow?: string | undefined;
     }
   | {
       readonly type: "show-more";
       readonly key: string;
       readonly groupKey: string;
       readonly projectKey: string | null;
+      readonly parentRow?: string | undefined;
       readonly hiddenCount: number;
       readonly showingAll: boolean;
     }
@@ -98,6 +101,7 @@ export type HaloSidebarRow =
       readonly type: "history-more";
       readonly key: string;
       readonly projectKey: string | null;
+      readonly parentRow: string;
       readonly hiddenCount: number;
       readonly state: "loading" | "failed" | undefined;
     };
@@ -117,9 +121,14 @@ const keepNone = () => false;
 function threadRow(
   thread: EnvironmentThreadShell,
   projectKey: string | null,
+  parentRow?: string,
 ): Extract<HaloSidebarRow, { type: "thread" }> {
-  return { type: "thread", key: haloThreadKey(thread), thread, projectKey };
+  return { type: "thread", key: haloThreadKey(thread), thread, projectKey, parentRow };
 }
+
+/** The row id the History heading answers to in keyboard navigation. */
+const historyRowId = (scopeKey: string, projectKey: string | null) =>
+  projectKey === null ? "shelf:settled" : `history:${scopeKey}`;
 
 function activityTimestamp(thread: EnvironmentThreadShell) {
   return (
@@ -155,23 +164,26 @@ function chatRows(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly expanded: boolean;
   readonly options: HaloSidebarListOptions;
+  /** A foldable heading the chats sit under. */
+  readonly parentRow?: string;
 }): HaloSidebarRow[] {
-  const { groupKey, projectKey, threads, expanded, options } = input;
+  const { groupKey, projectKey, threads, expanded, options, parentRow } = input;
   const keepVisible = options.keepVisible ?? keepNone;
   if (!expanded) {
-    return threads.filter(keepVisible).map((thread) => threadRow(thread, projectKey));
+    return threads.filter(keepVisible).map((thread) => threadRow(thread, projectKey, parentRow));
   }
   const all = (options.showAll ?? NO_KEYS).has(groupKey);
   const { visible, hiddenCount } = all
     ? { visible: threads, hiddenCount: 0 }
     : limitHaloChats(threads, HALO_SIDEBAR_CHAT_LIMIT, keepVisible);
-  const rows: HaloSidebarRow[] = visible.map((thread) => threadRow(thread, projectKey));
+  const rows: HaloSidebarRow[] = visible.map((thread) => threadRow(thread, projectKey, parentRow));
   if (hiddenCount > 0 || (all && threads.length > HALO_SIDEBAR_CHAT_LIMIT)) {
     rows.push({
       type: "show-more",
       key: `show-more:${groupKey}`,
       groupKey,
       projectKey,
+      parentRow,
       hiddenCount,
       showingAll: all,
     });
@@ -190,22 +202,23 @@ function historyRows(
   const rows: HaloSidebarRow[] = [
     { type: "history", key: `history:${scopeKey}`, scopeKey, projectKey, expanded, count },
   ];
+  const parentRow = historyRowId(scopeKey, projectKey);
   const listed = expanded ? history.rows : [];
-  rows.push(...listed.map((thread) => threadRow(thread, projectKey)));
+  rows.push(...listed.map((thread) => threadRow(thread, projectKey, parentRow)));
   const openChat = history.openChat;
-  if (
+  const appendsOpenChat =
     openChat?.key === scopeKey &&
-    !listed.some((t) => haloThreadKey(t) === haloThreadKey(openChat.thread))
-  ) {
-    rows.push(threadRow(openChat.thread, projectKey));
-  }
+    !listed.some((t) => haloThreadKey(t) === haloThreadKey(openChat.thread));
+  if (appendsOpenChat) rows.push(threadRow(openChat.thread, projectKey, parentRow));
   if (!expanded) return rows;
-  const hiddenCount = Math.max(0, count - history.rows.length);
+  // The open chat listed past the page is already on screen, so it is not "more".
+  const hiddenCount = Math.max(0, count - listed.length - (appendsOpenChat ? 1 : 0));
   if (hiddenCount > 0 || history.state !== undefined) {
     rows.push({
       type: "history-more",
       key: `history-more:${scopeKey}`,
       projectKey,
+      parentRow,
       hiddenCount,
       state: history.state,
     });
@@ -402,7 +415,16 @@ export function haloChronologicalRows(
     const key = `section:${section}`;
     const expanded = !input.collapsedSections.has(key);
     rows.push({ type: "section", key, section, expanded });
-    rows.push(...chatRows({ groupKey: key, projectKey: null, threads, expanded, options: input }));
+    rows.push(
+      ...chatRows({
+        groupKey: key,
+        projectKey: null,
+        threads,
+        expanded,
+        options: input,
+        parentRow: key,
+      }),
+    );
   };
   foldedSection("pinned", input.pinned);
   foldedSection(
@@ -420,7 +442,16 @@ export function haloChronologicalRows(
   for (const { key, bucket, threads } of buckets) {
     const expanded = !input.collapsedSections.has(key);
     rows.push({ type: "date", key, bucket, expanded });
-    rows.push(...chatRows({ groupKey: key, projectKey: null, threads, expanded, options: input }));
+    rows.push(
+      ...chatRows({
+        groupKey: key,
+        projectKey: null,
+        threads,
+        expanded,
+        options: input,
+        parentRow: key,
+      }),
+    );
   }
   rows.push(...historyRows(input.history, HALO_ALL_HISTORY_KEY, null));
   return rows;

@@ -369,6 +369,41 @@ describe("the priority and chronological views", () => {
     ]);
   });
 
+  it("offers no more History when the open chat is the only one left past the page", () => {
+    const open = thread("done-2");
+    const rows = datedRows([], now, {
+      history: {
+        counts: new Map([["all", 2]]),
+        expandedKey: "all",
+        rows: [thread("done-1")],
+        state: undefined,
+        openChat: { key: "all", thread: open },
+      },
+    });
+    expect(outline(rows)).toEqual(["history:all", "done-1", "done-2"]);
+  });
+
+  it("points each chat at the heading that folds it, for keyboard navigation", () => {
+    const rows = datedRows([thread("new", "a", today)], now, {
+      pinned: [thread("pinned", "a", today)],
+      history: {
+        counts: new Map([["all", 1]]),
+        expandedKey: "all",
+        rows: [thread("done")],
+        state: undefined,
+        openChat: null,
+      },
+    });
+    const parents = rows.flatMap((row) =>
+      row.type === "thread" ? [[row.thread.id, row.parentRow] as const] : [],
+    );
+    expect(parents).toEqual([
+      ["pinned", "section:pinned"],
+      ["new", "date:today"],
+      ["done", "shelf:settled"],
+    ]);
+  });
+
   it("buckets dates from the start of today", () => {
     const at = (days: number) => new Date(2026, 11, 5 - days, 12).getTime();
     expect([0, 1, 5, 20].map((days) => haloDateBucket(at(days), now).kind)).toEqual([
