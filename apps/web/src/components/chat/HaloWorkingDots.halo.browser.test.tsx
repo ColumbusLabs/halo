@@ -192,3 +192,36 @@ it("draws the sidebar's working status as dots and tints them with the model acc
     "rgb(52, 168, 83)",
   );
 });
+
+it("does not render a duplicate Thinking row beneath a live thought with detail, and keeps both rows when a tool runs after a thought", async () => {
+  {
+    await using screen = await renderTimeline([userMessage, reasoning("inProgress")], true);
+    await vi.waitFor(() => expect(screen.text()).toContain("Checking how the header lays out"));
+    expect(screen.container.querySelectorAll("[data-halo-working-dots]")).toHaveLength(1);
+    expect(screen.text()).not.toContain("Thinking");
+    expect(screen.text()).not.toContain("Thought");
+  }
+
+  const activeCommand = {
+    id: "command-live",
+    kind: "work",
+    createdAt: CREATED_AT,
+    entry: {
+      id: "command-live",
+      createdAt: CREATED_AT,
+      runId: RUN_ID,
+      itemType: "command_execution",
+      tone: "tool",
+      label: "Ran command",
+      command: "bun test",
+      toolLifecycleStatus: "inProgress",
+    },
+  } as Entry;
+  await using withTool = await renderTimeline(
+    [userMessage, reasoning("completed"), activeCommand],
+    true,
+  );
+  await vi.waitFor(() => expect(withTool.text()).toContain("Running bun"));
+  expect(withTool.text()).toContain("Checking how the header lays out");
+  expect(withTool.text()).toContain("Running bun");
+});
