@@ -184,6 +184,10 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`login`,
     msg({ context: "settings search keyword" })`auth`,
+    msg({ context: "settings search keyword" })`updates`,
+    msg({ context: "settings search keyword" })`provider updates`,
+    msg({ context: "settings search keyword" })`cli`,
+    msg({ context: "settings search keyword" })`version`,
   ],
   SettingsEnvironmentSourceControl: [
     "git",

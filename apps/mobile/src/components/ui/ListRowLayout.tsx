@@ -12,6 +12,7 @@ export interface ListRowContentProps {
   readonly label: string;
   readonly description?: string;
   readonly detail?: string;
+  readonly badge?: string;
   /** Rich secondary content under the description, such as scores with emphasized values. */
   readonly meta?: ReactNode;
   readonly disabled?: boolean;
@@ -23,6 +24,7 @@ export function ListRowLayout({
   label,
   description,
   detail,
+  badge,
   meta,
   disabled,
   accessory,
@@ -69,6 +71,13 @@ export function ListRowLayout({
             {detail}
           </AppText>
         ) : null}
+        {badge && stackDetail ? (
+          <View className="self-start rounded-full bg-update px-2 py-0.5">
+            <AppText textRole="caption" className="font-t3-semibold text-update-foreground">
+              {badge}
+            </AppText>
+          </View>
+        ) : null}
       </View>
       {detail && !stackDetail ? (
         <AppText
@@ -79,6 +88,13 @@ export function ListRowLayout({
         >
           {detail}
         </AppText>
+      ) : null}
+      {badge && !stackDetail ? (
+        <View className="rounded-full bg-update px-2 py-0.5">
+          <AppText textRole="caption" className="font-t3-semibold text-update-foreground">
+            {badge}
+          </AppText>
+        </View>
       ) : null}
       {accessory}
     </View>

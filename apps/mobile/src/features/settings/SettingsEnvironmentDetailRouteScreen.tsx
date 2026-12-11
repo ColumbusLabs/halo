@@ -49,6 +49,7 @@ import {
   supportsEnvironmentUpdate,
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
+import { collectHaloActionableProviderUpdates } from "./haloProviderUpdatesLogic.halo";
 
 export function SettingsEnvironmentDetailRouteScreen({
   route,
@@ -125,6 +126,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const supportUrl = managedPolicy?.supportUrl;
   // The server refuses checks and installs; say so instead of offering them.
   const updatesDenial = managedUpdatesDenial(managedPolicy, messages);
+  const updatableProviders = config
+    ? collectHaloActionableProviderUpdates(config.providers, config.managedPolicy)
+    : [];
   const environmentProjects = projects.filter((project) => project.environmentId === environmentId);
   const activeThreads = threads.filter(
     (thread) =>
@@ -472,6 +476,24 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       });
                     }}
                   />
+                  {updatableProviders.length >= 2 && canManageProviders ? (
+                    <SettingsActionRow
+                      icon="arrow.up.circle"
+                      label={gt`Update all`}
+                      description={updatableProviders.map((item) => item.displayName).join(", ")}
+                      disabled={
+                        providerUpdateBlocked ||
+                        updatableProviders.every((item) =>
+                          updatingProviders.has(item.provider.instanceId),
+                        )
+                      }
+                      onPress={() => {
+                        for (const item of updatableProviders) {
+                          requestProviderUpdate(item.provider);
+                        }
+                      }}
+                    />
+                  ) : null}
                   {config.providers
                     .filter((provider) => provider.enabled)
                     .map((provider) => (

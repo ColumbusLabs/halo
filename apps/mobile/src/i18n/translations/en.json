@@ -14358,5 +14358,45 @@
   "a225a064cdcfc41a": [["target"], " has not approved this device yet."],
   "9a0dec0467a9d35e": ["Could not connect to ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
-  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code."
+  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "8332a2754be27d49": "Could not update provider.",
+  "46d9a0fb65ef1153": "Could not check for provider updates.",
+  "53c8acdf68159a03": "CLI updates",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " update available"],
+        "other": [["count"], " updates available"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Update all",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Update to ", ["latest"]],
+  "769c4618aa7a9080": "Update finished, but the installed version did not change.",
+  "85abacfc1b8d1398": [["provider"], " updated"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " update"],
+        "other": [["count"], " updates"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Settings, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " provider update available"],
+        "other": [["count"], " provider updates available"]
+      }
+    ]
+  ]
 }

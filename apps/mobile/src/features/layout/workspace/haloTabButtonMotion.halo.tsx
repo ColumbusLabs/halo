@@ -70,6 +70,7 @@ export function HaloTabBarBackdrop(props: {
 export function HaloAnimatedTabButton(props: {
   readonly tab: HaloDockTab;
   readonly active: boolean;
+  readonly badge?: boolean;
   readonly accessibilityLabel: string;
   readonly onPress: () => void;
   readonly children: ReactNode;
@@ -177,7 +178,16 @@ export function HaloAnimatedTabButton(props: {
         )}
         style={pillStyle}
       >
-        <Animated.View style={iconStyle}>{props.children}</Animated.View>
+        <View className="relative">
+          <Animated.View style={iconStyle}>{props.children}</Animated.View>
+          {props.badge ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="absolute -top-0.5 -right-1 size-2 rounded-full bg-primary"
+            />
+          ) : null}
+        </View>
       </Animated.View>
     </Pressable>
   );

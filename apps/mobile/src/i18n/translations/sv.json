@@ -14436,5 +14436,45 @@
   "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
-  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod."
+  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "8332a2754be27d49": "Det gick inte att uppdatera leverantören.",
+  "46d9a0fb65ef1153": "Det gick inte att söka efter leverantörsuppdateringar.",
+  "53c8acdf68159a03": "CLI-uppdateringar",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppdatering tillgänglig"],
+        "other": [["count"], " uppdateringar tillgängliga"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Uppdatera alla",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Uppdatera till ", ["latest"]],
+  "769c4618aa7a9080": "Uppdateringen slutfördes, men den installerade versionen ändrades inte.",
+  "85abacfc1b8d1398": [["provider"], " uppdaterad"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppdatering"],
+        "other": [["count"], " uppdateringar"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Inställningar, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " leverantörsuppdatering tillgänglig"],
+        "other": [["count"], " leverantörsuppdateringar tillgängliga"]
+      }
+    ]
+  ]
 }
