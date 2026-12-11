@@ -2,8 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   chooseHaloDesktopVersion,
+  missingReleaseAssets,
   parseHaloReleases,
   parseUpstreamReleases,
+  taggedCommit,
 } from "./halo-desktop-release.ts";
 
 describe("parseUpstreamReleases", () => {
@@ -85,5 +87,27 @@ describe("parseHaloReleases", () => {
         now: true,
       }),
     ).toBe("0.1.15");
+  });
+});
+
+describe("taggedCommit", () => {
+  it("reads exactly the tag, peeled when annotated", () => {
+    const lightweight = "aaa\trefs/tags/v0.1.16\n";
+    expect(taggedCommit(lightweight, "v0.1.16")).toBe("aaa");
+    expect(taggedCommit("bbb\trefs/tags/v0.1.16\nccc\trefs/tags/v0.1.16^{}\n", "v0.1.16")).toBe(
+      "ccc",
+    );
+    expect(taggedCommit("ddd\trefs/tags/v0.1.16-halo.1\n", "v0.1.16")).toBeNull();
+    expect(taggedCommit("", "v0.1.16")).toBeNull();
+  });
+});
+
+describe("missingReleaseAssets", () => {
+  it("names built files an interrupted upload left out", () => {
+    const built = ["Halo-0.1.16-arm64.dmg", "Halo-0.1.16-arm64.zip", "latest-mac.yml"];
+    expect(missingReleaseAssets(built, ["Halo-0.1.16-arm64.dmg", "latest-mac.yml"])).toEqual([
+      "Halo-0.1.16-arm64.zip",
+    ]);
+    expect(missingReleaseAssets(built, built)).toEqual([]);
   });
 });

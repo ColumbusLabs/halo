@@ -9,7 +9,7 @@ import {
   type ProviderOptionDescriptor,
   type ServerProviderModel,
 } from "@t3tools/contracts";
-import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
+import { getProviderOptionCurrentValue, modelSelectionsEqual } from "@t3tools/shared/model";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
@@ -74,6 +74,8 @@ type Draft = {
   readonly label: string;
   readonly isNew: boolean;
   readonly choosingModel: boolean;
+  // What the sheet opened with, so a save sends only the fields edited here.
+  readonly original?: { readonly selection: ModelSelection; readonly label: string };
 };
 
 export function SettingsModelSwitcherRouteScreen() {
@@ -238,12 +240,18 @@ function useModelSwitcher(environment: SettingsTarget) {
         },
       });
     } else {
-      void updatePresets({
-        op: "update",
-        id: draft.id,
-        selection: draft.selection,
-        label: label || null,
-      });
+      const original = draft.original;
+      const selectionChanged =
+        !original || !modelSelectionsEqual(original.selection, draft.selection);
+      const labelChanged = !original || original.label.trim() !== label;
+      if (selectionChanged || labelChanged) {
+        void updatePresets({
+          op: "update",
+          id: draft.id,
+          ...(selectionChanged ? { selection: draft.selection } : {}),
+          ...(labelChanged ? { label: label || null } : {}),
+        });
+      }
     }
     setDraft(null);
   };
@@ -549,6 +557,7 @@ function ModelSwitcherSection(props: {
       label: preset.label ?? "",
       isNew: false,
       choosingModel: false,
+      original: { selection: preset.selection, label: preset.label ?? "" },
     });
 
   return (

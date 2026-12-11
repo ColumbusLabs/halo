@@ -41,6 +41,17 @@ describe("Halo delegated task labels", () => {
     );
   });
 
+  it("names the model the provider reported running over the one asked for", () => {
+    const catalog = {
+      ...provider,
+      models: [...provider.models, { slug: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }],
+    } as unknown as ServerProvider;
+    const ran = { ...task, executedModel: "claude-sonnet-5-5" };
+    expect(label("Delegated task finished", ran as never, catalog)?.label).toBe(
+      "Sonnet 5.5 task finished",
+    );
+  });
+
   it("keeps the upstream label for anything that is not one task's outcome", () => {
     expect(label('Delegated task "Review" has a question')).toBeNull();
     expect(haloDelegatedTaskId(notification("2 delegated tasks finished", ["a", "b"]))).toBeNull();

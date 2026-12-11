@@ -38,18 +38,15 @@ export function haloThreadNotificationText(input: {
   /** Upstream's title, such as "Thread completed". */
   readonly statusTitle: string;
   readonly thread: Pick<EnvironmentThreadShell, "title"> & {
-    readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage" | "lastError">;
+    readonly source: Pick<EnvironmentThreadShell["source"], "lastError">;
   };
   readonly projectTitle: string | undefined;
+  /** The finished thread's latest reply, read from the server since shell rows leave it out. */
+  readonly reply?: string | null | undefined;
 }): { readonly title: string; readonly body: string } {
   const { kind, status, statusTitle, thread } = input;
-  const reply = thread.source.latestVisibleMessage;
   const detail =
-    status === "failed"
-      ? thread.source.lastError
-      : kind === "completion" && reply?.role === "assistant"
-        ? reply.text
-        : null;
+    status === "failed" ? thread.source.lastError : kind === "completion" ? input.reply : null;
   // A chat can be saved with the placeholder in English or in the language it was made in.
   const trimmed = thread.title.trim();
   const chatTitle =
