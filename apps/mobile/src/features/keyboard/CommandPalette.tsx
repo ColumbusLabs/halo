@@ -1,7 +1,7 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import {
   claimThreadOpen,
   filterSearchableThreads,
@@ -417,6 +417,21 @@ export function CommandPalette(props: {
     const activeProject = activeThread
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
+    actions.push({
+      key: "codexCloud",
+      kind: "action",
+      title: gt`Codex Cloud`,
+      searchTerms: ["cloud", "codex", "history"],
+      run: () =>
+        navigation.dispatch(
+          StackActions.push(
+            "CodexCloud",
+            activeProject
+              ? { environmentId: activeProject.environmentId, projectId: activeProject.id }
+              : {},
+          ),
+        ),
+    });
     if (activeProject) {
       actions.unshift({
         key: "newThread",

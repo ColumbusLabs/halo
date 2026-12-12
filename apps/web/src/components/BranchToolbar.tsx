@@ -92,6 +92,7 @@ import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { isHaloApp } from "../i18n/haloProductName.halo";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { CodexCloudLauncher } from "./chat/CodexCloudLauncher.halo";
 import { HaloContextStripProject } from "./chat/HaloContextStripProject.halo";
 import {
   HALO_CONTEXT_STRIP_BRANCH_CLASS,
@@ -983,6 +984,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {...(onComposerFocusRequest ? { onComposerFocusRequest } : {})}
         />
       )}
+      {draftId && !envLocked ? <CodexCloudLauncher project={activeProjectRef} /> : null}
       {trailing}
     </ComposerSurface.ContextStrip>
   );

@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { ClockIcon, HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ClockIcon, CloudIcon, HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 
+import { openCodexCloud } from "../chat/CodexCloudLauncher.halo";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
@@ -166,6 +167,10 @@ export function SidebarThreadHeader({
         <SquarePenIcon aria-hidden strokeWidth={1.6} className="size-4" />
         {gt`New chat`}
       </SharedTooltipTrigger>
+      <button type="button" className={actionClass} onClick={() => openCodexCloud()}>
+        <CloudIcon aria-hidden strokeWidth={1.6} className="size-4" />
+        {gt`Codex Cloud`}
+      </button>
       <button type="button" className={actionClass} onClick={onScheduledTasks}>
         <ClockIcon aria-hidden strokeWidth={1.6} className="size-4" />
         {gt`Scheduled tasks`}

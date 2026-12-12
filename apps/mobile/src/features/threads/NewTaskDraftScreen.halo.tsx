@@ -1,7 +1,7 @@
 // Halo's new-task draft: no hero, the environment in the header title, checkout mode in the header
 // menu, and compact project/branch chips above the composer. NewTaskDraftScreen.tsx keeps only thin
 // hook-ups so the daily upstream sync merges cleanly.
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation, type NavigationProp } from "@react-navigation/native";
 import { T, useGT, Var } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { View } from "react-native";
@@ -85,6 +85,7 @@ export function newTaskDraftChrome(
     readonly flow: NewTaskFlow;
     readonly locked: boolean;
     readonly projectLabel: string;
+    readonly navigation: Pick<NavigationProp<ReactNavigation.RootParamList>, "dispatch">;
   },
   gt: ReturnType<typeof useGT>,
   m: MessageResolver,
@@ -94,16 +95,39 @@ export function newTaskDraftChrome(
     placeholder: flow.isScratchDraft
       ? gt`Ask anything`
       : gt`What should we build in ${{ project: input.projectLabel }}?`,
-    checkoutMenuItems: buildDraftCheckoutMenuItems(
+    checkoutMenuItems: [
+      ...buildDraftCheckoutMenuItems(
+        {
+          canChooseWorkspace: flow.canChooseWorkspace,
+          workspaceMode: flow.workspaceMode,
+          worktreePath: flow.selectedWorktreePath,
+          disabled: input.locked || !(flow.isGitRepo || flow.tracksGitRepositories),
+          onSelectWorkspaceMode: flow.setWorkspaceMode,
+        },
+        m,
+      ),
       {
-        canChooseWorkspace: flow.canChooseWorkspace,
-        workspaceMode: flow.workspaceMode,
-        worktreePath: flow.selectedWorktreePath,
-        disabled: input.locked || !(flow.isGitRepo || flow.tracksGitRepositories),
-        onSelectWorkspaceMode: flow.setWorkspaceMode,
+        id: "draft-workspace-cloud",
+        title: gt`Codex Cloud`,
+        icon: "cloud",
+        disabled: input.locked,
+        onPress: () => {
+          if (input.locked || !flow.selectedProject) return;
+          void KeyboardController.dismiss({ animated: true });
+          input.navigation.dispatch(
+            StackActions.push("CodexCloud", {
+              environmentId: flow.selectedProject.environmentId,
+              projectId: flow.selectedProject.id,
+              draftKey: flow.draftKey,
+              providerInstanceId:
+                flow.selectedProviderStatus?.driver === "codex"
+                  ? flow.selectedProviderStatus.instanceId
+                  : null,
+            }),
+          );
+        },
       },
-      m,
-    ),
+    ],
   };
 }
 

@@ -1,5 +1,6 @@
 import {
   AgentToolsListError,
+  CodexCloudError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -20,6 +21,7 @@ import { listAgentTools } from "./mcp/resolveAgentTools.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
+import * as CodexCloudService from "./cloud/CodexCloudService.halo.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
@@ -2020,9 +2022,14 @@ export const layerWsRpc = (
   settingsClient: ServerSettings.SettingsClient,
   /** Set for a socket from this machine or over Tailscale: its uploads may pass the usual cap. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
+  cloud: Option.Option<CodexCloudService.CodexCloudService["Service"]> = Option.none(),
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
+      const cloudService = Effect.fromOption(
+        cloud,
+        () => new CodexCloudError({ detail: "Codex Cloud is unavailable on this server." }),
+      );
       const currentSessionId = currentSession.sessionId;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -2507,6 +2514,7 @@ export const layerWsRpc = (
               : environment,
           auth,
           cwd: config.cwd,
+          ...(Option.isSome(cloud) ? { haloCodexCloud: true } : {}),
           hostname: yield* HostProcess.Hostname,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
@@ -3602,6 +3610,18 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetStorageCleanupReport]: () => storageCleanup.reports,
         [WS_METHODS.serverGetDatabaseStorage]: () => databaseStorage.status,
         [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
+        [WS_METHODS.codexCloudAvailability]: (input) =>
+          Effect.flatMap(cloudService, (service) => service.availability(input)),
+        [WS_METHODS.codexCloudSend]: (input) =>
+          Effect.flatMap(cloudService, (service) => service.send(input)),
+        [WS_METHODS.codexCloudStop]: (input) =>
+          Effect.flatMap(cloudService, (service) => service.stop(input)),
+        [WS_METHODS.codexCloudArchive]: (input) =>
+          Effect.flatMap(cloudService, (service) => service.archive(input)),
+        [WS_METHODS.codexCloudSubscribeList]: () =>
+          Stream.unwrap(Effect.map(cloudService, (service) => service.subscribeList())),
+        [WS_METHODS.codexCloudSubscribe]: (input) =>
+          Stream.unwrap(Effect.map(cloudService, (service) => service.subscribe(input))),
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksNames]: (_input) =>
@@ -4739,6 +4759,7 @@ export const layer = Layer.unwrap(
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
+    const codexCloud = yield* Effect.serviceOption(CodexCloudService.CodexCloudService);
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
@@ -4829,6 +4850,7 @@ export const layer = Layer.unwrap(
                     ...(isTailscalePeerRequest(request) ? { tailscalePeer: true as const } : {}),
                   }
                 : undefined,
+              codexCloud,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

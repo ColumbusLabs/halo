@@ -48,6 +48,15 @@ import {
   ChatGptHandoffInput,
   ChatGptHandoffState,
 } from "./providerSetup.ts";
+import {
+  CodexCloudAvailability,
+  CodexCloudError,
+  CodexCloudSendInput,
+  CodexCloudSession,
+  CodexCloudSessionRef,
+  CodexCloudSummary,
+  CodexCloudTarget,
+} from "./codexCloud.halo.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
@@ -639,6 +648,12 @@ export const WS_METHODS = {
   serverGetStorageCleanupReport: "server.getStorageCleanupReport",
   serverGetDatabaseStorage: "server.getDatabaseStorage",
   serverReclaimDatabaseSpace: "server.reclaimDatabaseSpace",
+  codexCloudAvailability: "codexCloud.availability",
+  codexCloudSend: "codexCloud.send",
+  codexCloudStop: "codexCloud.stop",
+  codexCloudArchive: "codexCloud.archive",
+  codexCloudSubscribeList: "codexCloud.subscribeList",
+  codexCloudSubscribe: "codexCloud.subscribe",
   peerLinksList: "peerLinks.list",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
@@ -1087,6 +1102,44 @@ const WsThreadHandoffAdoptRpc = Rpc.make(WS_METHODS.threadHandoffAdopt, {
 const WsServerReclaimDatabaseSpaceRpc = Rpc.make(WS_METHODS.serverReclaimDatabaseSpace, {
   payload: Schema.Struct({}),
   error: Schema.Union([DatabaseReclaimError, EnvironmentAuthorizationError]),
+});
+
+const WsCodexCloudAvailabilityRpc = Rpc.make(WS_METHODS.codexCloudAvailability, {
+  payload: CodexCloudTarget,
+  success: CodexCloudAvailability,
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+});
+
+const WsCodexCloudSendRpc = Rpc.make(WS_METHODS.codexCloudSend, {
+  payload: CodexCloudSendInput,
+  success: CodexCloudSummary,
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+});
+
+const WsCodexCloudStopRpc = Rpc.make(WS_METHODS.codexCloudStop, {
+  payload: Schema.Struct({ ...CodexCloudSessionRef.fields, turnId: Schema.String }),
+  success: CodexCloudSummary,
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+});
+
+const WsCodexCloudArchiveRpc = Rpc.make(WS_METHODS.codexCloudArchive, {
+  payload: Schema.Struct({ ...CodexCloudSessionRef.fields, archived: Schema.Boolean }),
+  success: CodexCloudSummary,
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+});
+
+const WsCodexCloudSubscribeListRpc = Rpc.make(WS_METHODS.codexCloudSubscribeList, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(CodexCloudSummary),
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsCodexCloudSubscribeRpc = Rpc.make(WS_METHODS.codexCloudSubscribe, {
+  payload: CodexCloudSessionRef,
+  success: CodexCloudSession,
+  error: Schema.Union([CodexCloudError, EnvironmentAuthorizationError]),
+  stream: true,
 });
 
 const WsPeerLinksListRpc = Rpc.make(WS_METHODS.peerLinksList, {
@@ -2745,6 +2798,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetSettingsRpc,
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
+  WsCodexCloudAvailabilityRpc,
+  WsCodexCloudSendRpc,
+  WsCodexCloudStopRpc,
+  WsCodexCloudArchiveRpc,
+  WsCodexCloudSubscribeListRpc,
+  WsCodexCloudSubscribeRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,
