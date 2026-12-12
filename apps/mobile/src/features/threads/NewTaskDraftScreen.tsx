@@ -93,6 +93,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { useDirectFileUploadRoute } from "../../state/fileUploadRoute.halo";
 import {
   NewTaskDraftContext,
   NewTaskNoModelScreen,
@@ -203,6 +204,10 @@ export function NewTaskDraftScreen(props: {
     }
   };
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
+  const directRoute = useDirectFileUploadRoute(
+    selectedProject?.environmentId ?? null,
+    selectedEnvironmentServerConfig?.environment.capabilities.fileAttachments,
+  );
   const attachmentBlockReason = selectedProject
     ? composerAttachmentUploadBlockReason(
         {
@@ -210,6 +215,7 @@ export function NewTaskDraftScreen(props: {
           attachments: flow.attachments,
           connected: environmentConnected,
           serverConfig: selectedEnvironmentServerConfig,
+          directRoute,
           states: uploadStates,
         },
         m,
@@ -222,6 +228,7 @@ export function NewTaskDraftScreen(props: {
       environmentId: selectedProject.environmentId,
       attachments: flow.attachments,
       serverConfig: selectedEnvironmentServerConfig,
+      directRoute,
       states: uploadStates,
     });
   const queuesInsteadOfStarting = !environmentConnected || attachmentsUploading;

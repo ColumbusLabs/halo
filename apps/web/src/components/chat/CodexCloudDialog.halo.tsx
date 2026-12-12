@@ -15,10 +15,13 @@ import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection
 import {
   CODEX_CLOUD_OPTION_LIMIT,
   CODEX_CLOUD_PROMPT_LIMIT,
+  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  codexCloudImageError,
   isManagedDriverAllowed,
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts";
 import type {
+  ChatImageAttachment,
   CodexCloudAvailability,
   CodexCloudTarget,
   CodexCloudSession,
@@ -28,16 +31,36 @@ import type {
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { ArchiveIcon, CloudIcon, HistoryIcon, PlusIcon, SendIcon, SquareIcon } from "lucide-react";
-import { useState } from "react";
+import {
+  ArchiveIcon,
+  CloudIcon,
+  HistoryIcon,
+  ImageIcon,
+  PlusIcon,
+  SendIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
+import { useRef, useState } from "react";
 import { create } from "zustand";
 
+import type { ComposerImageAttachment } from "~/composerDraftStore";
 import { connectionAtomRuntime } from "~/connection/runtime";
+import {
+  awaitAttachmentUploads,
+  getUploadedAttachments,
+  readAttachmentUpload,
+  releaseAttachmentUpload,
+  retryAttachmentUpload,
+  startAttachmentUpload,
+} from "~/lib/attachmentUploadQueue";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDateTimeTimestamp } from "~/timestampFormat";
 import { randomUUID } from "~/lib/utils";
 import { useProjects } from "~/state/entities";
 import {
+  readEnvironment,
+  useEnvironment,
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -58,6 +81,7 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import type { CloudRequest } from "./CodexCloudLauncher.halo";
+import { normalizeComposerImageFileMimeType } from "./composerAttachmentFiles";
 
 const cloud = createCodexCloudEnvironmentAtoms(connectionAtomRuntime);
 const quiet = { reportFailure: false };
@@ -150,7 +174,9 @@ export default function CodexCloudDialog({
             </span>
           </DialogTitle>
           <DialogDescription>
-            {gt`Runs in Codex Cloud. Your local files, unsent draft and branch stay here.`}
+            {machine?.serverConfig?.haloCodexCloudImages
+              ? gt`Codex Cloud receives your message and any images you attach here. Your local draft and branch stay here.`
+              : gt`Runs in Codex Cloud. Your local files, unsent draft and branch stay here.`}
           </DialogDescription>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-36 flex-1">
@@ -555,6 +581,12 @@ function Transcript({ session }: { session: CodexCloudSession }) {
               aria-label={gt`You`}
               className="ms-auto w-fit max-w-[90%] rounded-2xl bg-muted px-3 py-2"
             >
+              {item.imageNames?.length ? (
+                <div className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+                  <ImageIcon className="size-3.5 shrink-0" aria-hidden />
+                  {item.imageNames.join(" · ")}
+                </div>
+              ) : null}
               {item.text}
             </div>
           ) : (
@@ -570,15 +602,38 @@ function Transcript({ session }: { session: CodexCloudSession }) {
 
 type Draft = {
   text: string;
+  images: readonly ComposerImageAttachment[];
   model: string;
   savedEnvironment: string | null;
   retry?: { key: string; commandId: string };
   busy?: boolean;
   error?: string | undefined;
 };
-const emptyDraft: Draft = { text: "", model: "", savedEnvironment: null };
+const emptyDraft: Draft = { text: "", images: [], model: "", savedEnvironment: null };
 // Keep unsent cloud prompts in memory across dialog closes, isolated from local chat drafts.
 const useDrafts = create<Record<string, Draft>>(() => ({}));
+
+function releaseImage(image: ComposerImageAttachment) {
+  URL.revokeObjectURL(image.previewUrl);
+  releaseAttachmentUpload(image.id);
+}
+
+async function uploadImages(
+  environmentId: EnvironmentId,
+  images: readonly ComposerImageAttachment[],
+) {
+  // A failed send may already have reached Codex. Preserve its upload IDs for deduplication.
+  for (const image of images) {
+    const upload = readAttachmentUpload(image.id);
+    if (upload?.status === "failed") retryAttachmentUpload({ environmentId, image });
+    else if (!upload) startAttachmentUpload({ environmentId, image });
+  }
+  await awaitAttachmentUploads(images.map((image) => image.id));
+  const uploaded = getUploadedAttachments({ environmentId, images });
+  return uploaded?.every((item): item is ChatImageAttachment => item.type === "image")
+    ? uploaded
+    : null;
+}
 
 function CloudComposer({
   environmentId,
@@ -592,6 +647,8 @@ function CloudComposer({
   onSent?: (summary: CodexCloudSummary) => void;
 }) {
   const gt = useGT();
+  const picker = useRef<HTMLInputElement>(null);
+  const supportsImages = useEnvironment(environmentId)?.serverConfig?.haloCodexCloudImages === true;
   const allowed = useAtomValue(cloud.send.permissionAtom(environmentId));
   const send = useAtomCommand(cloud.send, quiet);
   const failureMessage = useFailureMessage();
@@ -601,10 +658,38 @@ function CloudComposer({
       : [environmentId, target.type, target.projectId, target.providerInstanceId],
   );
   const draft = useDrafts((state) => state[key] ?? emptyDraft);
-  const { model, savedEnvironment, text } = draft;
+  const { model, savedEnvironment, text, images } = draft;
   const edit = (patch: Partial<Draft>) => {
     const current = useDrafts.getState()[key] ?? emptyDraft;
-    if (!current.busy) useDrafts.setState({ [key]: { ...current, ...patch, error: undefined } });
+    if (!current.busy) useDrafts.setState({ [key]: { ...current, error: undefined, ...patch } });
+  };
+  const unsupported = gt`This server does not support images in Codex Cloud.`;
+  const attach = (files: FileList) => {
+    if (!files.length || useDrafts.getState()[key]?.busy) return;
+    const additions = Array.from(files, normalizeComposerImageFileMimeType).map((file) => ({
+      file,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      name: file.name.trim().slice(0, 255) || "image",
+    }));
+    const error = supportsImages
+      ? codexCloudImageError([...images, ...additions], text.trim())
+      : unsupported;
+    if (error) {
+      edit({ error });
+      return;
+    }
+    edit({
+      images: [
+        ...images,
+        ...additions.map((image) => ({
+          ...image,
+          type: "image" as const,
+          id: randomUUID(),
+          previewUrl: URL.createObjectURL(image.file),
+        })),
+      ],
+    });
   };
   const destination = savedEnvironment?.trim();
   const resolved =
@@ -617,20 +702,37 @@ function CloudComposer({
           savedEnvironment,
           model,
         });
-  const ready = allowed && !draft.busy && text.trim().length > 0 && resolved !== null;
+  const imageError =
+    images.length && !supportsImages ? unsupported : codexCloudImageError(images, text.trim());
+  const ready =
+    allowed && !draft.busy && !imageError && text.trim().length > 0 && resolved !== null;
   const submit = async () => {
     if (!ready || !resolved || useDrafts.getState()[key]?.busy) return;
-    const input = { text: text.trim(), target: resolved };
+    useDrafts.setState({ [key]: { ...draft, busy: true, error: undefined } });
+    const uploaded = images.length ? await uploadImages(environmentId, images) : [];
+    if (
+      !uploaded ||
+      (images.length && readEnvironment(environmentId)?.serverConfig?.haloCodexCloudImages !== true)
+    ) {
+      const error = uploaded ? unsupported : gt`Retry or remove failed uploads before sending.`;
+      useDrafts.setState({ [key]: { ...draft, error } });
+      return;
+    }
+    const input = {
+      text: text.trim(),
+      target: resolved,
+      ...(uploaded.length ? { images: uploaded } : {}),
+    };
     const sendKey = codexCloudSendKey(environmentId, input);
     const retry =
       draft.retry?.key === sendKey ? draft.retry : { key: sendKey, commandId: randomUUID() };
-    useDrafts.setState({ [key]: { ...draft, retry, busy: true, error: undefined } });
     const result = await send({ environmentId, input: { ...input, commandId: retry.commandId } });
     if (result._tag === "Failure") {
       const error = failureMessage(result);
       useDrafts.setState({ [key]: { ...draft, retry, error } });
       return;
     }
+    images.forEach(releaseImage);
     useDrafts.setState({ [key]: emptyDraft });
     onSent?.(result.value);
   };
@@ -676,6 +778,29 @@ function CloudComposer({
           ) : null}
         </>
       ) : null}
+      {images.length > 0 ? (
+        <ul className="flex flex-wrap gap-2" aria-label={gt`Attached files`}>
+          {images.map((image) => (
+            <li key={image.id} className="relative size-20 overflow-hidden rounded-lg border">
+              <img src={image.previewUrl} alt={image.name} className="size-full object-contain" />
+              <span className="absolute end-1 top-1 flex">
+                <Button
+                  size="icon-xs"
+                  variant="media-close"
+                  disabled={draft.busy}
+                  aria-label={gt`Remove ${{ name: image.name }}`}
+                  onClick={() => {
+                    releaseImage(image);
+                    edit({ images: images.filter((item) => item !== image) });
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <Textarea
         rows={3}
         maxLength={CODEX_CLOUD_PROMPT_LIMIT}
@@ -684,6 +809,11 @@ function CloudComposer({
         aria-label={gt`Message Codex Cloud`}
         placeholder={gt`Message Codex Cloud`}
         onChange={(event) => edit({ text: event.currentTarget.value })}
+        onPaste={(event) => {
+          if (!event.clipboardData.files.length) return;
+          event.preventDefault();
+          attach(event.clipboardData.files);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -693,6 +823,31 @@ function CloudComposer({
       />
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {supportsImages ? (
+            <>
+              <input
+                type="file"
+                ref={picker}
+                hidden
+                multiple
+                accept={PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.join(",")}
+                aria-label={gt`Files to attach`}
+                onChange={(event) => {
+                  if (event.currentTarget.files) attach(event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <Button
+                size="icon-sm"
+                variant="outline"
+                disabled={draft.busy}
+                aria-label={gt`Attach images`}
+                onClick={() => picker.current?.click()}
+              >
+                <ImageIcon />
+              </Button>
+            </>
+          ) : null}
           <CloudIcon className="size-4 shrink-0" />
           <span className="wrap-anywhere">
             {target.type === "new"
@@ -707,9 +862,9 @@ function CloudComposer({
           {draft.busy ? gt`Sending…` : gt`Send to Codex Cloud`}
         </Button>
       </div>
-      {draft.error ? (
+      {imageError || draft.error ? (
         <p role="alert" className="wrap-anywhere text-sm text-destructive">
-          {draft.error}
+          {imageError || draft.error}
         </p>
       ) : null}
     </div>

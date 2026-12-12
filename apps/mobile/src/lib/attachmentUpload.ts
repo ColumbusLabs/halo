@@ -1,6 +1,7 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import {
   isAssetAttachmentNotFoundFailure,
+  fileAttachmentTooLargeMessage,
   runAttachmentUploadCycle,
   verifyPersistedAttachmentUpload,
 } from "@t3tools/client-runtime/state/attachments";
@@ -15,6 +16,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   AuthOrchestrationOperateScope,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -23,6 +25,7 @@ import * as Option from "effect/Option";
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
+import { isCurrentUploadOrigin, readFileUploadBytes } from "../state/fileUploadRoute.halo";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
@@ -237,6 +240,22 @@ async function uploadFileBytes(
         encoding: "base64",
       });
     }
+    if (!isComposerImageAttachment(attachment)) {
+      const size = file.size;
+      if (size != null || attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+        await requireFileUploadSize(
+          environmentId,
+          attachment.name,
+          Math.max(size ?? 0, attachment.sizeBytes),
+        );
+      }
+    }
+    if (signal.aborted) throw new Error("Upload cancelled.");
+    requireUploadAccess(environmentId);
+    // Opening the file or staging an inline image can outlast a reconnect.
+    if (!isCurrentUploadOrigin(environmentId, url)) {
+      throw new Error(m(msg("The environment is not connected.")));
+    }
     // Native uploads to an origin that stopped accepting connections can hang without rejecting.
     let stallTimer: ReturnType<typeof setTimeout> | undefined;
     const armStallCheck = () => {
@@ -281,6 +300,11 @@ async function uploadFileBytes(
   }
 }
 
+async function requireFileUploadSize(environmentId: EnvironmentId, name: string, size: number) {
+  const maxBytes = await readFileUploadBytes(environmentId);
+  if (size > maxBytes) throw new Error(fileAttachmentTooLargeMessage(name, maxBytes, m));
+}
+
 function requireUploadAccess(environmentId: EnvironmentId): void {
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
     throw new Error(m(msg("This connection cannot upload attachments.")));
@@ -316,6 +340,12 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
     }
     if (verification.status === "verified") return attachment.uploadedAttachmentId;
   }
+  if (attachment.type === "file" && attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+    yield* Effect.tryPromise({
+      try: () => requireFileUploadSize(environmentId, attachment.name, attachment.sizeBytes),
+      catch: attachmentUploadError,
+    });
+  }
   yield* Effect.try({
     try: () => requireUploadAccess(environmentId),
     catch: attachmentUploadError,
@@ -345,9 +375,10 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
       const connection = appAtomRegistry.get(
         environmentSession.preparedConnectionValueAtom(environmentId),
       );
-      return Option.isNone(connection)
-        ? null
-        : resolveAssetUrl(connection.value.httpBaseUrl, relativeUrl);
+      // The server issues a root-relative signed path. Never let URL resolution choose a host.
+      if (Option.isNone(connection) || !/^\/(?!\/)[^\s\\#]+$/.test(relativeUrl)) return null;
+      const url = resolveAssetUrl(connection.value.httpBaseUrl, relativeUrl);
+      return url && isCurrentUploadOrigin(environmentId, url) ? url : null;
     },
     transport: (url) =>
       Effect.tryPromise({

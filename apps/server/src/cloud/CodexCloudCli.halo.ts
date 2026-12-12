@@ -8,7 +8,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Path from "effect/Path";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -97,6 +97,7 @@ interface Run {
   readonly binding: string;
   readonly cwd: string;
   readonly prompt: string;
+  readonly imagePaths?: readonly string[] | undefined;
   readonly threadId?: string | undefined;
   readonly environmentId?: string | undefined;
   readonly model?: string | undefined;
@@ -189,7 +190,15 @@ export function isCodexCloudOption(value: string) {
   return /^[a-z0-9_][a-z0-9_.:/-]{0,255}$/i.test(value);
 }
 
-function argumentsFor(input: Run) {
+function argumentsFor(input: Run, path: Path.Path) {
+  const args = input.threadId === undefined ? ["exec", "--cloud"] : ["exec", "resume", "--cloud"];
+  // Both parsers split on commas. --json terminates exec's variadic --image
+  // before it can consume the stdin marker as another file.
+  for (const file of input.imagePaths ?? []) {
+    if (!path.isAbsolute(file) || /[,\0\r\n]/.test(file)) return null;
+    args.push("--image", file);
+  }
+  args.push("--json");
   if (input.threadId !== undefined) {
     if (
       !isThreadId(input.threadId) ||
@@ -197,9 +206,8 @@ function argumentsFor(input: Run) {
       input.model !== undefined
     )
       return null;
-    return ["exec", "resume", "--cloud", "--json", input.threadId, "-"];
+    return [...args, input.threadId, "-"];
   }
-  const args = ["exec", "--cloud", "--json"];
   for (const [flag, value] of [
     ["--env", input.environmentId],
     ["-m", input.model],
@@ -216,6 +224,7 @@ const encodeIdentity = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Sche
 const make = Effect.gen(function* () {
   const digest = yield* Digest.Digest;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const path = yield* Path.Path;
 
   const capability = Effect.fn("CodexCloudCli.capability")(function* (
     instance: Instance,
@@ -278,7 +287,7 @@ const make = Effect.gen(function* () {
   const execute = Effect.fn("CodexCloudCli.execute")(
     function* (input: Run) {
       const { instance, stop, onEvent } = input;
-      const args = argumentsFor(input);
+      const args = argumentsFor(input, path);
       if (!args || !input.prompt.trim())
         return { status: "failed", message: "Invalid Codex Cloud request." } as const;
       if (yield* Deferred.isDone(stop)) return { status: "canceled" } as const;
@@ -318,6 +327,7 @@ const make = Effect.gen(function* () {
       let failure: CodexCloudCliResult | undefined;
       let waiting = false;
       let stderr = "";
+      let sawOutput = false;
       let activityCount = 0;
       let textLeft = 500_000;
       const turnStarted = yield* Deferred.make<void>();
@@ -340,6 +350,7 @@ const make = Effect.gen(function* () {
         Stream.decodeText,
         Stream.concat(Stream.make("\n")),
         Stream.map((chunk) => {
+          if (chunk.trim()) sawOutput = true;
           const lines: string[] = [];
           const parts = chunk.split("\n");
           for (const [index, part] of parts.entries()) {
@@ -422,6 +433,25 @@ const make = Effect.gen(function* () {
       // Codex 0.177 emits no terminal JSONL for an interrupted turn. An exit after
       // SIGINT cannot distinguish a remote cancellation from a dropped connection.
       if (yield* Deferred.isDone(stop)) return uncertain;
+      if (code !== 0 && input.imagePaths?.length && !started && !waiting) {
+        // Only exec's own image budget check runs before opening the Cloud thread.
+        if (
+          !sawOutput &&
+          /^(?:Error: )?Cloud image attachments exceed 4 MiB$/.test(stderr.trim())
+        ) {
+          return {
+            status: "failed",
+            message: "The images are too large for Codex Cloud. Send fewer or smaller images.",
+          } as const;
+        }
+        if (stderr.includes("The Cloud message is empty, invalid, or too large.")) {
+          return {
+            status: "uncertain",
+            message:
+              "The message or images may be too large. Check the Codex Cloud thread before retrying with fewer or smaller images.",
+          } as const;
+        }
+      }
       return waiting ? needsInput : diagnostic(stderr, false);
     },
     Effect.orElseSucceed(() => uncertain),

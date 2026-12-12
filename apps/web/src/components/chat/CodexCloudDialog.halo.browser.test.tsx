@@ -2,9 +2,10 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import type { ComposerImageAttachment } from "~/composerDraftStore";
 import { render } from "../../../test/render";
 import {
   CodexCloudDialogHost,
@@ -17,9 +18,31 @@ const actions = vi.hoisted(() => ({
   archive: vi.fn(),
   stop: vi.fn(),
   rebound: false,
+  images: true,
+  upload: vi.fn(),
+  uploads: new Map<string, string>(),
+}));
+vi.mock("../../lib/attachmentUploadQueue", () => ({
+  startAttachmentUpload: actions.upload,
+  retryAttachmentUpload: actions.upload,
+  awaitAttachmentUploads: async () => {},
+  readAttachmentUpload: (id: string) => (actions.uploads.has(id) ? { status: "ready" } : undefined),
+  releaseAttachmentUpload: (id: string) => actions.uploads.delete(id),
+  getUploadedAttachments: ({ images }: { images: ComposerImageAttachment[] }) =>
+    images.every((image) => actions.uploads.has(image.id))
+      ? images.map(({ id, name, type, mimeType, sizeBytes }) => ({
+          id: actions.uploads.get(id),
+          name,
+          type,
+          mimeType,
+          sizeBytes,
+        }))
+      : null,
 }));
 vi.mock("../../state/environments", () => ({
   usePrimaryEnvironmentId: () => "machine-1",
+  readEnvironment: () => ({ serverConfig: { haloCodexCloudImages: actions.images } }),
+  useEnvironment: () => ({ serverConfig: { haloCodexCloudImages: actions.images } }),
   useEnvironments: () => ({
     environments: [
       {
@@ -28,6 +51,7 @@ vi.mock("../../state/environments", () => ({
         connection: { phase: "connected" },
         serverConfig: {
           haloCodexCloud: true,
+          haloCodexCloudImages: actions.images,
           settings: {
             providerInstances: {
               "codex-work": { driver: "codex", enabled: true },
@@ -106,7 +130,10 @@ vi.mock("@t3tools/client-runtime/state/codexCloud", async (original) => {
       status: "completed",
       canSend: true,
       title: "Remote task",
-      items: [{ id: "reply", kind: "assistant", text: "Cloud reply" }],
+      items: [
+        { id: "request", kind: "user", text: "Check formatting", imageNames: ["sheet.png"] },
+        { id: "reply", kind: "assistant", text: "Cloud reply" },
+      ],
     }),
   );
   return {
@@ -124,6 +151,10 @@ vi.mock("@t3tools/client-runtime/state/codexCloud", async (original) => {
 });
 
 it("keeps a failed cloud draft and its command ID across reopening, then follows up only on the resulting remote session", async () => {
+  actions.uploads.clear();
+  actions.upload.mockReset().mockImplementation(({ image, environmentId }) => {
+    actions.uploads.set(image.id, `${environmentId}-upload-${actions.upload.mock.calls.length}`);
+  });
   actions.send
     .mockReset()
     .mockResolvedValueOnce(AsyncResult.failure(Cause.fail({ detail: "Connection dropped" })))
@@ -142,6 +173,18 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
   await launcher.click();
   const message = page.getByRole("textbox", { name: "Message Codex Cloud" });
   const send = page.getByRole("button", { name: "Send to Codex Cloud" });
+  const png = Uint8Array.from(
+    atob(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    ),
+    (char) => char.charCodeAt(0),
+  );
+  const image = (name: string) => new File([png], name, { type: "image/png" });
+  const input = page.getByLabelText("Files to attach");
+  await userEvent.upload(input, [image("sheet.png"), image("private.png")]);
+  await page.getByRole("button", { name: "Remove private.png" }).click();
+  await expect.element(send).toBeDisabled();
+  expect(actions.upload).not.toHaveBeenCalled();
   await message.fill("Check formatting");
   await page.getByRole("checkbox", { name: "Use a saved Codex environment" }).click();
   await expect.element(send).toBeDisabled();
@@ -150,15 +193,41 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
   await send.click();
   await expect.element(page.getByRole("alert")).toHaveTextContent("Connection dropped");
   await page.getByRole("button", { name: "Close" }).click();
+  actions.images = false;
+  try {
+    await launcher.click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("This server does not support images in Codex Cloud.");
+    await expect.element(send).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: "Attach images" }))
+      .not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Close" }).click();
+  } finally {
+    actions.images = true;
+  }
   await launcher.click();
   await expect.element(message).toHaveValue("Check formatting");
+  await expect.element(page.getByRole("img", { name: "sheet.png" })).toBeVisible();
   await send.click();
   await expect.element(page.getByText("Cloud reply")).toBeVisible();
+  await expect.element(page.getByRole("log").getByText("sheet.png")).toBeVisible();
+  expect(actions.upload).toHaveBeenCalledTimes(1);
+  expect(actions.uploads.size).toBe(0);
+  const uploaded = {
+    id: "machine-1-upload-1",
+    type: "image",
+    name: "sheet.png",
+    mimeType: "image/png",
+    sizeBytes: png.length,
+  };
   expect(actions.send.mock.calls[0]?.[0]).toEqual({
     environmentId: "machine-1",
     input: {
       commandId: expect.any(String),
       text: "Check formatting",
+      images: [uploaded],
       target: {
         type: "new",
         projectId: "repo",
@@ -172,6 +241,25 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
   });
   expect(actions.send.mock.calls[1]).toEqual(actions.send.mock.calls[0]);
   await message.fill("And tests?");
+  const paste = (file: File) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(file);
+    message
+      .element()
+      .dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+  };
+  paste(new File(["%PDF"], "report.pdf", { type: "application/pdf" }));
+  await expect.element(page.getByText(/PNG, JPEG/)).toBeVisible();
+  paste(image("test.png"));
+  await expect.element(page.getByRole("button", { name: "Remove test.png" })).toBeVisible();
+  actions.upload.mockImplementationOnce(() => {});
+  await send.click();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Retry or remove failed uploads before sending.");
+  expect(actions.send).toHaveBeenCalledTimes(2);
   await send.click();
   await expect.element(message).toHaveValue("");
   expect(actions.send.mock.calls[2]?.[0]).toEqual({
@@ -179,6 +267,7 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
     input: {
       commandId: expect.any(String),
       text: "And tests?",
+      images: [{ ...uploaded, name: "test.png", id: "machine-1-upload-3" }],
       target: { type: "existing", id: "run-1" },
     },
   });

@@ -3,6 +3,8 @@ import {
   CodexCloudItem,
   type CodexCloudSession,
   CodexCloudSummary,
+  codexCloudImageError,
+  type ChatImageAttachment,
   isManagedDriverAllowed,
   managedRuntimeModeDenial,
   resolveProjectProviderInstanceEnabled,
@@ -13,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
+import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -22,8 +25,10 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -31,6 +36,13 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import {
+  parseAttachmentFileExtension,
+  parseThreadSegmentFromAttachmentId,
+  PENDING_ATTACHMENT_THREAD_SEGMENT,
+  resolveAttachmentPath,
+} from "../attachmentStore.ts";
+import { ServerConfig } from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -106,6 +118,9 @@ function withActions(
 }
 
 const make = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { attachmentsDir } = yield* ServerConfig;
   const sql = yield* SqlClient.SqlClient;
   const projects = yield* ProjectStore.ProjectStoreV2;
   const providers = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -339,9 +354,51 @@ const make = Effect.gen(function* () {
     id: string,
     kind: Item["kind"],
     text: string,
+    imageNames?: readonly string[],
   ) {
-    const item = { id: yield* random.uuidV4(), kind, text };
+    const item = {
+      id: yield* random.uuidV4(),
+      kind,
+      text,
+      ...(imageNames?.length ? { imageNames } : {}),
+    };
     yield* sql`INSERT INTO halo_codex_cloud_items(session_id, item) VALUES (${id}, ${yield* encodeItem(item)})`;
+  });
+
+  // Clients may remove pending uploads as soon as send returns. Snapshot the bounded
+  // bytes before committing, then give the CLI private files for this turn only.
+  const readImages = Effect.fn("CodexCloudService.readImages")(function* (
+    images: readonly ChatImageAttachment[],
+  ) {
+    if (!images.length) return [];
+    const invalid = new CodexCloudError({
+      detail: "An image upload is missing or invalid. Remove the image and select it again.",
+    });
+    if (new Set(images.map((image) => image.id)).size !== images.length) return yield* invalid;
+    const root = yield* fs.realPath(attachmentsDir).pipe(Effect.mapError(() => invalid));
+    return yield* Effect.forEach(
+      images,
+      (image) =>
+        Effect.gen(function* () {
+          if (
+            parseThreadSegmentFromAttachmentId(image.id) !== PENDING_ATTACHMENT_THREAD_SEGMENT ||
+            parseAttachmentFileExtension(image.id)
+          )
+            return yield* invalid;
+          const src = resolveAttachmentPath({ attachmentsDir: root, attachment: image });
+          if (!src || (yield* fs.realPath(src)) !== src) return yield* invalid;
+          const info = yield* fs.stat(src);
+          if (info.type !== "File" || Number(info.size) !== image.sizeBytes) return yield* invalid;
+          const bytes = yield* fs.readFile(src);
+          if (
+            bytes.length !== image.sizeBytes ||
+            imageMimeTypeFromBytes(bytes) !== image.mimeType.toLowerCase()
+          )
+            return yield* invalid;
+          return { bytes, extension: path.extname(src), pendingPath: src };
+        }),
+      { concurrency: 1 },
+    ).pipe(Effect.mapError(() => invalid));
   });
 
   const run = Effect.fn("CodexCloudService.run")(function* (
@@ -349,6 +406,7 @@ const make = Effect.gen(function* () {
     target: Effect.Success<ReturnType<typeof resolve>>,
     prompt: string,
     controller: Deferred.Deferred<void>,
+    images: Effect.Success<ReturnType<typeof readImages>>,
   ) {
     let current = initial;
     const { id } = initial;
@@ -379,6 +437,15 @@ const make = Effect.gen(function* () {
 
     yield* Effect.gen(function* () {
       const peers = yield* credentialPeers(target.instance);
+      const imagePaths: string[] = [];
+      if (images.length) {
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "halo-cloud-" });
+        for (const { bytes, extension } of images) {
+          const file = path.join(dir, `image-${imagePaths.length}${extension}`);
+          yield* fs.writeFile(file, bytes, { mode: 0o600 });
+          imagePaths.push(file);
+        }
+      }
       let admitted: Effect.Effect<
         CodexCloudCli.CodexCloudCliResult,
         ProviderSetupError,
@@ -388,6 +455,7 @@ const make = Effect.gen(function* () {
         binding: target.binding,
         cwd: target.cwd,
         prompt,
+        imagePaths,
         ...(initial.nativeThreadId
           ? { threadId: initial.nativeThreadId }
           : { environmentId: initial.environmentId, model: initial.model }),
@@ -401,10 +469,15 @@ const make = Effect.gen(function* () {
       }
       return yield* Effect.scoped(admitted);
     }).pipe(
+      Effect.scoped,
       Effect.catch((error) =>
         Effect.succeed({
           status: "failed" as const,
-          message: isCloudError(error) ? error.detail : SIGN_IN_CHANGING,
+          message: isCloudError(error)
+            ? error.detail
+            : error._tag === "ProviderSetupError"
+              ? SIGN_IN_CHANGING
+              : "Could not prepare Codex Cloud images on this host.",
         }),
       ),
       Effect.onExit((exit) =>
@@ -434,8 +507,10 @@ const make = Effect.gen(function* () {
 
   const send = Effect.fn("CodexCloudService.send")(function* (input: CodexCloudSendInput) {
     yield* initialize;
-    const { commandId, text, target } = input;
+    const { commandId, text, target, images = [] } = input;
     if (!text.trim()) return yield* new CodexCloudError({ detail: "Enter a message." });
+    const imageError = codexCloudImageError(images, text);
+    if (imageError) return yield* new CodexCloudError({ detail: imageError });
     if (
       target.type === "new" &&
       [target.environmentId, target.model].some(
@@ -461,6 +536,7 @@ const make = Effect.gen(function* () {
                 target.environmentId,
                 target.model,
               ],
+          ...images.map(({ id, name, mimeType, sizeBytes }) => [id, name, mimeType, sizeBytes]),
         ]),
       ),
     );
@@ -493,6 +569,7 @@ const make = Effect.gen(function* () {
           "The GitHub origin or Codex account changed. Check the selected project and provider.",
       });
     }
+    const snapshots = yield* readImages(images);
     return yield* Effect.gen(function* () {
       const duplicate = yield* replay;
       if (duplicate) return duplicate;
@@ -546,12 +623,21 @@ const make = Effect.gen(function* () {
           }
           yield* sql`INSERT INTO halo_codex_cloud_commands(command_id, fingerprint, session_id)
           VALUES (${commandId}, ${fingerprint}, ${summary.id})`;
-          yield* append(summary.id, "user", text);
+          yield* append(
+            summary.id,
+            "user",
+            text,
+            images.map((image) => image.name),
+          );
         }),
       );
       const controller = yield* Deferred.make<void>();
       active.set(summary.id, controller);
-      yield* run(summary, resolved, text, controller).pipe(Effect.forkIn(scope));
+      yield* run(summary, resolved, text, controller, snapshots).pipe(Effect.forkIn(scope));
+      // A lost receipt can prevent the client from releasing these uploads.
+      for (const { pendingPath } of snapshots) {
+        yield* fs.remove(pendingPath, { force: true }).pipe(Effect.ignore);
+      }
       yield* publish(summary.id);
       return summary;
     }).pipe(Effect.uninterruptible, writes.withPermit);

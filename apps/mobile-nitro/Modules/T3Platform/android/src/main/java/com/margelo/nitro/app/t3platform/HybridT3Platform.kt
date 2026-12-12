@@ -213,6 +213,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
         override fun contentLength() = file.length()
         override fun writeTo(sink: BufferedSink) {
           var sent = 0L
+          var lastProgressAt = 0L
           file.source().use { source ->
             val buffer = okio.Buffer()
             while (true) {
@@ -220,7 +221,11 @@ class HybridT3Platform : HybridT3PlatformSpec() {
               if (read == -1L) break
               sink.write(buffer, read)
               sent += read
-              onProgress.callAndForget((sent.toDouble() / total.toDouble()).coerceIn(0.0, 1.0))
+              val now = SystemClock.elapsedRealtime()
+              if (sent >= total || now - lastProgressAt >= 100L) {
+                lastProgressAt = now
+                onProgress.callAndForget((sent.toDouble() / total.toDouble()).coerceIn(0.0, 1.0))
+              }
             }
           }
         }
@@ -569,7 +574,11 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     private const val KEY_ASKED_NOTIF = "asked_post_notifications"
     private val DIGESTS = setOf("MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val uploadClient = OkHttpClient()
+    private val uploadClient = OkHttpClient.Builder()
+      .followRedirects(false)
+      .writeTimeout(5, TimeUnit.MINUTES)
+      .readTimeout(5, TimeUnit.MINUTES)
+      .build()
     private val activeUploads = ConcurrentHashMap<String, Call>()
     private val requestSeq = AtomicInteger(0)
     @Volatile private var cachedPushToken: String? = null
