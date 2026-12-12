@@ -13,6 +13,16 @@ Click **Set up** next to Codex on the Welcome page, or **Add provider → Codex 
 
 If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` in the server environment and restart. See [Provider check timeouts](./install.md#provider-check-timeouts).
 
+## Run a task in Codex Cloud
+
+Open **Codex Cloud** from Chats or the command palette. Choose the Halo host, project and Codex CLI account. This requires a GitHub.com origin, Codex CLI 0.175.0 or later without custom launch arguments, and a ChatGPT sign-in with access to Codex Cloud and the repository. API keys and managed ChatGPT connections don't work here.
+
+Check the destination before sending. By default Codex uses the project's GitHub origin. Entering a saved Codex environment ID overrides that destination and can select a different repository. Halo sends the prompt text. Your local branch selection, unpushed changes and attachments stay on the host. Cloud turns use the selected account's usage allowance.
+
+Open **Codex Cloud** on the same host to read replies, send a follow-up or restore an archived conversation. This history covers tasks started through Halo on that host. Archiving only hides the conversation in Halo. The host keeps following a turn if you close the client.
+
+If the host loses contact, or a stop request goes unconfirmed, the remote turn may still be running. Check the thread before submitting again. For approvals or recovery, copy the resume command and run it with the same Codex CLI account and workspace. Halo doesn't automatically import replies from other clients.
+
 ## Use multiple accounts
 
 Configure multiple CLI logins with a **shadow home** so work and personal accounts can continue the same threads:

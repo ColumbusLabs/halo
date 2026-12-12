@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { CommonActions, useNavigation } from "@react-navigation/native";
+import { CommonActions, StackActions, useNavigation } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { GlassSurface } from "../../components/ui/GlassSurface";
 import { SearchField } from "../../components/ui/SearchField";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
-import type { DrawerOrganization } from "../../persistence/mobile-preferences";
+import type { DrawerOrganization, Preferences } from "../../persistence/mobile-preferences";
 import { useProjects } from "../../state/entities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -31,6 +31,12 @@ import { toggleRememberedKey } from "./chatTabExpansion";
 
 const ORGANIZATIONS: ReadonlyArray<DrawerOrganization> = ["priority", "project", "chronological"];
 const CHAT_BAR_HEIGHT = 52;
+
+function preferredChatProject(preferences: Preferences | undefined) {
+  return preferences?.useLastProjectForNewThreads === false
+    ? undefined
+    : preferences?.lastThreadProject;
+}
 
 /**
  * Halo's Chat tab on iPhone: every chat, pinned first and grouped by priority, project or date,
@@ -63,15 +69,15 @@ export function HaloChatsScreen() {
   const [searching, setSearching] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
   const searchOpen = searching || primarySidebarSearchQuery.length > 0;
-  const lastProject =
-    saved?.useLastProjectForNewThreads === false || !saved?.lastThreadProject
-      ? undefined
-      : projects.find(
-          (project) =>
-            String(project.environmentId) === saved.lastThreadProject?.environmentId &&
-            String(project.id) === saved.lastThreadProject?.projectId &&
-            project.archivedAt == null,
-        );
+  const preferred = preferredChatProject(saved);
+  const lastProject = preferred
+    ? projects.find(
+        (project) =>
+          project.environmentId === preferred.environmentId &&
+          project.id === preferred.projectId &&
+          project.archivedAt == null,
+      )
+    : undefined;
   const bottomClearance = workspace?.bottomClearance ?? 0;
   const barClearance = bottomClearance + CHAT_BAR_HEIGHT + 16;
   const organizationTitles: Record<DrawerOrganization, string> = {
@@ -88,6 +94,21 @@ export function HaloChatsScreen() {
   return (
     <View className="flex-1 bg-drawer">
       <Toolbar placement="right">
+        <Toolbar.Button
+          identifier="halo-chats-cloud"
+          accessibilityLabel={gt`Codex Cloud`}
+          icon="cloud"
+          onPress={() =>
+            navigation.dispatch(
+              StackActions.push(
+                "CodexCloud",
+                lastProject
+                  ? { environmentId: lastProject.environmentId, projectId: lastProject.id }
+                  : {},
+              ),
+            )
+          }
+        />
         <Toolbar.Button
           identifier="halo-chats-search"
           accessibilityLabel={gt`Search threads`}

@@ -644,6 +644,7 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   readonly homePath?: string | undefined;
   readonly launchArgs?: string | undefined;
   readonly cwd: string;
+  readonly extendEnv?: boolean;
   readonly environment?: NodeJS.ProcessEnv | undefined;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -651,14 +652,14 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   const spawnCommand = yield* resolveSpawnCommand(
     input.binaryPath,
     yield* resolveCodexAppServerArgs(input),
-    { env: environment, extendEnv: true },
+    { env: environment, extendEnv: input.extendEnv ?? true },
   );
   const child = yield* spawner
     .spawn(
       ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         cwd: input.cwd,
         env: environment,
-        extendEnv: true,
+        extendEnv: input.extendEnv ?? true,
         forceKillAfter: CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER,
         shell: spawnCommand.shell,
       }),
@@ -735,6 +736,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   readonly homePath?: string;
   readonly launchArgs?: string;
   readonly cwd: string;
+  readonly extendEnv?: boolean;
   readonly environment?: NodeJS.ProcessEnv;
   readonly skipNativeUsage?: boolean;
   readonly startupWorkScope: Scope.Scope;
@@ -838,19 +840,20 @@ export const probeCodexCliVersion = Effect.fn("probeCodexCliVersion")(
     readonly binaryPath: string;
     readonly homePath?: string | undefined;
     readonly cwd: string;
+    readonly extendEnv?: boolean;
     readonly environment?: NodeJS.ProcessEnv | undefined;
   }) {
     const environment = yield* codexProcessEnvironment(input);
     const spawnCommand = yield* resolveSpawnCommand(input.binaryPath, ["--version"], {
       env: environment,
-      extendEnv: true,
+      extendEnv: input.extendEnv ?? true,
     });
     const result = yield* spawnAndCollect(
       input.binaryPath,
       ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         cwd: input.cwd,
         env: environment,
-        extendEnv: true,
+        extendEnv: input.extendEnv ?? true,
         forceKillAfter: CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER,
         shell: spawnCommand.shell,
       }),
@@ -1185,6 +1188,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     readonly homePath?: string;
     readonly launchArgs?: string;
     readonly cwd: string;
+    readonly extendEnv?: boolean;
     readonly environment?: NodeJS.ProcessEnv;
     readonly skipNativeUsage?: boolean;
     readonly startupWorkScope: Scope.Scope;
@@ -1195,6 +1199,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
   > = probeCodexAppServerProvider,
   environment?: NodeJS.ProcessEnv,
   managedAuth?: ServerProvider["auth"],
+  options?: { readonly extendEnv: boolean },
 ): Effect.fn.Return<
   ServerProviderDraft,
   ServerSettingsError,
@@ -1228,6 +1233,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
   );
   const probeResult = yield* probe({
     probeTimeoutMs,
+    ...options,
     binaryPath: codexSettings.binaryPath,
     homePath: codexSettings.homePath,
     launchArgs: resolveCodexLaunchArgs(codexSettings.launchArgs, resolvedEnvironment),
@@ -1248,6 +1254,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     const installed = !isCodexAppServerSpawnError(error);
     const version = installed
       ? yield* probeCodexCliVersion({
+          ...options,
           binaryPath: codexSettings.binaryPath,
           homePath: codexSettings.homePath,
           cwd: process.cwd(),

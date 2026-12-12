@@ -69,6 +69,7 @@ import {
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
+  CloudIcon,
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
@@ -109,6 +110,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
+import { openCodexCloud } from "./chat/CodexCloudLauncher.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTarget";
 import { copyActiveReference } from "../lib/copyThreadReference";
@@ -1605,6 +1607,20 @@ function OpenCommandPaletteDialog(props: {
       run: () => startScratchThread(scratchTargetEnvironmentId),
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:codex-cloud",
+    searchTerms: ["codex", "cloud", "sessions", "history", "new chat"],
+    title: gt`Codex Cloud`,
+    icon: <CloudIcon className={ITEM_ICON_CLASS} />,
+    run: async () =>
+      openCodexCloud(
+        currentProjectEnvironmentId && currentProjectId
+          ? scopeProjectRef(currentProjectEnvironmentId, currentProjectId)
+          : null,
+      ),
+  });
 
   if (triageEnvironmentId !== null && canTriage) {
     actionItems.push({

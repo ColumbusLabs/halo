@@ -57,6 +57,12 @@ export type AddProjectRoutes = {
 export type DetailRoutes = AddProjectRoutes & {
   /** A new-thread draft (`state/newChat.ts`); its first message creates the thread. */
   NewChat: undefined;
+  CodexCloud: {
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId | null;
+    readonly draftThreadId?: ThreadId;
+  };
+  CodexCloudSession: { readonly environmentId: EnvironmentId; readonly id: string };
   /** The draft's pickers: branch, the worktree's repository checklist, project and environment. */
   NewChatBranch: undefined;
   NewChatRepositories: undefined;

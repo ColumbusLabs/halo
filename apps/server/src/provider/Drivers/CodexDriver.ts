@@ -78,6 +78,7 @@ import * as CodexInstallation from "../CodexInstallation.ts";
 import * as CodexManagedTokenBroker from "../CodexManagedTokenBroker.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { codexCloudLaunch } from "../../cloud/CodexCloudCli.halo.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -512,6 +513,30 @@ export const CodexDriver: ProviderDriver<
       enabled,
       snapshot,
       snapshotForCwd,
+      codexCloud: codexCloudLaunch({
+        binaryPath: effectiveConfig.binaryPath || "codex",
+        homePath: accountKey,
+        environment: processEnv,
+        launchArgs: config.launchArgs,
+        // Keep the shadow home's bundled-marketplace override for app-server discovery.
+        // Cloud exec rejects local marketplace settings and uses only the account home.
+        check: (binaryPath, env) =>
+          checkCodexProviderStatus(
+            { ...effectiveConfig, binaryPath, homePath: accountKey },
+            undefined,
+            env,
+            undefined,
+            { extendEnv: false },
+          ).pipe(
+            Effect.map(stampIdentity),
+            Effect.provideService(Scope.Scope, providerScope),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, pathService),
+            Effect.orElseSucceed(() => null),
+          ),
+        path: pathService,
+      }),
       consumeResetCredit,
       auth,
       orchestrationAdapter,

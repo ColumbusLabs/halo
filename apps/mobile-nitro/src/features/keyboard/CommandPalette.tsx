@@ -491,6 +491,23 @@ function CommandPaletteContent() {
       ? (projectByKey.get(scopedKey(activeThread.environmentId, activeThread.projectId)) ?? null)
       : null;
 
+    for (const { entry, serverConfig } of connectedEnvironments) {
+      if (!serverConfig?.haloCodexCloud) continue;
+      const { environmentId, label } = entry.target;
+      actions.push({
+        key: `codexCloud:${environmentId}`,
+        kind: "action",
+        title: m(msg("Codex Cloud")),
+        detail: label,
+        searchTerms: ["cloud", "codex", "history"],
+        run: () =>
+          openTabDetail("Chats", "CodexCloud", {
+            environmentId,
+            projectId: activeProject?.environmentId === environmentId ? activeProject.id : null,
+          }),
+      });
+    }
+
     if (activeProject) {
       actions.unshift({
         key: "newThread",
@@ -609,6 +626,7 @@ function CommandPaletteContent() {
     canMoveWorkspace,
     shareWithGuestAllowed,
     canTriage,
+    connectedEnvironments,
     labelByEnvironmentId,
     m,
     presentations.length,

@@ -720,6 +720,7 @@ export function NewTaskDraftScreen(props: {
       flow,
       locked: isComposerInteractionLocked,
       projectLabel: contextProjectLabel,
+      navigation,
     },
     gt,
     m,
