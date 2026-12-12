@@ -22,6 +22,7 @@ import {
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import * as Option from "effect/Option";
+import { readFileUploadBytes } from "../state/fileUploadRoute.halo";
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
 import { environmentSession } from "../state/session";
@@ -167,7 +168,22 @@ export async function importComposerContextClipboard(
       try {
         if (existingCount + attachments.length >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS)
           throw new Error(m(msg("Attachment limit reached")));
-        const file = await importAttachment(record, fragment.source.environmentId, signal);
+        const maxBytes =
+          record.kind === "image"
+            ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+            : destinationEnvironmentId === undefined
+              ? PROVIDER_SEND_TURN_MAX_FILE_BYTES
+              : await readFileUploadBytes(destinationEnvironmentId);
+        if (record.sizeBytes > maxBytes) {
+          failures.push(record.name);
+          continue;
+        }
+        const file = await importAttachment(
+          record,
+          fragment.source.environmentId,
+          signal,
+          maxBytes,
+        );
         attachments.push(file);
         records.push({ ...record, attachmentId: file.id });
       } catch (error) {
@@ -200,6 +216,7 @@ async function importAttachment(
   record: Extract<ComposerContextRecord, { attachmentId: string }>,
   environmentId: EnvironmentId,
   signal: AbortSignal,
+  maxBytes: number,
 ): Promise<DraftComposerAttachment> {
   await waitForComposerDraftsLoaded();
   checkAborted(signal);
@@ -225,7 +242,7 @@ async function importAttachment(
       );
       if (!preview) throw new Error("Context import cancelled");
       try {
-        return await persistImportedAttachment(record, preview.uri, signal);
+        return await persistImportedAttachment(record, preview.uri, signal, maxBytes);
       } finally {
         preview.dispose();
       }
@@ -256,7 +273,7 @@ async function importAttachment(
   });
   if (!temporary) throw new Error("Attachment import cancelled");
   try {
-    return await persistImportedAttachment(record, temporary.uri, signal);
+    return await persistImportedAttachment(record, temporary.uri, signal, maxBytes);
   } finally {
     temporary.dispose();
   }
@@ -266,14 +283,9 @@ async function persistImportedAttachment(
   record: Extract<ComposerContextRecord, { attachmentId: string }>,
   uri: string,
   signal: AbortSignal,
+  maxBytes: number,
 ): Promise<DraftComposerAttachment> {
-  const fileUri = await persistComposerAttachmentFile(
-    uri,
-    record.name,
-    record.kind === "image"
-      ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-      : PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  );
+  const fileUri = await persistComposerAttachmentFile(uri, record.name, maxBytes);
   if (signal.aborted) {
     await removePersistedComposerAttachmentFile(fileUri);
     checkAborted(signal);

@@ -21,6 +21,7 @@ describe("Codex Cloud draft handoff", () => {
     const personal = ProviderInstanceId.make("personal");
     const enabled = [{ instanceId: personal }];
     expect(cloudProvider(enabled, disabled, "")).toBe(personal);
+    expect(cloudProvider(enabled, disabled, "", true)).toBeUndefined();
     expect(cloudProvider(enabled, disabled, "Private draft")).toBeUndefined();
     expect(cloudProvider(enabled, personal, "Private draft")).toBe(personal);
   });

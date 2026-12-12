@@ -53,11 +53,12 @@ export function cloudDestination(input: {
 
 export function codexCloudSendKey(
   environmentId: EnvironmentId,
-  { text, target }: Omit<CodexCloudSendInput, "commandId">,
+  { text, target, images }: Omit<CodexCloudSendInput, "commandId">,
 ) {
+  const imageIds = images?.map((image) => image.id);
   return JSON.stringify(
     target.type === "existing"
-      ? [environmentId, target.type, target.id, text]
+      ? [environmentId, target.type, target.id, text, imageIds]
       : [
           environmentId,
           target.type,
@@ -68,6 +69,7 @@ export function codexCloudSendKey(
           target.environmentId,
           target.model,
           text,
+          imageIds,
         ],
   );
 }

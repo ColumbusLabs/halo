@@ -65,6 +65,7 @@ import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { uploadComposerAttachmentShared } from "./composer-attachment-uploads";
 import { gitEnvironment } from "./git";
+import { readDirectFileUploadRoute } from "./fileUploadRoute.halo";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
 import {
   confirmThreadOutboxMessageQueued,
@@ -1391,6 +1392,10 @@ export function createThreadOutboxDelivery(): {
     }
     const dispatchStep = resolveThreadOutboxDispatchStep({
       deliveryAction,
+      directRoute: readDirectFileUploadRoute(
+        nextQueuedMessage.environmentId,
+        serverConfig?.environment.capabilities.fileAttachments,
+      ),
       fileAttachments: nextQueuedMessage.attachments.filter(
         (attachment) => attachment.type === "file",
       ),

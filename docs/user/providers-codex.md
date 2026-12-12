@@ -17,7 +17,9 @@ If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_
 
 Open **Codex Cloud** from Chats or the command palette. Choose the Halo host, project and Codex CLI account. This requires a GitHub.com origin, Codex CLI 0.175.0 or later without custom launch arguments, and a ChatGPT sign-in with access to Codex Cloud and the repository. API keys and managed ChatGPT connections don't work here.
 
-Check the destination before sending. By default Codex uses the project's GitHub origin. Entering a saved Codex environment ID overrides that destination and can select a different repository. Halo sends the prompt text. Your local branch selection, unpushed changes and attachments stay on the host. Cloud turns use the selected account's usage allowance.
+Check the destination before sending. By default Codex uses the project's GitHub origin. Entering a saved Codex environment ID overrides that destination and can select a different repository. Your local branch selection, unpushed changes and regular chat attachments stay out of Cloud. Cloud turns use the selected account's usage allowance.
+
+Attach images in the Cloud composer with a written prompt, including on follow-ups. Halo passes the selected images through your host to Codex Cloud. Cloud accepts PNG, JPEG, GIF and WebP. Its 3.75 MiB limit includes the encoded images, prompt and request details, so aim for less than 2.8 MiB of images combined. If the image picker is missing, update the Halo host and client. Videos and documents are available in regular chats only.
 
 Open **Codex Cloud** on the same host to read replies, send a follow-up or restore an archived conversation. This history covers tasks started through Halo on that host. Archiving only hides the conversation in Halo. The host keeps following a turn if you close the client.
 

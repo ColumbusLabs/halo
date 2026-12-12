@@ -5,6 +5,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   CODEX_CLOUD_OPTION_LIMIT,
   CODEX_CLOUD_PROMPT_LIMIT,
+  codexCloudImageError,
   isManagedDriverAllowed,
   resolveProjectProviderInstanceEnabled,
   type CodexCloudSummary,
@@ -17,6 +18,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, View, type ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 
+import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { RelativeTime } from "../../components/RelativeTime";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -26,7 +28,9 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import * as Dialog from "../../components/ui/Dialog";
+import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { GlassSurface } from "../../components/ui/GlassSurface";
+import { IconButton } from "../../components/ui/IconButton";
 import { Menu } from "../../components/ui/Menu";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -134,6 +138,10 @@ function CloudPage(props: {
 }
 
 function Composer(props: {
+  attachments: Pick<
+    ReturnType<typeof useCodexCloud>,
+    "images" | "supportsImages" | "addImages" | "removeImage"
+  >;
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
@@ -143,8 +151,25 @@ function Composer(props: {
   placeholder: string;
   destination: string;
 }) {
+  const gt = useGT();
+  const { images, supportsImages, addImages, removeImage } = props.attachments;
+  const imageError = codexCloudImageError(images, props.value.trim());
+  const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   return (
     <GlassSurface chrome="none" className="gap-1 rounded-[24px] p-2">
+      {images.length > 0 ? (
+        <ComposerAttachmentStrip
+          attachments={images}
+          onRemove={removeImage}
+          onPressPreview={setPreview}
+        />
+      ) : null}
+      <FilePreviewModal source={preview} onRequestClose={() => setPreview(null)} />
+      {imageError ? (
+        <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+          {imageError}
+        </Text>
+      ) : null}
       <TextInput
         accessibilityLabel={props.placeholder}
         placeholder={props.placeholder}
@@ -162,7 +187,16 @@ function Composer(props: {
         </Text>
       ) : null}
       <View className="flex-row items-center gap-2 pl-2">
-        <SymbolView name="cloud" size={17} tintColorClassName="accent-icon-muted" />
+        {supportsImages ? (
+          <IconButton
+            icon="photo"
+            accessibilityLabel={gt`Add attachment`}
+            disabled={props.busy || props.disabled}
+            onPress={() => void addImages(props.value.trim())}
+          />
+        ) : (
+          <SymbolView name="cloud" size={17} tintColorClassName="accent-icon-muted" />
+        )}
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={2}>
           {props.destination}
         </Text>
@@ -173,7 +207,11 @@ function Composer(props: {
             size="compact"
             loading={props.busy}
             disabled={
-              props.disabled || !props.value.trim() || props.value.length > CODEX_CLOUD_PROMPT_LIMIT
+              props.disabled ||
+              !!imageError ||
+              (images.length > 0 && !supportsImages) ||
+              !props.value.trim() ||
+              props.value.length > CODEX_CLOUD_PROMPT_LIMIT
             }
             onPress={props.onSend}
           />
@@ -248,7 +286,12 @@ function CloudHome({ params }: { params: CloudParams }) {
           provider.instanceId,
         ),
     ) ?? [];
-  const providerInstanceId = cloudProvider(providers, selection.providerInstanceId, text);
+  const providerInstanceId = cloudProvider(
+    providers,
+    selection.providerInstanceId,
+    text,
+    actions.images.length > 0,
+  );
   const [archived, setArchived] = useState(false);
   const [savedEnvironment, setSavedEnvironment] = useState<string | null>(null);
   const [model, setModel] = useState("");
@@ -279,6 +322,15 @@ function CloudHome({ params }: { params: CloudParams }) {
     setSavedEnvironment(savedEnvironment === null ? null : "");
     setModel("");
   };
+  const pinProvider = () => {
+    if (
+      environmentId &&
+      providerInstanceId &&
+      selection.providerInstanceId !== providerInstanceId
+    ) {
+      setSelection({ ...selection, environmentId, providerInstanceId });
+    }
+  };
   const openSession = (id: string) => {
     if (environmentId && navigation.isFocused()) {
       Keyboard.dismiss();
@@ -291,6 +343,7 @@ function CloudHome({ params }: { params: CloudParams }) {
     if (!result) return;
     if (
       draftKey &&
+      !actions.images.length &&
       environmentId === params.environmentId &&
       projectId === params.projectId &&
       initialText &&
@@ -327,15 +380,16 @@ function CloudHome({ params }: { params: CloudParams }) {
         <>
           <Notice>{actions.error}</Notice>
           <Composer
+            attachments={{
+              ...actions,
+              addImages: () => {
+                pinProvider();
+                return actions.addImages();
+              },
+            }}
             value={text}
             onChange={(next) => {
-              if (
-                environmentId &&
-                providerInstanceId &&
-                selection.providerInstanceId !== providerInstanceId
-              ) {
-                setSelection({ ...selection, environmentId, providerInstanceId });
-              }
+              pinProvider();
               setText(next);
             }}
             busy={busy}
@@ -435,7 +489,11 @@ function CloudHome({ params }: { params: CloudParams }) {
               />
             </View>
             {initialText === null ? (
-              <Notice>{gt`Your local draft contains attachments or references. Start a text-only task here.`}</Notice>
+              <Notice>
+                {actions.supportsImages
+                  ? gt`Your local draft stays here. Select images separately for Codex Cloud.`
+                  : gt`Your local draft contains attachments or references. Start a text-only task here.`}
+              </Notice>
             ) : null}
             {availability.isPending ? <AppActivityIndicator /> : null}
             {notice ? (
@@ -565,6 +623,7 @@ function CloudSession({ environmentId, id }: { environmentId: EnvironmentId; id:
               </View>
               {actions.canSend && !session.archived ? (
                 <Composer
+                  attachments={actions}
                   value={text}
                   onChange={setText}
                   destination={session.environmentId ?? session.repository}
@@ -644,6 +703,14 @@ function CloudSession({ environmentId, id }: { environmentId: EnvironmentId; id:
                   <Text selectable className="text-base leading-6">
                     {item.text}
                   </Text>
+                  {item.kind === "user" && item.imageNames?.length ? (
+                    <View className="flex-row items-center gap-1">
+                      <SymbolView name="photo" size={14} tintColorClassName="accent-icon-muted" />
+                      <Text selectable className="shrink text-sm text-foreground-muted">
+                        {item.imageNames.join(" · ")}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               ),
             )}

@@ -1,7 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  ChatAttachmentId,
+  codexCloudImageError,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -14,6 +17,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { ChildProcessSpawner } from "effect/process";
@@ -21,6 +25,8 @@ import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
+import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -160,7 +166,57 @@ const settled = Effect.fn("CodexCloudService.test.settled")(function* (
   );
 });
 
-const database = NodeSqliteClient.layer({ filename: ":memory:" });
+const database = Layer.merge(
+  NodeSqliteClient.layer({ filename: ":memory:" }),
+  ServerConfig.layerTest(process.cwd(), { prefix: "halo-cloud-test-" }),
+).pipe(Layer.provideMerge(NodeServices.layer));
+
+it.effect("snapshots only valid pending images and replays a receipt after upload cleanup", () =>
+  Effect.gen(function* () {
+    const { service, next } = yield* harness();
+    const fs = yield* FileSystem.FileSystem;
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+    const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+    const image = {
+      id: ChatAttachmentId.make(createPendingAttachmentId()),
+      type: "image" as const,
+      name: "screenshot.png",
+      mimeType: "image/png",
+      sizeBytes: bytes.length,
+    };
+    const pending = resolveAttachmentPath({ attachmentsDir, attachment: image })!;
+    const input = { ...request, images: [image] };
+    yield* Effect.flip(service.send(input));
+    yield* fs.writeFile(pending, new Uint8Array(bytes.length));
+    yield* Effect.flip(service.send(input));
+    yield* fs.writeFile(pending, bytes);
+    for (const images of [
+      [image, image],
+      [{ ...image, sizeBytes: 1 }],
+      [{ ...image, id: ChatAttachmentId.make("another-thread") }],
+      [{ ...image, sizeBytes: 3 * 1024 * 1024 }],
+    ]) {
+      yield* Effect.flip(service.send({ ...input, images }));
+    }
+    assert.isDefined(
+      codexCloudImageError([{ ...image, sizeBytes: 2_900_000 }], "界".repeat(60_000)),
+    );
+    assert.isEmpty(yield* service.list());
+    assert.isTrue(yield* fs.exists(pending));
+    const { id } = yield* service.send(input);
+    assert.isFalse(yield* fs.exists(pending));
+    const run = yield* next;
+    const local = run.imagePaths![0]!;
+    assert.notEqual(local, pending);
+    assert.deepEqual(Array.from(yield* fs.readFile(local)), Array.from(bytes));
+    assert.equal((yield* service.send(input)).id, id);
+    yield* Effect.flip(service.send(request));
+    yield* Deferred.succeed(run.result, { status: "completed" });
+    const session = yield* settled(service, id);
+    assert.deepEqual(session.items[0]?.imageNames, [image.name]);
+    assert.isFalse(yield* fs.exists(local));
+  }).pipe(Effect.provide(database)),
+);
 
 it.effect(
   "commits one receipt before launch, retains the native id, and binds followups to the same account and origin",

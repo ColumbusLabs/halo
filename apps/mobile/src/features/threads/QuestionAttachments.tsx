@@ -1,3 +1,4 @@
+import { readFileUploadBytes } from "../../state/fileUploadRoute.halo";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { AsyncResult } from "effect/reactivity";
@@ -146,6 +147,7 @@ export function QuestionAttachments(props: {
       const result = await pickQuestionAttachments({
         key,
         kind,
+        readMaxBytes: () => readFileUploadBytes(environmentId),
         maxUploadBytes: capabilities?.fileAttachments?.maxUploadBytes,
         isActive: () => scope.active,
         append: (attachments) => append(key, attachments),

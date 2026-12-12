@@ -27,11 +27,12 @@ export function cloudProvider(
   providers: readonly { instanceId: ProviderInstanceId }[],
   preferred: ProviderInstanceId | null | undefined,
   text: string,
+  hasImages = false,
 ) {
   const match = providers.find((provider) => provider.instanceId === preferred);
   // An empty composer can adopt the only available account. Never redirect a written prompt.
   return (
     match?.instanceId ??
-    (!text.trim() && providers.length === 1 ? providers[0]?.instanceId : undefined)
+    (!text.trim() && !hasImages && providers.length === 1 ? providers[0]?.instanceId : undefined)
   );
 }

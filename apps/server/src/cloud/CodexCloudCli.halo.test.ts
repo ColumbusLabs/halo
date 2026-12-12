@@ -186,6 +186,17 @@ it.layer(testLayer)("Codex Cloud CLI", (it) => {
           "failed",
         );
         assert.equal((yield* cli.runCodexCloud({ ...input, model: "--remote" })).status, "failed");
+        for (const file of [
+          "--remote",
+          "relative.png",
+          "/tmp/first.png,/tmp/other.png",
+          "/tmp/x\0.png",
+        ]) {
+          assert.equal(
+            (yield* cli.runCodexCloud({ ...input, imagePaths: [file] })).status,
+            "failed",
+          );
+        }
         assert.isFalse(yield* fs.exists(receipt));
       }),
   );
@@ -239,6 +250,61 @@ send({type:"turn.completed", usage:{}});
             null,
           ]),
         );
+      }),
+  );
+
+  it.effect("passes each image as one argument before --json for both new and resumed turns", () =>
+    Effect.gen(function* () {
+      const { cli, input, receipt, fs, homePath } = yield* fixture(
+        'send({type:"turn.started"}); send({type:"turn.completed",usage:{}});',
+      );
+      const path = yield* Path.Path;
+      const imagePaths = [
+        path.join(homePath, "a b.png"),
+        path.join(homePath, "x$(touch oops).jpg"),
+      ];
+      const imageArgs = ["--image", imagePaths[0], "--image", imagePaths[1], "--json"];
+      for (const [options, expected] of [
+        [{ environmentId: "env_123" }, ["exec", "--cloud", ...imageArgs, "--env", "env_123", "-"]],
+        [{ threadId }, ["exec", "resume", "--cloud", ...imageArgs, threadId, "-"]],
+      ] as const) {
+        const result = yield* cli.runCodexCloud({ ...input, ...options, imagePaths });
+        assert.equal(result.status, "completed");
+        assert.equal(
+          yield* fs.readFileString(receipt),
+          JSON.stringify([expected, input.prompt, homePath, null, null, null, null]),
+        );
+      }
+      assert.isFalse(yield* fs.exists(path.join(input.cwd, "oops")));
+    }),
+  );
+
+  it.effect(
+    "only treats the CLI's pre-submission image size rejection as a confirmed failure",
+    () =>
+      Effect.gen(function* () {
+        for (const [message, emitThread, status] of [
+          ["Error: Cloud image attachments exceed 4 MiB", false, "failed"],
+          ["Error: Cloud image attachments exceed 4 MiB", true, "uncertain"],
+          ["The Cloud message is empty, invalid, or too large.", true, "uncertain"],
+          [
+            "Check Cloud thread before retrying submission: Cloud image attachments exceed 4 MiB",
+            false,
+            "uncertain",
+          ],
+        ] as const) {
+          const { cli, input } = yield* fixture(
+            `console.error("${message}"); process.exitCode = 1;`,
+            emitThread,
+          );
+          const result = yield* cli.runCodexCloud({
+            ...input,
+            threadId,
+            imagePaths: ["/tmp/image.png"],
+          });
+          assert.equal(result.status, status);
+          if (status === "failed") assert.include(result.message ?? "", "smaller images");
+        }
       }),
   );
 

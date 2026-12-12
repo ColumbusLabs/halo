@@ -2514,7 +2514,7 @@ export const layerWsRpc = (
               : environment,
           auth,
           cwd: config.cwd,
-          ...(Option.isSome(cloud) ? { haloCodexCloud: true } : {}),
+          ...(Option.isSome(cloud) ? { haloCodexCloud: true, haloCodexCloudImages: true } : {}),
           hostname: yield* HostProcess.Hostname,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,

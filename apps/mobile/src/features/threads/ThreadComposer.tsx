@@ -59,6 +59,7 @@ import { useProject, useProjects, useVisibleThreadShells } from "../../state/ent
 import { useMentionableEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
+import { useDirectFileUploadRoute } from "../../state/fileUploadRoute.halo";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -372,6 +373,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     AuthOrchestrationOperateScope,
   );
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
+  const directRoute = useDirectFileUploadRoute(
+    props.environmentId,
+    props.serverConfig?.environment.capabilities.fileAttachments,
+  );
   const stripAttachments = composerStripAttachments(
     draftAttachments,
     (attachment) => uploadStates[composerAttachmentUploadKey(props.environmentId, attachment.id)],
@@ -382,6 +387,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       environmentId: props.environmentId,
       attachments: draftAttachments,
       serverConfig: props.serverConfig,
+      directRoute,
       states: uploadStates,
     });
   const currentModelSelection = props.selectedThread.modelSelection;
@@ -566,6 +572,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       attachments: draftAttachments,
       connected: props.connectionState === "connected",
       serverConfig: props.serverConfig,
+      directRoute,
       states: uploadStates,
     },
     messages,

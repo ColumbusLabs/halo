@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   cloudDestination,
-  codexCloudSendKey,
   createCodexCloudEnvironmentAtoms,
   isCodexCloudProvider,
 } from "@t3tools/client-runtime/state/codexCloud";
@@ -14,19 +13,20 @@ import {
   type CodexCloudSummary,
   type EnvironmentId,
   type ProviderInstanceId,
+  codexCloudImageError,
   isManagedDriverAllowed,
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { connectionAtomRuntime } from "../../connection/runtime.ts";
 import { useMessages } from "../../i18n/messages.ts";
 import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
-import { randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import { pickLocalAttachments, previewDraftAttachments } from "../../state/composerAttachments.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { useOptionalAtomValue } from "../../state/optionalAtom.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -41,7 +41,8 @@ import { useTheme } from "../../ui/theme.ts";
 import { confirm, copyText, dismissKeyboard } from "../../ui/uikit.ts";
 import { Markdown } from "../markdown/Markdown.tsx";
 import { ActionRow, ChoiceRow, FieldRow, Note, TextBlock } from "../settings/controls.tsx";
-import { captureCloudDraft, resolveCloudProvider } from "./cloudDraft.halo.ts";
+import { AttachButton, AttachmentStrip } from "../thread/AttachmentStrip.tsx";
+import { captureCloudDraft, createCloudDraft, resolveCloudProvider } from "./cloudDraft.halo.ts";
 import { newChatTargetsAtom } from "./newChatContext.ts";
 
 const cloud = createCodexCloudEnvironmentAtoms(connectionAtomRuntime);
@@ -98,15 +99,41 @@ function CloudField(props: {
   );
 }
 
-function useCloudActions(environmentId: EnvironmentId, initialText = "") {
+function useCloudActions(environmentId: EnvironmentId, imagesEnabled: boolean, initialText = "") {
   const m = useMessages();
   const canSend = useAtomValue(cloud.send.permissionAtom(environmentId));
   const [text, setText] = useState(initialText);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
-  const retry = useRef<{ key: string; commandId: string } | null>(null);
+  const [draft] = useState(() => createCloudDraft(environmentId));
   const [revision, setRevision] = useState(0);
+  const [attachments, setAttachments] = useState(draft.attachments);
+  const mounted = useRef(true);
+  // A native picker or upload can outlive this screen. Release its private cache after it settles.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      draft.abortTransfer();
+      if (!locked.current) draft.remove();
+    };
+  }, [draft]);
+
+  const perform = async (operation: () => Promise<unknown>) => {
+    if (locked.current) return;
+    locked.current = true;
+    dismissKeyboard();
+    setBusy(true);
+    setError(null);
+    try {
+      await operation();
+    } finally {
+      locked.current = false;
+      if (!mounted.current) draft.remove();
+      else setBusy(false);
+    }
+  };
 
   const run = async <Input,>(
     command: AtomCommand<
@@ -116,39 +143,53 @@ function useCloudActions(environmentId: EnvironmentId, initialText = "") {
     >,
     input: Input,
   ) => {
-    if (locked.current) return null;
-    locked.current = true;
-    dismissKeyboard();
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await runAtomCommand(
-        appAtomRegistry,
-        command,
-        { environmentId, input },
-        { reportFailure: false },
-      );
-      if (result._tag === "Success") return result.value;
-      setError(formatQueryError(result.cause, m));
-      return null;
-    } finally {
-      locked.current = false;
-      setBusy(false);
-    }
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      command,
+      { environmentId, input },
+      { reportFailure: false },
+    );
+    if (result._tag === "Success") return result.value;
+    setError(formatQueryError(result.cause, m));
+    return null;
   };
 
   const prompt = (target: CodexCloudSendInput["target"] | null, onSent?: (id: string) => void) => {
+    const imageError =
+      !imagesEnabled && attachments.length
+        ? m(msg("This server does not support image uploads."))
+        : codexCloudImageError(attachments, text.trim());
     const valid =
-      canSend && target && text.trim().length > 0 && text.length <= CODEX_CLOUD_PROMPT_LIMIT;
+      canSend &&
+      target &&
+      !imageError &&
+      text.trim().length > 0 &&
+      text.length <= CODEX_CLOUD_PROMPT_LIMIT;
     const send = async () => {
-      if (!valid || !target || locked.current) return;
-      const draft = { target, text: text.trim() };
-      const key = codexCloudSendKey(environmentId, draft);
-      if (retry.current?.key !== key) retry.current = { key, commandId: randomUUID() };
-      const input = { ...draft, commandId: retry.current.commandId };
+      if (!valid || !target || draft.attachments !== attachments) return;
+      const available = () =>
+        !attachments.length ||
+        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))
+          ?.haloCodexCloudImages === true;
+      if (!available()) {
+        draft.resetAttempt();
+        setError(m(msg("This server does not support image uploads.")));
+        return;
+      }
+      const input = await draft.prepare({ target, text: text.trim() });
+      if (!input || !mounted.current) return;
+      if ("error" in input) {
+        setError(input.error);
+        return;
+      }
+      if (!available()) {
+        draft.resetAttempt();
+        setError(m(msg("This server does not support image uploads.")));
+        return;
+      }
       const sent = await run(cloud.send, input);
       if (!sent) return;
-      retry.current = null;
+      setAttachments(draft.remove());
       setText("");
       setRevision((value) => value + 1);
       onSent?.(sent.id);
@@ -163,19 +204,72 @@ function useCloudActions(environmentId: EnvironmentId, initialText = "") {
           busy={busy}
           multiline
         />
-        <ActionRow
-          title={
-            target?.type === "existing" ? m(msg("Send follow-up")) : m(msg("Start cloud task"))
-          }
-          icon="cloud"
-          disabled={!valid}
-          busy={busy}
-          onPress={() => void send()}
-        />
+        {attachments.length ? (
+          <View layout={{ padding: 12 }}>
+            <AttachmentStrip
+              environmentId={environmentId}
+              attachments={attachments}
+              queued={[]}
+              enabled={!busy}
+              onRemove={(id) => {
+                if (locked.current) return;
+                setError(null);
+                setAttachments(draft.remove(id));
+              }}
+              onPreview={(id) => {
+                if (!locked.current) previewDraftAttachments(attachments, id);
+              }}
+              onRemoveQueued={() => {}}
+              onPreviewQueued={() => {}}
+            />
+          </View>
+        ) : null}
+        {imageError ? <TextBlock tone="danger" lines={[imageError]} /> : null}
+        <View layout={{ flexDirection: "row", alignItems: "center" }}>
+          {imagesEnabled ? (
+            <AttachButton
+              size={48}
+              enabled={!busy}
+              supportsFiles={false}
+              onPick={(source) => {
+                void perform(async () => {
+                  const picked = await pickLocalAttachments({
+                    environmentId,
+                    source,
+                    existingCount: draft.attachments.length,
+                    imagesOnly: true,
+                  });
+                  setAttachments(draft.add(picked));
+                });
+              }}
+            />
+          ) : null}
+          <View layout={{ flex: 1 }}>
+            <ActionRow
+              title={
+                target?.type === "existing" ? m(msg("Send follow-up")) : m(msg("Start cloud task"))
+              }
+              icon="cloud"
+              disabled={!valid}
+              busy={busy}
+              onPress={() => void perform(send)}
+            />
+          </View>
+        </View>
       </GroupedSection>
     );
   };
-  return { busy, canSend, error, clearError: () => setError(null), prompt, run, text };
+  return {
+    busy,
+    canSend,
+    error,
+    clearError: () => setError(null),
+    prompt,
+    stop: (id: string, turnId: string) => perform(() => run(cloud.stop, { id, turnId })),
+    archive: (id: string, archived: boolean) => perform(() => run(cloud.archive, { id, archived })),
+    text,
+    hasImages: attachments.length > 0,
+  };
 }
 
 function ScopePicker<Id extends string>(props: {
@@ -230,7 +324,8 @@ export function CodexCloudScreen() {
   const [savedEnvironment, setSavedEnvironment] = useState<string | null>(null);
   const [model, setModel] = useState("");
   const [draft] = useState(() => captureCloudDraft(params));
-  const actions = useCloudActions(environmentId, draft.text ?? "");
+  const imagesEnabled = config?.haloCodexCloudImages === true;
+  const actions = useCloudActions(environmentId, imagesEnabled, draft.text ?? "");
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) =>
       project.environmentId === environmentId &&
@@ -261,7 +356,7 @@ export function CodexCloudScreen() {
   const provider = resolveCloudProvider(
     providers,
     instance,
-    !!(actions.text || savedEnvironment || model),
+    !!(actions.text || actions.hasImages || savedEnvironment || model),
   );
   // Pin an automatic choice before text entry so an account change cannot redirect the draft.
   if (provider && instance !== provider.instanceId) {
@@ -473,11 +568,13 @@ export function CodexCloudScreen() {
             )}
             {draft.text === null ? (
               <Note>
-                {m(
-                  msg(
-                    "Your local draft contains attachments or references. Start a text-only task here.",
-                  ),
-                )}
+                {imagesEnabled
+                  ? m(msg("Your local draft stays here. Select images separately for Codex Cloud."))
+                  : m(
+                      msg(
+                        "Your local draft contains attachments or references. Start a text-only task here.",
+                      ),
+                    )}
               </Note>
             ) : null}
             {actions.prompt(target, sent)}
@@ -493,8 +590,8 @@ export function CodexCloudSessionScreen() {
   const { environmentId, id } = useRoute().params as DetailRoutes["CodexCloudSession"];
   const theme = useTheme();
   const m = useMessages();
-  const { host, blocked, live } = useCloudHost(environmentId);
-  const actions = useCloudActions(environmentId);
+  const { host, config, blocked, live } = useCloudHost(environmentId);
+  const actions = useCloudActions(environmentId, config?.haloCodexCloudImages === true);
   const mayStop = useAtomValue(cloud.stop.permissionAtom(environmentId));
   const mayArchive = useAtomValue(cloud.archive.permissionAtom(environmentId));
   const query = live ? cloud.session({ environmentId, input: { id } }) : null;
@@ -562,7 +659,7 @@ export function CodexCloudSessionScreen() {
                         destructive: true,
                       })
                     )
-                      void actions.run(cloud.stop, { id, turnId });
+                      void actions.stop(id, turnId);
                   }}
                 />
               ) : null}
@@ -571,9 +668,7 @@ export function CodexCloudSessionScreen() {
                   icon="archivebox"
                   title={session.archived ? m(msg("Restore")) : m(msg("Archive"))}
                   disabled={actions.busy}
-                  onPress={() =>
-                    void actions.run(cloud.archive, { id, archived: !session.archived })
-                  }
+                  onPress={() => void actions.archive(id, !session.archived)}
                 />
               ) : null}
             </GroupedSection>
@@ -601,6 +696,11 @@ export function CodexCloudSessionScreen() {
                     {item.text}
                   </Text>
                 )}
+                {item.kind === "user" && item.imageNames?.length ? (
+                  <Text fontSize={14} numberOfLines={0} color={theme.secondary}>
+                    {item.imageNames.join(" · ")}
+                  </Text>
+                ) : null}
               </View>
             ))}
             {actions.canSend && session.canSend && !session.archived
