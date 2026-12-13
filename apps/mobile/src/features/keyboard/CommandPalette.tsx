@@ -1,7 +1,7 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import {
   claimThreadOpen,
   filterSearchableThreads,
@@ -69,7 +69,6 @@ import { ThreadSearchMatchExcerpt } from "../threads/thread-search-match";
 import { pickTriageEnvironment } from "../triage/triageTarget";
 import { useStartTriage } from "../triage/useStartTriage";
 import { useNewTaskFlow } from "../threads/new-task-flow-provider";
-import { openHaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
 import { workspaceUsesPhoneTabs } from "../layout/workspace/workspace-selection-store";
 import { useActiveNewTask } from "../../state/active-new-task";
 import {
@@ -379,9 +378,7 @@ export function CommandPalette(props: {
         kind: "action",
         title: gt`Scheduled tasks`,
         searchTerms: ["schedule", "automations", "recurring"],
-        run: () =>
-          openHaloWorkspacePage(navigation, "SettingsScheduledTasks") ||
-          openSettings(navigation, "SettingsScheduledTasks"),
+        run: () => openSettings(navigation, "SettingsScheduledTasks"),
       },
       {
         key: "usage",
@@ -420,6 +417,21 @@ export function CommandPalette(props: {
     const activeProject = activeThread
       ? projectByKey.get(scopedProjectKey(activeThread.environmentId, activeThread.projectId))
       : null;
+    actions.push({
+      key: "codexCloud",
+      kind: "action",
+      title: gt`Codex Cloud`,
+      searchTerms: ["cloud", "codex", "history"],
+      run: () =>
+        navigation.dispatch(
+          StackActions.push(
+            "CodexCloud",
+            activeProject
+              ? { environmentId: activeProject.environmentId, projectId: activeProject.id }
+              : {},
+          ),
+        ),
+    });
     if (activeProject) {
       actions.unshift({
         key: "newThread",

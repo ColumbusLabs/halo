@@ -1,4 +1,66 @@
 {
+  "449e1dc193b64a40": "Your local draft stays here. Select images separately for Codex Cloud.",
+  "90a0eeb1442d5a5a": "Stopping the CLI may leave the cloud task running. Check Codex before trying again.",
+  "d9f9cc9d85f85fe9": "Codex Cloud",
+  "7472c1f1016f19fb": "Cloud history",
+  "8bbd04c4e74ceabb": "Submitting",
+  "29dee37f2f93f5d4": "Canceled",
+  "ab3eb29c2afd79f9": "Needs input",
+  "952ede8f2806364f": "Uncertain",
+  "31446993b751517d": "Send follow-up",
+  "00080733db173e2f": "Start cloud task",
+  "21297c6be4926a8e": "Codex Cloud is unavailable on this server.",
+  "b593fd10f5851d59": "No cloud tasks yet.",
+  "b22cf644bc292776": "Choose provider",
+  "e4867320ad5384a2": "No Codex providers available.",
+  "f1bdb80076f1fae7": "Codex uses the GitHub origin. Local changes and branch selections stay here.",
+  "61c1c186f0f0da8f": "Your saved Codex environment replaces the GitHub origin.",
+  "1f5fd2c0da86434f": "GitHub origin",
+  "41c837a5e48b9569": "Saved environment",
+  "8325b5548b46fcee": "Environment ID",
+  "2bbf313335548d1b": "Model (optional)",
+  "694edfd630956253": "Your local draft contains attachments or references. Start a text-only task here.",
+  "d7d74ac6a9f96f6a": "Stop",
+  "b50a69395bba3531": "Copy resume command",
+  "7a94b9df115fc804": "Host",
+  "53953072e0cc8096": "Check your Linear API key, team access, and permissions.",
+  "6ba2c76fecca22e0": "Linear’s rate limit was reached. Try again later.",
+  "39d66e580f31fea0": "Couldn’t save the key on this iPhone.",
+  "6ce1448fd7c29e6a": "This issue changed in Linear. Copy your edits and reopen it before saving.",
+  "e48503899cb80c1c": "Linear couldn’t confirm the request. Refresh before trying again.",
+  "50c8d16fe223e3a2": "No priority",
+  "9eccae11c9ff1fc9": "Urgent",
+  "b8a476b047eed214": "High",
+  "1385dbf1d12edecf": "Medium",
+  "864a3c4e018e6a72": "Low",
+  "4c2cd9cc5b2f23ed": "New issue",
+  "bf1eaad21319e24e": "Team",
+  "a7fa3bb3284419c4": "Unassigned",
+  "3de7263b69b43355": "Due date",
+  "d5810aafd29053ed": "Due date (YYYY-MM-DD)",
+  "d05678d8b247012c": "Use YYYY-MM-DD.",
+  "cf52c8d1ae0fb151": "Create issue",
+  "d22b4d6374a64e2a": "Open in Linear",
+  "38cff4f1fa314e4a": "Restore",
+  "c7c8eb6f4bc36daa": "Move to trash",
+  "9fee73fef652b246": "Comments",
+  "5ab814c9e0ebae6f": "Couldn’t read the key on this iPhone.",
+  "698594a36274e1f2": "Disconnect Linear?",
+  "3187146c38e059e0": "Remove the saved API key from this iPhone. Your Linear issues won’t change.",
+  "c7ee8e4e5e7d41c4": "Couldn’t remove the key from this iPhone.",
+  "06f0e4e4082f3e6c": "Connect Linear",
+  "d197e50c6a519900": "Use a personal API key with access to your teams. This iPhone stores the key in Keychain and sends it only to Linear.",
+  "0ff355c5815483cf": "Personal API key",
+  "bc7ba1bd7022225f": "Get a Linear API key",
+  "cc61c0e08d01bcfe": "All",
+  "03b512e4c91be5e8": "Disconnect Linear",
+  "bae60e3f04d27020": "Refresh issues",
+  "78bc05766264f863": "Mine",
+  "7b0aa21dde485b57": "Open",
+  "512c0fd8ae5f4b68": "Archived",
+  "cd31ebcb15054d4a": "Label",
+  "cff39bc1fb609322": "Sort",
+  "d8b98fb83ce49efb": "Recently created",
   "20bcb51b72f81d18": "Load anyway",
   "ff043b6f11a3c75e": "This file is too large to preview.",
   "1cddd78588e82fc5": "Chats",
@@ -7457,6 +7519,7 @@
       }
     ]
   ],
+  "4e2e3a3db442cc46": "Commit n push",
   "c8d546b7a4352f76": "Commit & push",
   "8606cf0257c46069": ["Commit, push & ", ["shortLabel"]],
   "f6aa056be674d440": [
@@ -10163,10 +10226,8 @@
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "116b16ff12126b05": "Features",
-  "caba0d2991f8a230": "Advanced",
   "816a5b426cba009e": "Archive",
   "6d2537bcb225589c": "Conversations",
-  "245c4473a9c5c88f": "Models",
   "78807d2cfb173b59": "Automations",
   "e16a5f04ad34bea6": "Edit scheduled task",
   "34d350895620d022": "Data & Storage",
@@ -12239,7 +12300,6 @@
   "fd5639b545281ae6": "Could not check for updates.",
   "caa740edef55246a": "Checking for updates timed out. Try again.",
   "557b329093c02900": "Not reported yet",
-  "5d91deb6e6c5cb88": "Ready",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -13562,7 +13622,6 @@
       "v": "v"
     }
   ],
-  "bb09c0d4b4b87d51": "Code review",
   "f86e230035fbc5eb": "Filter issues",
   "34bb3200495d37ad": "Filter pull requests",
   "51e4c77f8ed218f0": [
@@ -13598,8 +13657,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "Pulls",
-  "cdf8d97e6ca4c833": "Workspace",
-  "2300e3c84bc2f112": "Back to Workspace",
   "d25bb6870d32fe56": [
     "Started",
     " ",
@@ -14369,6 +14426,46 @@
   "9a0dec0467a9d35e": ["Could not connect to ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
   "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "8332a2754be27d49": "Could not update provider.",
+  "46d9a0fb65ef1153": "Could not check for provider updates.",
+  "53c8acdf68159a03": "CLI updates",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " update available"],
+        "other": [["count"], " updates available"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Update all",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Update to ", ["latest"]],
+  "769c4618aa7a9080": "Update finished, but the installed version did not change.",
+  "85abacfc1b8d1398": [["provider"], " updated"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " update"],
+        "other": [["count"], " updates"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Settings, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " provider update available"],
+        "other": [["count"], " provider updates available"]
+      }
+    ]
+  ],
   "c582e63ceef6b938": "Gate script (optional)",
   "88ce790ab2ad728f": "Runs before each scheduled run. The agent starts only if it exits 0.",
   "b751a2090c6d9411": "Runs before each scheduled run. The agent starts only if it exits 0.",

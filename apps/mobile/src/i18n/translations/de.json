@@ -1,4 +1,66 @@
 {
+  "449e1dc193b64a40": "Dein lokaler Entwurf bleibt hier. Wähle Bilder für Codex Cloud separat aus.",
+  "90a0eeb1442d5a5a": "Beim Stoppen der CLI kann die Cloud-Aufgabe weiterlaufen. Prüfe Codex, bevor du es erneut versuchst.",
+  "d9f9cc9d85f85fe9": "Codex Cloud",
+  "7472c1f1016f19fb": "Cloud-Verlauf",
+  "8bbd04c4e74ceabb": "Wird gesendet",
+  "29dee37f2f93f5d4": "Abgebrochen",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "952ede8f2806364f": "Status unklar",
+  "31446993b751517d": "Nachricht senden",
+  "00080733db173e2f": "Cloud-Aufgabe starten",
+  "21297c6be4926a8e": "Codex Cloud ist auf diesem Server nicht verfügbar.",
+  "b593fd10f5851d59": "Noch keine Cloud-Aufgaben.",
+  "b22cf644bc292776": "Anbieter auswählen",
+  "e4867320ad5384a2": "Keine Codex-Anbieter verfügbar.",
+  "f1bdb80076f1fae7": "Codex verwendet das GitHub-Remote „origin“. Lokale Änderungen und die Branch-Auswahl bleiben hier.",
+  "61c1c186f0f0da8f": "Deine gespeicherte Codex-Umgebung ersetzt das GitHub-Remote „origin“.",
+  "1f5fd2c0da86434f": "GitHub-Remote „origin“",
+  "41c837a5e48b9569": "Gespeicherte Umgebung",
+  "8325b5548b46fcee": "Umgebungs-ID",
+  "2bbf313335548d1b": "Modell (optional)",
+  "694edfd630956253": "Dein lokaler Entwurf enthält Anhänge oder Verweise. Starte hier eine reine Textaufgabe.",
+  "d7d74ac6a9f96f6a": "Stoppen",
+  "b50a69395bba3531": "Befehl zum Fortsetzen kopieren",
+  "7a94b9df115fc804": "Host",
+  "53953072e0cc8096": "Prüfe deinen Linear-API-Schlüssel, Teamzugriff und Berechtigungen.",
+  "6ba2c76fecca22e0": "Das Anfragelimit von Linear ist erreicht. Versuche es später erneut.",
+  "39d66e580f31fea0": "Der Schlüssel konnte auf diesem iPhone nicht gespeichert werden.",
+  "6ce1448fd7c29e6a": "Dieses Ticket wurde in Linear geändert. Kopiere deine Änderungen und öffne es vor dem Speichern erneut.",
+  "e48503899cb80c1c": "Linear konnte die Anfrage nicht bestätigen. Aktualisiere vor einem erneuten Versuch.",
+  "50c8d16fe223e3a2": "Keine Priorität",
+  "9eccae11c9ff1fc9": "Dringend",
+  "b8a476b047eed214": "Hoch",
+  "1385dbf1d12edecf": "Mittel",
+  "864a3c4e018e6a72": "Niedrig",
+  "4c2cd9cc5b2f23ed": "Neues Ticket",
+  "bf1eaad21319e24e": "Team",
+  "a7fa3bb3284419c4": "Nicht zugewiesen",
+  "3de7263b69b43355": "Fälligkeitsdatum",
+  "d5810aafd29053ed": "Fälligkeitsdatum (JJJJ-MM-TT)",
+  "d05678d8b247012c": "Verwende JJJJ-MM-TT.",
+  "cf52c8d1ae0fb151": "Ticket erstellen",
+  "d22b4d6374a64e2a": "In Linear öffnen",
+  "38cff4f1fa314e4a": "Wiederherstellen",
+  "c7c8eb6f4bc36daa": "In den Papierkorb",
+  "9fee73fef652b246": "Kommentare",
+  "5ab814c9e0ebae6f": "Der Schlüssel konnte auf diesem iPhone nicht gelesen werden.",
+  "698594a36274e1f2": "Linear trennen?",
+  "3187146c38e059e0": "Entfernt den API-Schlüssel von diesem iPhone. Deine Linear-Tickets bleiben unverändert.",
+  "c7ee8e4e5e7d41c4": "Der Schlüssel konnte nicht von diesem iPhone entfernt werden.",
+  "06f0e4e4082f3e6c": "Linear verbinden",
+  "d197e50c6a519900": "Verwende einen persönlichen API-Schlüssel mit Zugriff auf deine Teams. Dieses iPhone speichert ihn im Schlüsselbund und sendet ihn nur an Linear.",
+  "0ff355c5815483cf": "Persönlicher API-Schlüssel",
+  "bc7ba1bd7022225f": "Linear-API-Schlüssel abrufen",
+  "cc61c0e08d01bcfe": "Alle",
+  "03b512e4c91be5e8": "Linear trennen",
+  "bae60e3f04d27020": "Tickets aktualisieren",
+  "78bc05766264f863": "Meine",
+  "7b0aa21dde485b57": "Offen",
+  "512c0fd8ae5f4b68": "Archiviert",
+  "cd31ebcb15054d4a": "Label",
+  "cff39bc1fb609322": "Sortieren",
+  "d8b98fb83ce49efb": "Kürzlich erstellt",
   "20bcb51b72f81d18": "Trotzdem laden",
   "ff043b6f11a3c75e": "Diese Datei ist zu groß für die Vorschau.",
   "1cddd78588e82fc5": "Chats",
@@ -7608,6 +7670,7 @@
       }
     ]
   ],
+  "4e2e3a3db442cc46": "Committen & pushen",
   "c8d546b7a4352f76": "Committen & pushen",
   "8606cf0257c46069": ["Committen, pushen & ", ["shortLabel"]],
   "f6aa056be674d440": [
@@ -10372,10 +10435,8 @@
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "116b16ff12126b05": "Funktionen",
-  "caba0d2991f8a230": "Erweitert",
   "816a5b426cba009e": "Archiv",
   "6d2537bcb225589c": "Unterhaltungen",
-  "245c4473a9c5c88f": "Modelle",
   "78807d2cfb173b59": "Automatisierungen",
   "e16a5f04ad34bea6": "Geplante Aufgabe bearbeiten",
   "34d350895620d022": "Daten & Speicher",
@@ -12467,7 +12528,6 @@
   "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
   "caa740edef55246a": "Zeitüberschreitung bei der Suche nach Updates. Versuch es erneut.",
   "557b329093c02900": "Noch nicht gemeldet",
-  "5d91deb6e6c5cb88": "Bereit",
   "7a011c17a2c1423b": "Schnellmodus",
   "5d6fbee1bb17357c": "Kein Reasoning",
   "b04661ee57be5a4b": "Gib einen Modell-Slug ein.",
@@ -13826,7 +13886,6 @@
       "v": "v"
     }
   ],
-  "bb09c0d4b4b87d51": "Code-Review",
   "f86e230035fbc5eb": "Issues filtern",
   "34bb3200495d37ad": "Pull Requests filtern",
   "51e4c77f8ed218f0": [
@@ -13862,8 +13921,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "Pulls",
-  "cdf8d97e6ca4c833": "Arbeitsbereich",
-  "2300e3c84bc2f112": "Zurück zum Arbeitsbereich",
   "d25bb6870d32fe56": [
     "Gestartet",
     " ",
@@ -14648,6 +14705,46 @@
   "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
   "308d0f4d21435be5": [["target"], " ist in T3 Code nicht online."],
   "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
+  "8332a2754be27d49": "Anbieter konnte nicht aktualisiert werden.",
+  "46d9a0fb65ef1153": "Nach Anbieter-Updates konnte nicht gesucht werden.",
+  "53c8acdf68159a03": "CLI-Updates",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Update verfügbar"],
+        "other": [["count"], " Updates verfügbar"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Alle aktualisieren",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Auf ", ["latest"], " aktualisieren"],
+  "769c4618aa7a9080": "Update abgeschlossen, aber die installierte Version hat sich nicht geändert.",
+  "85abacfc1b8d1398": [["provider"], " aktualisiert"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Update"],
+        "other": [["count"], " Updates"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Einstellungen, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anbieter-Update verfügbar"],
+        "other": [["count"], " Anbieter-Updates verfügbar"]
+      }
+    ]
+  ],
   "c582e63ceef6b938": "Gate-Skript (optional)",
   "88ce790ab2ad728f": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet.",
   "b751a2090c6d9411": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet.",

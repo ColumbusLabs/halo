@@ -43,11 +43,13 @@ function iconLabel(name: string): string {
 
 export function ProjectIconPickerDialog({
   current,
+  iconsOnly = false,
   projectName,
   open,
   onOpenChange,
   onSelect,
 }: {
+  readonly iconsOnly?: boolean;
   readonly current: ProjectIconOverride | null;
   readonly projectName: string;
   readonly open: boolean;
@@ -59,6 +61,7 @@ export function ProjectIconPickerDialog({
       <DialogPopup className="w-full sm:w-[32rem]">
         {/* The popup mounts per open, so the draft below starts from `current` each time. */}
         <ProjectIconPickerBody
+          iconsOnly={iconsOnly}
           current={current}
           projectName={projectName}
           onClose={() => onOpenChange(false)}
@@ -71,10 +74,12 @@ export function ProjectIconPickerDialog({
 
 function ProjectIconPickerBody({
   current,
+  iconsOnly = false,
   projectName,
   onClose,
   onSelect,
 }: {
+  readonly iconsOnly?: boolean;
   readonly current: ProjectIconOverride | null;
   readonly projectName: string;
   readonly onClose: () => void;
@@ -83,9 +88,11 @@ function ProjectIconPickerBody({
   const gt = useGT();
   const m = useMessages();
   const automatic = deriveProjectIdentity(projectName);
-  const [mode, setMode] = useState<ProjectIconOverride["kind"]>(current?.kind ?? "lucide");
+  const [mode, setMode] = useState<ProjectIconOverride["kind"]>(
+    iconsOnly ? "lucide" : (current?.kind ?? "lucide"),
+  );
   const [iconName, setIconName] = useState<string>(
-    current?.kind === "lucide" ? current.name : DEFAULT_ICON,
+    current?.kind === "lucide" ? current.name : iconsOnly ? "folder" : DEFAULT_ICON,
   );
   const [color, setColor] = useState<ProjectIconColor>(
     current && current.kind !== "emoji" ? current.color : automatic.color,
@@ -137,29 +144,31 @@ function ProjectIconPickerBody({
           <T>Choose project icon</T>
         </DialogTitle>
         <DialogDescription>
-          <T>Choose an icon, emoji, or monogram.</T>
+          {iconsOnly ? projectName : <T>Choose an icon, emoji, or monogram.</T>}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex min-h-0 flex-col">
-        <ToggleGroup
-          aria-label={gt`Icon type`}
-          variant="segmented"
-          value={[mode]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (value === "lucide" || value === "emoji" || value === "monogram") setMode(value);
-          }}
-        >
-          <Toggle value="lucide">
-            <T>Icons</T>
-          </Toggle>
-          <Toggle value="emoji">
-            <T>Emoji</T>
-          </Toggle>
-          <Toggle value="monogram">
-            <T>Monogram</T>
-          </Toggle>
-        </ToggleGroup>
+        {iconsOnly ? null : (
+          <ToggleGroup
+            aria-label={gt`Icon type`}
+            variant="segmented"
+            value={[mode]}
+            onValueChange={(next) => {
+              const value = next[0];
+              if (value === "lucide" || value === "emoji" || value === "monogram") setMode(value);
+            }}
+          >
+            <Toggle value="lucide">
+              <T>Icons</T>
+            </Toggle>
+            <Toggle value="emoji">
+              <T>Emoji</T>
+            </Toggle>
+            <Toggle value="monogram">
+              <T>Monogram</T>
+            </Toggle>
+          </ToggleGroup>
+        )}
 
         {mode !== "emoji" ? (
           <div>

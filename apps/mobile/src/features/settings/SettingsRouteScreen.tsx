@@ -37,9 +37,9 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
-import { pushHaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
 import { haloPhoneSettingsSections } from "./haloSettingsSections";
-import { useGT, useMessages } from "gt-react-native";
+import { usePendingHaloProviderUpdateCountForTargets } from "./haloProviderUpdatesAtom.halo";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -180,13 +180,13 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
   const overflowRows = useOverflowRows();
-  const navigation = useNavigation();
+  const selectTab = useSelectWorkspaceTab();
   const { layout } = useAdaptiveWorkspaceLayout();
   const allIndexSections = useSettingsIndexSections(props.connections);
   const indexSections =
     HALO_PHONE_TABS && !layout.usesSplitView
-      ? haloPhoneSettingsSections(allIndexSections, query.trim().length > 0, (page) =>
-          pushHaloWorkspacePage(navigation, page),
+      ? haloPhoneSettingsSections(allIndexSections, query.trim().length > 0, () =>
+          selectTab("usage"),
         )
       : allIndexSections;
   const sections = filterSettingsSections([{ rows: overflowRows }, ...indexSections], query, m);
@@ -235,7 +235,12 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(connections: readonly SettingsListRow[]): SettingsListSection[] {
   const gt = useGT();
+  const navigation = useNavigation();
+  const selectTab = useSelectWorkspaceTab();
+  const { layout } = useAdaptiveWorkspaceLayout();
+  const phone = HALO_PHONE_TABS && !layout.usesSplitView;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const pendingProviderUpdates = usePendingHaloProviderUpdateCountForTargets(selectedTargets);
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -256,12 +261,17 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
     label: string,
-    extra?: Pick<SettingsListRow, "disabled" | "value">,
+    extra?: Pick<SettingsListRow, "disabled" | "value" | "badge">,
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
-  const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
+  const serverPage = (
+    target: SettingsPageTarget,
+    icon: SettingsListRow["icon"],
+    label: string,
+    extra?: Pick<SettingsListRow, "badge">,
+  ) =>
     page(target, icon, label, {
       disabled: noServerTargets,
-      ...(noServerTargets ? { value: gt({ context: "connection status" })`Offline` } : {}),
+      ...(noServerTargets ? { value: gt({ context: "connection status" })`Offline` } : extra),
     });
   return [
     {
@@ -277,12 +287,37 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
       title: gt`Connections`,
       rows: [
         ...connections,
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
+        serverPage(
+          "SettingsProviderAccounts",
+          "person.crop.circle",
+          gt`Providers`,
+          !noServerTargets && pendingProviderUpdates > 0
+            ? {
+                badge: gt`${plural(
+                  { count: pendingProviderUpdates },
+                  {
+                    one: part`${{ count: pendingProviderUpdates }} update`,
+                    other: part`${{ count: pendingProviderUpdates }} updates`,
+                  },
+                )}`,
+              }
+            : undefined,
+        ),
       ],
     },
     {
       title: gt`Agents`,
       rows: [
+        ...(phone
+          ? [
+              {
+                id: "AgentActivity",
+                icon: "bolt.circle",
+                label: gt`Agent activity`,
+                onPress: () => navigation.navigate("AgentActivity"),
+              } satisfies SettingsListRow,
+            ]
+          : []),
         page("SettingsPermissions", "exclamationmark.shield", gt`Permissions`),
         page("SettingsNotifications", "bell.badge", gt`Notifications`),
         page("SettingsScheduledTasks", "clock", gt`Automations`),
@@ -292,6 +327,16 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     {
       title: gt`Workspace`,
       rows: [
+        ...(phone
+          ? [
+              {
+                id: "pullRequests",
+                icon: NAVIGATION_TAB_ICONS.pullRequests,
+                label: gt`Pull requests`,
+                onPress: () => selectTab("pullRequests"),
+              } satisfies SettingsListRow,
+            ]
+          : []),
         page(
           "SettingsProjectOverview",
           "folder",

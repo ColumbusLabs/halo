@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   attachmentUploadError,
@@ -23,6 +28,7 @@ import {
 } from "../lib/composerAttachmentUploadQueue";
 import { appAtomRegistry } from "./atom-registry";
 import { assetEnvironment } from "./assets";
+import { isDirectFileUploadRoute } from "./fileUploadRoute.halo";
 import { environmentServerConfigsAtom } from "./server";
 import {
   flattenQueuedThreadMessages,
@@ -86,6 +92,7 @@ export function composerAttachmentUploadRequests(input: {
   readonly knownEnvironmentIds: Iterable<EnvironmentId>;
   readonly connectedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly operableEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly directRoute?: (environmentId: EnvironmentId) => boolean;
   readonly serverConfigs: ReadonlyMap<
     EnvironmentId,
     Parameters<typeof canUploadComposerAttachment>[1]
@@ -102,7 +109,12 @@ export function composerAttachmentUploadRequests(input: {
       ? []
       : attachments
           .filter((attachment) =>
-            canUploadComposerAttachment(attachment, input.serverConfigs.get(environmentId)),
+            canUploadComposerAttachment(
+              attachment,
+              input.serverConfigs.get(environmentId),
+              attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES &&
+                input.directRoute?.(environmentId),
+            ),
           )
           .map((attachment) => ({ environmentId, attachment }));
   return [
@@ -190,6 +202,7 @@ const composerAttachmentUploadRequestsAtom = Atom.make((get) => {
       operableEnvironmentIds.add(environmentId);
     }
   }
+  const serverConfigs = get(environmentServerConfigsAtom);
   return composerAttachmentUploadRequests({
     drafts: get(composerDraftUploadSourcesAtom),
     queuedMessagesByThreadKey: get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
@@ -197,7 +210,12 @@ const composerAttachmentUploadRequestsAtom = Atom.make((get) => {
     knownEnvironmentIds: environments.map((environment) => environment.environmentId),
     connectedEnvironmentIds: new Set(connected.map((environment) => environment.environmentId)),
     operableEnvironmentIds,
-    serverConfigs: get(environmentServerConfigsAtom),
+    serverConfigs,
+    directRoute: (environmentId) =>
+      isDirectFileUploadRoute(
+        serverConfigs.get(environmentId)?.environment.capabilities.fileAttachments,
+        Option.getOrNull(get(environmentSession.preparedConnectionValueAtom(environmentId))),
+      ),
   });
 }).pipe(Atom.withLabel("mobile:composer-attachment-upload-requests"));
 

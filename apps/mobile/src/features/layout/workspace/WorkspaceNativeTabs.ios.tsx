@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import {
   WORKSPACE_TAB_LABELS,
@@ -39,6 +40,7 @@ import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWo
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { HaloPhoneTabBar } from "./HaloPhoneTabBar";
 import { HALO_PHONE_TABS } from "./halo-phone-tabs-platform";
+import { pendingHaloProviderUpdateCountAtom } from "../../settings/haloProviderUpdatesAtom.halo";
 
 const PULL_REQUEST_ICON = require("../../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../../assets/icons/issue.png");
@@ -168,6 +170,7 @@ export function WorkspaceNativeTabs(props: {
   const primaryTabs = order.slice(0, 4);
   const overflow = order[4];
   const selectTab = useSelectWorkspaceTab();
+  const pendingProviderUpdates = useAtomValue(pendingHaloProviderUpdateCountAtom);
   const [provenance, setProvenance] = useState(0);
   const systemTabBar = useSystemWorkspaceTabBar();
   const deviceType = useDeviceType();
@@ -247,6 +250,11 @@ export function WorkspaceNativeTabs(props: {
                 key={slot}
                 screenKey={slot}
                 title=""
+                badgeValue={
+                  settings && pendingProviderUpdates > 0
+                    ? String(pendingProviderUpdates)
+                    : undefined
+                }
                 tabBarItemAccessibilityLabel={
                   settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
                 }

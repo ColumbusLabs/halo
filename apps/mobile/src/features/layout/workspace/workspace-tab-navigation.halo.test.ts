@@ -77,14 +77,14 @@ describe("Settings links", () => {
 });
 
 describe("iPhone Workspace page links", () => {
-  it("opens pages that left the Settings list over Home", () => {
+  it("opens former Workspace pages over Settings", () => {
     for (const page of ["SettingsWorktrees", "SettingsScheduledTasks", "SettingsPermissions"]) {
       const linked = restoreSettingsLinkState(
         { routes: [{ name: "Home" }, { name: page }] },
         undefined,
         { phoneTabs: true },
       );
-      expect(names(linked!)).toEqual(["Home", page]);
+      expect(names(linked!)).toEqual(["Home", "Settings", page]);
     }
   });
 

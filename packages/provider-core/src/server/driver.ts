@@ -78,6 +78,16 @@ export interface ProviderInstance {
   /** Its text generation can investigate a checkout read-only, which review guides need. */
   readonly investigatesCheckout?: boolean;
   readonly auth?: ProviderAuthController;
+  /** Only CLI instances with their own login can launch Codex Cloud turns. */
+  readonly codexCloud?: Effect.Effect<
+    | {
+        readonly binaryPath: string;
+        readonly homePath: string;
+        readonly environment: Readonly<Record<string, string>>;
+        readonly check: Effect.Effect<ServerProvider | null>;
+      }
+    | { readonly reason: string }
+  >;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
       readonly cwd: string;

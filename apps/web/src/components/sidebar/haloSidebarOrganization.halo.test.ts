@@ -133,7 +133,7 @@ describe("the project view", () => {
     ]);
   });
 
-  it("lists pinned chats in pin order ahead of pinned projects, outside their folders", () => {
+  it("keeps pinned chats in pin order below pinned projects, outside their folders", () => {
     const rows = projectRows(
       [project("halo", ["a"]), project("other", ["b"], { pinned: true })],
       [thread("chat")],
@@ -142,9 +142,9 @@ describe("the project view", () => {
     );
     expect(outline(rows)).toEqual([
       "section:pinned",
+      "project:other",
       "pinned-first",
       "pinned-second",
-      "project:other",
       "section:projects",
       "project:halo",
       "halo/chat",
@@ -323,12 +323,9 @@ describe("the priority and chronological views", () => {
     const pinned = [thread("pinned", "a", today)];
     const chats = [thread("new", "b", today)];
     for (const prioritize of [false, true]) {
-      expect(outline(datedRows(chats, now, { pinned, prioritize }))).toEqual([
-        "section:pinned",
-        "pinned",
-        "date:today",
-        "new",
-      ]);
+      expect(
+        outline(datedRows(chats, now, { pinned, prioritize, pinnedProjectKeys: ["halo"] })),
+      ).toEqual(["section:pinned", "project:halo", "pinned", "date:today", "new"]);
     }
     expect(
       outline(datedRows(chats, now, { pinned, collapsedSections: new Set(["section:pinned"]) })),

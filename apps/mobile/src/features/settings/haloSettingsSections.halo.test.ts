@@ -23,11 +23,13 @@ const sections = [
 ];
 
 describe("iPhone Settings list", () => {
-  it("leaves out Workspace and Usage pages and keeps Notifications in the top group", () => {
+  it("restores workspace tools and keeps Notifications in the top group", () => {
     const result = haloPhoneSettingsSections(sections, false, () => {});
     expect(result.map((section) => section.rows.map((r) => r.id))).toEqual([
       ["SettingsAppearance", "SettingsNotifications"],
       ["SettingsEnvironments"],
+      ["SettingsPermissions", "SettingsScheduledTasks"],
+      ["SettingsProjectOverview", "SettingsWorktrees"],
       ["SettingsOrganization"],
     ]);
   });
@@ -36,8 +38,11 @@ describe("iPhone Settings list", () => {
     const open = vi.fn();
     const result = haloPhoneSettingsSections(sections, true, open);
     const worktrees = result.flatMap((s) => s.rows).find((r) => r.id === "SettingsWorktrees");
-    expect(worktrees?.target).toBeUndefined();
-    worktrees?.onPress?.();
-    expect(open).toHaveBeenCalledWith("SettingsWorktrees");
+    expect(worktrees?.target).toBe("SettingsWorktrees");
+    result
+      .flatMap((s) => s.rows)
+      .find((r) => r.id === "SettingsUsage")
+      ?.onPress?.();
+    expect(open).toHaveBeenCalledOnce();
   });
 });

@@ -1,3 +1,4 @@
+import { HaloProjectIcon } from "./HaloProjectIcon.halo";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
@@ -23,7 +24,6 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
@@ -260,7 +260,7 @@ export function SidebarProjectScopeMenu({
                   index === 0 ? "flex" : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
                 }
               >
-                <ProjectFavicon
+                <HaloProjectIcon
                   project={project}
                   fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
                   className="size-3.5"
@@ -270,7 +270,7 @@ export function SidebarProjectScopeMenu({
           </span>
         ) : scopedProjectGroups[0] ? (
           <span className="flex shrink-0">
-            <ProjectFavicon
+            <HaloProjectIcon
               project={scopedProjectGroups[0]}
               fallbackProjects={groupIconFallbacks(
                 scopedProjectGroups[0].memberProjects,
@@ -381,11 +381,10 @@ export function SidebarProjectScopeMenu({
               >
                 <ProjectScopeRowIcon isSelected={isSelected}>
                   {project ? (
-                    <ProjectFavicon
+                    <HaloProjectIcon
                       project={project}
                       fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
                       className="size-4 shrink-0"
-                      defer
                     />
                   ) : (
                     <FolderIcon className="size-4 shrink-0" />

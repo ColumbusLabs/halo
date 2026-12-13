@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { readEnvironmentScope } from "./session";
+import { readDirectFileUploadRoute } from "./fileUploadRoute.halo";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
@@ -696,6 +697,10 @@ export function useThreadComposerState(input: {
         attachments,
         connected: selectedEnvironmentRuntime?.connectionState === "connected",
         serverConfig: selectedEnvironmentRuntime?.serverConfig ?? null,
+        directRoute: readDirectFileUploadRoute(
+          selectedThreadShell.environmentId,
+          selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.fileAttachments,
+        ),
         states: appAtomRegistry.get(composerAttachmentUploadsAtom),
       }) !== null
     )

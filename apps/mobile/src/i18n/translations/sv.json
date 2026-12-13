@@ -1,4 +1,66 @@
 {
+  "449e1dc193b64a40": "Ditt lokala utkast finns kvar här. Välj bilder för Codex Cloud separat.",
+  "90a0eeb1442d5a5a": "Molnuppgiften kan fortsätta köras om du stoppar CLI. Kontrollera i Codex innan du försöker igen.",
+  "d9f9cc9d85f85fe9": "Codex Cloud",
+  "7472c1f1016f19fb": "Molnhistorik",
+  "8bbd04c4e74ceabb": "Skickar",
+  "29dee37f2f93f5d4": "Avbruten",
+  "ab3eb29c2afd79f9": "Behöver inmatning",
+  "952ede8f2806364f": "Osäker status",
+  "31446993b751517d": "Skicka uppföljning",
+  "00080733db173e2f": "Starta molnuppgift",
+  "21297c6be4926a8e": "Codex Cloud är inte tillgängligt på den här servern.",
+  "b593fd10f5851d59": "Inga molnuppgifter än.",
+  "b22cf644bc292776": "Välj leverantör",
+  "e4867320ad5384a2": "Inga tillgängliga Codex-leverantörer.",
+  "f1bdb80076f1fae7": "Codex använder GitHub-fjärrarkivet origin. Lokala ändringar och val av gren stannar här.",
+  "61c1c186f0f0da8f": "Din sparade Codex-miljö ersätter GitHub-fjärrarkivet origin.",
+  "1f5fd2c0da86434f": "GitHub-fjärrarkivet origin",
+  "41c837a5e48b9569": "Sparad miljö",
+  "8325b5548b46fcee": "Miljö-ID",
+  "2bbf313335548d1b": "Modell (valfritt)",
+  "694edfd630956253": "Ditt lokala utkast innehåller bilagor eller referenser. Starta en uppgift med enbart text här.",
+  "d7d74ac6a9f96f6a": "Stoppa",
+  "b50a69395bba3531": "Kopiera kommandot för att återuppta",
+  "7a94b9df115fc804": "Värd",
+  "53953072e0cc8096": "Kontrollera din API-nyckel för Linear, teamåtkomst och behörigheter.",
+  "6ba2c76fecca22e0": "Gränsen för förfrågningar till Linear har nåtts. Försök igen senare.",
+  "39d66e580f31fea0": "Det gick inte att spara nyckeln på denna iPhone.",
+  "6ce1448fd7c29e6a": "Ärendet ändrades i Linear. Kopiera dina ändringar och öppna ärendet igen innan du sparar.",
+  "e48503899cb80c1c": "Linear kunde inte bekräfta begäran. Uppdatera innan du försöker igen.",
+  "50c8d16fe223e3a2": "Ingen prioritet",
+  "9eccae11c9ff1fc9": "Brådskande",
+  "b8a476b047eed214": "Hög",
+  "1385dbf1d12edecf": "Medel",
+  "864a3c4e018e6a72": "Låg",
+  "4c2cd9cc5b2f23ed": "Nytt ärende",
+  "bf1eaad21319e24e": "Team",
+  "a7fa3bb3284419c4": "Ej tilldelat",
+  "3de7263b69b43355": "Förfallodatum",
+  "d5810aafd29053ed": "Förfallodatum (ÅÅÅÅ-MM-DD)",
+  "d05678d8b247012c": "Använd ÅÅÅÅ-MM-DD.",
+  "cf52c8d1ae0fb151": "Skapa ärende",
+  "d22b4d6374a64e2a": "Öppna i Linear",
+  "38cff4f1fa314e4a": "Återställ",
+  "c7c8eb6f4bc36daa": "Flytta till papperskorgen",
+  "9fee73fef652b246": "Kommentarer",
+  "5ab814c9e0ebae6f": "Det gick inte att läsa nyckeln på denna iPhone.",
+  "698594a36274e1f2": "Koppla från Linear?",
+  "3187146c38e059e0": "Tar bort den sparade API-nyckeln från denna iPhone. Dina ärenden i Linear ändras inte.",
+  "c7ee8e4e5e7d41c4": "Det gick inte att ta bort nyckeln från denna iPhone.",
+  "06f0e4e4082f3e6c": "Anslut Linear",
+  "d197e50c6a519900": "Använd en personlig API-nyckel med åtkomst till dina team. Denna iPhone lagrar nyckeln i nyckelringen och skickar den endast till Linear.",
+  "0ff355c5815483cf": "Personlig API-nyckel",
+  "bc7ba1bd7022225f": "Hämta en API-nyckel för Linear",
+  "cc61c0e08d01bcfe": "Alla",
+  "03b512e4c91be5e8": "Koppla från Linear",
+  "bae60e3f04d27020": "Uppdatera ärenden",
+  "78bc05766264f863": "Mina",
+  "7b0aa21dde485b57": "Öppna",
+  "512c0fd8ae5f4b68": "Arkiverade",
+  "cd31ebcb15054d4a": "Etikett",
+  "cff39bc1fb609322": "Sortera",
+  "d8b98fb83ce49efb": "Nyligen skapade",
   "20bcb51b72f81d18": "Läs in ändå",
   "ff043b6f11a3c75e": "Filen är för stor för att förhandsgranska.",
   "1cddd78588e82fc5": "Chattar",
@@ -7540,6 +7602,7 @@
       }
     ]
   ],
+  "4e2e3a3db442cc46": "Committa och pusha",
   "c8d546b7a4352f76": "Committa och pusha",
   "8606cf0257c46069": ["Committa, pusha och ", ["shortLabel"]],
   "f6aa056be674d440": [
@@ -10267,10 +10330,8 @@
   "39adbae8d6cc5a6e": ["om ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "116b16ff12126b05": "Funktioner",
-  "caba0d2991f8a230": "Avancerat",
   "816a5b426cba009e": "Arkiv",
   "6d2537bcb225589c": "Konversationer",
-  "245c4473a9c5c88f": "Modeller",
   "78807d2cfb173b59": "Automatiseringar",
   "e16a5f04ad34bea6": "Redigera schemalagd uppgift",
   "34d350895620d022": "Data och lagring",
@@ -12341,7 +12402,6 @@
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
   "caa740edef55246a": "Tidsgränsen överskreds vid sökning efter uppdateringar. Försök igen.",
   "557b329093c02900": "Inte rapporterad än",
-  "5d91deb6e6c5cb88": "Redo",
   "7a011c17a2c1423b": "Snabbläge",
   "5d6fbee1bb17357c": "Inget resonerande",
   "b04661ee57be5a4b": "Ange en modell-slug.",
@@ -13648,7 +13708,6 @@
       "v": "v"
     }
   ],
-  "bb09c0d4b4b87d51": "Kodgranskning",
   "f86e230035fbc5eb": "Filtrera ärenden",
   "34bb3200495d37ad": "Filtrera pull requests",
   "51e4c77f8ed218f0": [
@@ -13684,8 +13743,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Trådar",
   "266afba0a5935799": "PR",
-  "cdf8d97e6ca4c833": "Arbetsyta",
-  "2300e3c84bc2f112": "Tillbaka till arbetsytan",
   "d25bb6870d32fe56": [
     "Startad",
     " ",
@@ -14451,6 +14508,46 @@
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
   "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "8332a2754be27d49": "Det gick inte att uppdatera leverantören.",
+  "46d9a0fb65ef1153": "Det gick inte att söka efter leverantörsuppdateringar.",
+  "53c8acdf68159a03": "CLI-uppdateringar",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppdatering tillgänglig"],
+        "other": [["count"], " uppdateringar tillgängliga"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Uppdatera alla",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Uppdatera till ", ["latest"]],
+  "769c4618aa7a9080": "Uppdateringen slutfördes, men den installerade versionen ändrades inte.",
+  "85abacfc1b8d1398": [["provider"], " uppdaterad"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppdatering"],
+        "other": [["count"], " uppdateringar"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Inställningar, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " leverantörsuppdatering tillgänglig"],
+        "other": [["count"], " leverantörsuppdateringar tillgängliga"]
+      }
+    ]
+  ],
   "c582e63ceef6b938": "Kontrollskript (valfritt)",
   "88ce790ab2ad728f": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
   "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",

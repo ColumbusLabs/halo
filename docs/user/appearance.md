@@ -14,7 +14,7 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 ## Composer context
 
-Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.
+On web and desktop, use the controls above the input to choose a project, checkout and branch before sending. In a started thread, click the project or checkout to view and copy its path. Click the branch to search Git refs. These controls stay visible by default for Git projects. You can hide them after the first message in **Settings → Appearance → Composer context**.
 
 ## Math
 

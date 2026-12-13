@@ -1,5 +1,8 @@
 import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
-import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
+import {
+  directFileAttachmentUploadBytes,
+  fileAttachmentTooLargeMessage,
+} from "@t3tools/client-runtime/state/attachments";
 import type { AttachmentUploadStatus } from "@t3tools/client-runtime/state/attachment-uploads";
 import { msg } from "gt-react-native";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -65,6 +68,7 @@ type UploadServerConfig = {
 export function canUploadComposerAttachment(
   attachment: DraftComposerAttachment,
   config: UploadServerConfig | null | undefined,
+  directRoute = false,
 ): boolean {
   const capabilities = config?.environment.capabilities;
   return (
@@ -72,7 +76,10 @@ export function canUploadComposerAttachment(
     (attachment.type === "image" ||
       (capabilities.fileAttachments !== undefined &&
         attachment.sizeBytes <=
-          clampFileAttachmentUploadBytes(capabilities.fileAttachments.maxUploadBytes)))
+          directFileAttachmentUploadBytes(
+            capabilities.fileAttachments.maxUploadBytes,
+            directRoute,
+          )))
   );
 }
 
@@ -83,13 +90,24 @@ export function composerAttachmentUploadBlockReason(
     readonly attachments: ReadonlyArray<DraftComposerAttachment>;
     readonly connected: boolean;
     readonly serverConfig: UploadServerConfig | null;
+    readonly directRoute?: boolean;
     readonly states: Readonly<Record<string, ComposerAttachmentUploadState>>;
   },
   resolve: MessageResolver = m,
 ): string | null {
   if (!input.connected) return null;
   for (const attachment of input.attachments) {
-    if (!canUploadComposerAttachment(attachment, input.serverConfig)) continue;
+    if (!canUploadComposerAttachment(attachment, input.serverConfig, input.directRoute)) {
+      const capability = input.serverConfig?.environment.capabilities.fileAttachments;
+      if (attachment.type === "file" && capability) {
+        return fileAttachmentTooLargeMessage(
+          attachment.name,
+          directFileAttachmentUploadBytes(capability.maxUploadBytes, input.directRoute === true),
+          resolve,
+        );
+      }
+      continue;
+    }
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];
     if (state?.status === "failed") return resolve(msg("Retry or remove the failed attachment"));
   }
@@ -100,10 +118,12 @@ export function composerAttachmentsStillUploading(input: {
   readonly environmentId: EnvironmentId;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly serverConfig: UploadServerConfig | null;
+  readonly directRoute?: boolean;
   readonly states: Readonly<Record<string, ComposerAttachmentUploadState>>;
 }): boolean {
   return input.attachments.some((attachment) => {
-    if (!canUploadComposerAttachment(attachment, input.serverConfig)) return false;
+    if (!canUploadComposerAttachment(attachment, input.serverConfig, input.directRoute))
+      return false;
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];
     return state?.status !== "ready" && state?.status !== "failed";
   });

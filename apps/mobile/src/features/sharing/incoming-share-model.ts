@@ -1,12 +1,12 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  clampFileAttachmentUploadBytes,
+  directFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
 } from "@t3tools/client-runtime/state/attachments";
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -131,6 +131,7 @@ export interface IncomingShareFileReader {
 export function selectIncomingShareAttachments(input: {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly maxFileAttachmentBytes: number | null;
+  readonly directRoute?: boolean;
 }): {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly warnings: ReadonlyArray<string>;
@@ -151,7 +152,10 @@ export function selectIncomingShareAttachments(input: {
       );
       continue;
     }
-    const maxFileAttachmentBytes = clampFileAttachmentUploadBytes(input.maxFileAttachmentBytes);
+    const maxFileAttachmentBytes = directFileAttachmentUploadBytes(
+      input.maxFileAttachmentBytes,
+      input.directRoute === true,
+    );
     if (attachment.sizeBytes > maxFileAttachmentBytes) {
       warnings.push(fileAttachmentTooLargeMessage(attachment.name, maxFileAttachmentBytes, m));
       continue;
@@ -164,6 +168,7 @@ export function selectIncomingShareAttachments(input: {
 
 export function selectIncomingShareAttachmentsForServer(input: {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+  readonly directRoute?: boolean;
   readonly serverConfig: {
     readonly environment: {
       readonly capabilities: {
@@ -189,6 +194,7 @@ export function selectIncomingShareAttachmentsForServer(input: {
     ...selectIncomingShareAttachments({
       attachments: input.attachments,
       maxFileAttachmentBytes,
+      directRoute: input.directRoute === true,
     }),
   };
 }
@@ -362,8 +368,10 @@ export async function buildIncomingShareDraft(input: {
           }
           continue;
         }
-        if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
-          warnings.push(fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_FILE_BYTES, m));
+        if (sizeBytes > PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES) {
+          warnings.push(
+            fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES, m),
+          );
           if (persistedFileUri) {
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
           }
@@ -381,9 +389,9 @@ export async function buildIncomingShareDraft(input: {
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
             continue;
           }
-          if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+          if (sizeBytes > PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES) {
             warnings.push(
-              fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_FILE_BYTES, m),
+              fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES, m),
             );
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
             continue;

@@ -18,6 +18,7 @@ import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
+import { isHaloApp } from "../../i18n/haloProductName.halo";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -186,7 +187,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       {(density) => {
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
-          environment: density !== "essential" && visible.environment,
+          environment: (isHaloApp() || density !== "essential") && visible.environment,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
           branch: offersGit && folderIsRepo && visible.branch,
@@ -263,7 +264,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           git:
             show.git && props.gitCwd ? (
               <GitActionsControl
-                compact={density !== "full"}
+                compact={!isHaloApp() && density !== "full"}
                 showActions={visible.gitActions}
                 showChanges={visible.changes}
                 gitCwd={props.gitCwd}
@@ -300,7 +301,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               />
             ) : null,
           relationships:
-            density !== "essential" && !props.draftId && (visible.lineage || visible.sideChats) ? (
+            (isHaloApp() || density !== "essential") &&
+            !props.draftId &&
+            (visible.lineage || visible.sideChats) ? (
               <ThreadRelationshipsPanel
                 environmentId={props.environmentId}
                 threadId={props.threadId}
@@ -322,6 +325,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
           ) : null,
         };
+        const agents = isHaloApp() ? blocks.relationships : null;
+        if (agents) blocks.relationships = null;
         return (
           <>
             <div className="group/details-items">
@@ -332,6 +337,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   usage={props.usage}
                   density={density}
                 />
+              ) : null}
+
+              {agents ? (
+                <div data-thread-details-block className="empty:hidden border-t border-border/65">
+                  {agents}
+                </div>
               ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}

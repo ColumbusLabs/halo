@@ -141,7 +141,8 @@ export function composerAttachmentInlineUri(
 }
 
 const OWNED_PASTED_IMAGE_DIRECTORY = "t3-composer-paste";
-const ATTACHMENT_COPY_CHUNK_BYTES = 64 * 1024;
+// Only unknown-size streams cross the JS bridge. Bound each read and check one byte past the cap.
+const ATTACHMENT_COPY_CHUNK_BYTES = 1024 * 1024;
 
 // Android's java.net.URI rejects characters expo-file-system leaves unencoded, such as `[` and `]`.
 function safeComposerAttachmentName(name: string): string {
@@ -336,9 +337,16 @@ export async function removeDocumentPickerCacheFiles(uris: ReadonlyArray<string>
   }
 }
 
+async function pickerFileLimit(advertised: number, readMaxBytes?: () => Promise<number>) {
+  return readMaxBytes
+    ? Math.min(advertised, await readMaxBytes())
+    : clampFileAttachmentUploadBytes(advertised);
+}
+
 export async function pickComposerFiles(input: {
   readonly existingCount: number;
   readonly maxBytes?: number;
+  readonly readMaxBytes?: (() => Promise<number>) | undefined;
   readonly acceptSelection?: () => boolean;
 }): Promise<{
   readonly files: ReadonlyArray<DraftComposerAttachment>;
@@ -378,9 +386,6 @@ export async function pickComposerFiles(input: {
       return { files: [], error: null };
     }
 
-    const maxBytes = clampFileAttachmentUploadBytes(
-      input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-    );
     const attachments: DraftComposerAttachment[] = [];
     let error: string | null = null;
     let exceededAttachmentLimit = false;
@@ -392,6 +397,10 @@ export async function pickComposerFiles(input: {
       // SAF can return blank display names, but the wire contract rejects them; fill before persisting.
       const name = file.name.trim().length > 0 ? file.name : "file";
       try {
+        const maxBytes = await pickerFileLimit(
+          input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+          input.readMaxBytes,
+        );
         const mimeType = imageMimeType({ name, mimeType: file.mimeType ?? "" });
         const attachment = await createComposerFileAttachment({
           uri: file.uri,
@@ -399,7 +408,12 @@ export async function pickComposerFiles(input: {
           mimeType: file.mimeType || "application/octet-stream",
           sizeBytes: file.size ?? null,
           maxBytes:
-            mimeType === null ? maxBytes : Math.max(maxBytes, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES),
+            mimeType === null
+              ? maxBytes
+              : Math.max(
+                  clampFileAttachmentUploadBytes(maxBytes),
+                  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+                ),
         });
         if (mimeType === null || attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
           attachments.push(attachment);
@@ -475,6 +489,7 @@ export async function pickComposerMedia(input: {
   readonly existingCount: number;
   readonly source?: ComposerMediaSource;
   readonly maxVideoBytes?: number;
+  readonly readMaxBytes?: (() => Promise<number>) | undefined;
   readonly acceptSelection?: () => boolean;
 }): Promise<{
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
@@ -574,7 +589,7 @@ export async function pickComposerMedia(input: {
             name: asset.fileName?.trim() || file.name || "video",
             mimeType: mimeType || file.type || "application/octet-stream",
             sizeBytes: asset.fileSize ?? null,
-            maxBytes: clampFileAttachmentUploadBytes(input.maxVideoBytes),
+            maxBytes: await pickerFileLimit(input.maxVideoBytes, input.readMaxBytes),
           }),
         );
       } catch (cause) {

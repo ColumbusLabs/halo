@@ -56,6 +56,7 @@ import { useSelectedThreadPendingRequests } from "./use-thread-detail";
 import { useThreadSelection } from "./use-thread-selection";
 import { useAtomCommand } from "./use-atom-command";
 import { readEnvironmentScope } from "./session";
+import { useDirectFileUploadRoute } from "./fileUploadRoute.halo";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
@@ -234,6 +235,10 @@ export function useSelectedThreadRequests() {
   );
   const preparationCounts = useAtomValue(questionAttachmentPreparationAtom);
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
+  const directRoute = useDirectFileUploadRoute(
+    selectedThreadShell?.environmentId ?? null,
+    questionServerConfig?.environment.capabilities.fileAttachments,
+  );
   // Suggested answers are shown until the user edits them; only edits are stored.
   const activePendingUserInputAnswerDrafts =
     activePendingUserInput && selectedThreadShell
@@ -263,6 +268,7 @@ export function useSelectedThreadRequests() {
               environmentId: selectedThreadShell.environmentId,
               attachments,
               serverConfig: questionServerConfig,
+              directRoute,
               states: uploadStates,
             };
             return [
