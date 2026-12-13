@@ -1,4 +1,66 @@
 {
+  "449e1dc193b64a40": "Seu rascunho local fica aqui. Selecione as imagens para o Codex Cloud separadamente.",
+  "90a0eeb1442d5a5a": "A tarefa na nuvem pode continuar em execução após a interrupção da CLI. Verifique no Codex antes de tentar de novo.",
+  "d9f9cc9d85f85fe9": "Codex Cloud",
+  "7472c1f1016f19fb": "Histórico na nuvem",
+  "8bbd04c4e74ceabb": "Enviando",
+  "29dee37f2f93f5d4": "Cancelada",
+  "ab3eb29c2afd79f9": "Aguardando resposta",
+  "952ede8f2806364f": "Status incerto",
+  "31446993b751517d": "Enviar nova mensagem",
+  "00080733db173e2f": "Iniciar tarefa na nuvem",
+  "21297c6be4926a8e": "O Codex Cloud não está disponível neste servidor.",
+  "b593fd10f5851d59": "Ainda não há tarefas na nuvem.",
+  "b22cf644bc292776": "Escolher provedor",
+  "e4867320ad5384a2": "Nenhum provedor do Codex disponível.",
+  "f1bdb80076f1fae7": "O Codex usa o remoto origin do GitHub. As alterações locais e a seleção de branches ficam aqui.",
+  "61c1c186f0f0da8f": "Seu ambiente salvo do Codex substitui o remoto origin do GitHub.",
+  "1f5fd2c0da86434f": "Remoto origin do GitHub",
+  "41c837a5e48b9569": "Ambiente salvo",
+  "8325b5548b46fcee": "ID do ambiente",
+  "2bbf313335548d1b": "Modelo (opcional)",
+  "694edfd630956253": "Seu rascunho local contém anexos ou referências. Inicie aqui uma tarefa só de texto.",
+  "d7d74ac6a9f96f6a": "Parar",
+  "b50a69395bba3531": "Copiar comando para retomar",
+  "7a94b9df115fc804": "Host",
+  "53953072e0cc8096": "Confira sua chave de API do Linear, o acesso às equipes e as permissões.",
+  "6ba2c76fecca22e0": "Limite de solicitações do Linear atingido. Tente mais tarde.",
+  "39d66e580f31fea0": "Não foi possível salvar a chave neste iPhone.",
+  "6ce1448fd7c29e6a": "Esta tarefa mudou no Linear. Copie suas alterações e reabra a tarefa antes de salvar.",
+  "e48503899cb80c1c": "O Linear não confirmou a solicitação. Atualize antes de tentar novamente.",
+  "50c8d16fe223e3a2": "Sem prioridade",
+  "9eccae11c9ff1fc9": "Urgente",
+  "b8a476b047eed214": "Alta",
+  "1385dbf1d12edecf": "Média",
+  "864a3c4e018e6a72": "Baixa",
+  "4c2cd9cc5b2f23ed": "Nova tarefa",
+  "bf1eaad21319e24e": "Equipe",
+  "a7fa3bb3284419c4": "Sem responsável",
+  "3de7263b69b43355": "Prazo",
+  "d5810aafd29053ed": "Prazo (AAAA-MM-DD)",
+  "d05678d8b247012c": "Use AAAA-MM-DD.",
+  "cf52c8d1ae0fb151": "Criar tarefa",
+  "d22b4d6374a64e2a": "Abrir no Linear",
+  "38cff4f1fa314e4a": "Restaurar",
+  "c7c8eb6f4bc36daa": "Mover para a lixeira",
+  "9fee73fef652b246": "Comentários",
+  "5ab814c9e0ebae6f": "Não foi possível ler a chave neste iPhone.",
+  "698594a36274e1f2": "Desconectar o Linear?",
+  "3187146c38e059e0": "A chave de API será removida deste iPhone. Suas tarefas do Linear não mudarão.",
+  "c7ee8e4e5e7d41c4": "Não foi possível remover a chave deste iPhone.",
+  "06f0e4e4082f3e6c": "Conectar ao Linear",
+  "d197e50c6a519900": "Use uma chave de API pessoal com acesso às suas equipes. Este iPhone guarda a chave nas Chaves e só a envia ao Linear.",
+  "0ff355c5815483cf": "Chave de API pessoal",
+  "bc7ba1bd7022225f": "Obter chave de API do Linear",
+  "cc61c0e08d01bcfe": "Todas",
+  "03b512e4c91be5e8": "Desconectar o Linear",
+  "bae60e3f04d27020": "Atualizar tarefas",
+  "78bc05766264f863": "Minhas",
+  "7b0aa21dde485b57": "Abertas",
+  "512c0fd8ae5f4b68": "Arquivadas",
+  "cd31ebcb15054d4a": "Etiqueta",
+  "cff39bc1fb609322": "Ordenar",
+  "d8b98fb83ce49efb": "Criadas recentemente",
   "20bcb51b72f81d18": "Carregar mesmo assim",
   "ff043b6f11a3c75e": "Este arquivo é grande demais para a prévia.",
   "1cddd78588e82fc5": "Chats",
@@ -7577,6 +7639,7 @@
       }
     ]
   ],
+  "4e2e3a3db442cc46": "Commit e push",
   "c8d546b7a4352f76": "Commit e push",
   "8606cf0257c46069": ["Commit, push e ", ["shortLabel"]],
   "f6aa056be674d440": [
@@ -10336,10 +10399,8 @@
   "39adbae8d6cc5a6e": ["em ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "116b16ff12126b05": "Recursos",
-  "caba0d2991f8a230": "Avançado",
   "816a5b426cba009e": "Arquivados",
   "6d2537bcb225589c": "Conversas",
-  "245c4473a9c5c88f": "Modelos",
   "78807d2cfb173b59": "Automações",
   "e16a5f04ad34bea6": "Editar tarefa agendada",
   "34d350895620d022": "Dados e armazenamento",
@@ -12428,7 +12489,6 @@
   "fd5639b545281ae6": "Não foi possível verificar atualizações.",
   "caa740edef55246a": "A verificação de atualizações demorou demais. Tente novamente.",
   "557b329093c02900": "Ainda não informado",
-  "5d91deb6e6c5cb88": "Pronto",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sem raciocínio",
   "b04661ee57be5a4b": "Informe o slug de um modelo.",
@@ -13788,7 +13848,6 @@
       "v": "v"
     }
   ],
-  "bb09c0d4b4b87d51": "Revisão de código",
   "f86e230035fbc5eb": "Filtrar issues",
   "34bb3200495d37ad": "Filtrar pull requests",
   "51e4c77f8ed218f0": [
@@ -13824,8 +13883,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "PRs",
-  "cdf8d97e6ca4c833": "Espaço de trabalho",
-  "2300e3c84bc2f112": "Voltar ao espaço de trabalho",
   "d25bb6870d32fe56": [
     "Iniciado",
     " ",
@@ -14599,6 +14656,46 @@
   "9a0dec0467a9d35e": ["Não foi possível conectar a ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " não está online no T3 Code."],
   "8b02d3cdb4d6ac64": "Inicie o T3 Code lá e reconecte para vincular sem um código de pareamento.",
+  "8332a2754be27d49": "Não foi possível atualizar o provedor.",
+  "46d9a0fb65ef1153": "Não foi possível verificar atualizações de provedores.",
+  "53c8acdf68159a03": "Atualizações da CLI",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " atualização disponível"],
+        "other": [["count"], " atualizações disponíveis"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Atualizar tudo",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Atualizar para ", ["latest"]],
+  "769c4618aa7a9080": "A atualização terminou, mas a versão instalada não mudou.",
+  "85abacfc1b8d1398": [["provider"], " atualizado"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " atualização"],
+        "other": [["count"], " atualizações"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Configurações, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " atualização de provedor disponível"],
+        "other": [["count"], " atualizações de provedor disponíveis"]
+      }
+    ]
+  ],
   "c582e63ceef6b938": "Script de verificação (opcional)",
   "88ce790ab2ad728f": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
   "b751a2090c6d9411": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",

@@ -12,7 +12,7 @@ import {
   resolveEnvironmentMachineKind,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -37,7 +37,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { useRefreshBranchesOnFocus } from "./use-refresh-branches-on-focus";
-import { useSearchToolbarInset } from "../../components/ui/useBarInset";
+import { useContentTopInset, useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
 import { branchBadgeLabel, useNewTaskFlow } from "./new-task-flow-provider";
 import { checkoutNewTaskBranch } from "./checkout-new-task-branch";
@@ -516,10 +516,15 @@ export function BranchPickerScreen(props: {
   const m = useMessages();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const contentTopInset = useContentTopInset();
+  const listRef = useRef<LegendListRef>(null);
   useRefreshBranchesOnFocus(props.project?.environmentId, props.project?.workspaceRoot);
   const search: AppBarSearch = {
     value: props.query,
-    onChangeText: props.onQueryChange,
+    onChangeText: (query) => {
+      props.onQueryChange(query);
+      void listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    },
     placeholder: gt`Find a branch`,
     clearAccessibilityLabel: gt`Clear branch search`,
     mode: "inline",
@@ -532,13 +537,9 @@ export function BranchPickerScreen(props: {
     props.branches.find((branch) => branch.isDefault)?.name ??
     null;
   const branchListContentStyle = {
-    paddingBottom: searchToolbarInset
-      ? searchToolbarInset + 16
-      : Platform.OS === "ios"
-        ? 16
-        : Math.max(insets.bottom, 16) + 16,
+    paddingBottom: Math.max(insets.bottom, searchToolbarInset, 16) + 16,
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: contentTopInset + 16,
   };
 
   const renderBranch = ({ item, index }: { readonly item: VcsRef; readonly index: number }) => (
@@ -573,18 +574,13 @@ export function BranchPickerScreen(props: {
     props.branches.length === 0 ? (
       <ScrollView
         className="flex-1 bg-sheet android:bg-sheet-solid"
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 16 }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ ...branchListContentStyle, flexGrow: 1 }}
         scrollEnabled={false}
         showsVerticalScrollIndicator={false}
       >
         {branchListHeader}
-        <View
-          className="flex-1 items-center justify-center gap-3 px-4"
-          style={{
-            marginBottom: searchToolbarInset,
-          }}
-        >
+        <View className="flex-1 items-center justify-center gap-3 px-4">
           {props.loading ? <AppActivityIndicator /> : null}
           <Text className="text-center text-sm text-foreground-muted">
             {props.loading
@@ -604,14 +600,17 @@ export function BranchPickerScreen(props: {
       </ScrollView>
     ) : (
       <LegendList
+        ref={listRef}
         renderScrollComponent={NativeScrollView}
         alwaysBounceVertical={false}
         automaticallyAdjustsScrollIndicatorInsets
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
         className="flex-1 bg-sheet android:bg-sheet-solid"
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={branchListContentStyle}
         data={props.branches}
+        // The header inset settles during the push. Anchoring the first row keeps it under the bar.
+        maintainVisibleContentPosition={false}
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(branch) =>

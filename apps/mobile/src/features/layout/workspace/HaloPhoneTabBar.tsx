@@ -1,8 +1,10 @@
-import { useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView, type AppSymbolName } from "../../../components/ui/AppSymbol";
+import { pendingHaloProviderUpdateCountAtom } from "../../settings/haloProviderUpdatesAtom.halo";
 import {
   HALO_PHONE_DOCK_TABS,
   HALO_TAB_ROW_HEIGHT,
@@ -18,7 +20,6 @@ import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTa
 // The bar only draws on iPhone; the Android names just satisfy the shared symbol type.
 const SELECTED_ICONS: Partial<Record<string, AppSymbolName>> = {
   threads: { ios: "text.bubble.fill", android: "chat" },
-  workspace: { ios: "square.grid.2x2.fill", android: "folder" },
 };
 
 /** Halo's iPhone tab bar: a translucent edge-darkening row along the bottom edge, with a pill behind the open tab. */
@@ -33,6 +34,7 @@ export function HaloPhoneTabBar(props?: {
   const settingsOpen = useWorkspaceTabControls()?.settingsOpen ?? false;
   const selectTab = useSelectWorkspaceTab();
   const insets = useSafeAreaInsets();
+  const pendingProviderUpdates = useAtomValue(pendingHaloProviderUpdateCountAtom);
   const selected = props?.selectedOverride ?? haloDockSelection(selectedTab, settingsOpen);
   const height = haloTabBarHeight(insets.bottom);
   const showBackdrop = props?.showBackdrop ?? true;
@@ -53,12 +55,26 @@ export function HaloPhoneTabBar(props?: {
             : active
               ? (SELECTED_ICONS[tab] ?? NAVIGATION_TAB_ICONS[tab])
               : NAVIGATION_TAB_ICONS[tab];
+        const settingsBadge = tab === "settings" && pendingProviderUpdates > 0;
+        const accessibilityLabel =
+          tab === "settings"
+            ? settingsBadge
+              ? gt`Settings, ${plural(
+                  { count: pendingProviderUpdates },
+                  {
+                    one: part`${{ count: pendingProviderUpdates }} provider update available`,
+                    other: part`${{ count: pendingProviderUpdates }} provider updates available`,
+                  },
+                )}`
+              : gt`Settings`
+            : m(WORKSPACE_TAB_LABELS[tab]);
         return (
           <HaloAnimatedTabButton
             key={tab}
             tab={tab}
             active={active}
-            accessibilityLabel={tab === "settings" ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])}
+            badge={settingsBadge}
+            accessibilityLabel={accessibilityLabel}
             onPress={() => selectTab(tab)}
           >
             <SymbolView

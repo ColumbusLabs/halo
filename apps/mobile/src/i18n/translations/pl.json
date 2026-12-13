@@ -1,4 +1,66 @@
 {
+  "449e1dc193b64a40": "Lokalny szkic pozostanie tutaj. Obrazy do Codex Cloud wybierz osobno.",
+  "90a0eeb1442d5a5a": "Po zatrzymaniu CLI zadanie w chmurze może nadal działać. Przed ponowną próbą sprawdź stan w Codex.",
+  "d9f9cc9d85f85fe9": "Codex Cloud",
+  "7472c1f1016f19fb": "Historia w chmurze",
+  "8bbd04c4e74ceabb": "Wysyłanie",
+  "29dee37f2f93f5d4": "Anulowano",
+  "ab3eb29c2afd79f9": "Wymagana odpowiedź",
+  "952ede8f2806364f": "Stan niepewny",
+  "31446993b751517d": "Wyślij kolejną wiadomość",
+  "00080733db173e2f": "Rozpocznij zadanie w chmurze",
+  "21297c6be4926a8e": "Codex Cloud jest niedostępny na tym serwerze.",
+  "b593fd10f5851d59": "Nie ma jeszcze zadań w chmurze.",
+  "b22cf644bc292776": "Wybierz dostawcę",
+  "e4867320ad5384a2": "Brak dostępnych dostawców Codex.",
+  "f1bdb80076f1fae7": "Codex korzysta ze zdalnego repozytorium origin na GitHubie. Lokalne zmiany i wybór gałęzi pozostają tutaj.",
+  "61c1c186f0f0da8f": "Zapisane środowisko Codex zastępuje zdalne repozytorium origin na GitHubie.",
+  "1f5fd2c0da86434f": "Repozytorium origin na GitHubie",
+  "41c837a5e48b9569": "Zapisane środowisko",
+  "8325b5548b46fcee": "Identyfikator środowiska",
+  "2bbf313335548d1b": "Model (opcjonalnie)",
+  "694edfd630956253": "Lokalna wersja robocza zawiera załączniki lub odwołania. Rozpocznij tutaj zadanie tekstowe.",
+  "d7d74ac6a9f96f6a": "Zatrzymaj",
+  "b50a69395bba3531": "Kopiuj polecenie wznowienia",
+  "7a94b9df115fc804": "Host",
+  "53953072e0cc8096": "Sprawdź klucz API Linear, dostęp do zespołów i uprawnienia.",
+  "6ba2c76fecca22e0": "Osiągnięto limit żądań Linear. Spróbuj ponownie później.",
+  "39d66e580f31fea0": "Nie udało się zapisać klucza na tym iPhonie.",
+  "6ce1448fd7c29e6a": "Zgłoszenie zmieniono w Linear. Skopiuj swoje zmiany i otwórz je ponownie przed zapisaniem.",
+  "e48503899cb80c1c": "Linear nie potwierdził żądania. Odśwież przed ponowną próbą.",
+  "50c8d16fe223e3a2": "Brak priorytetu",
+  "9eccae11c9ff1fc9": "Pilny",
+  "b8a476b047eed214": "Wysoki",
+  "1385dbf1d12edecf": "Średni",
+  "864a3c4e018e6a72": "Niski",
+  "4c2cd9cc5b2f23ed": "Nowe zgłoszenie",
+  "bf1eaad21319e24e": "Zespół",
+  "a7fa3bb3284419c4": "Nieprzypisane",
+  "3de7263b69b43355": "Termin",
+  "d5810aafd29053ed": "Termin (RRRR-MM-DD)",
+  "d05678d8b247012c": "Użyj formatu RRRR-MM-DD.",
+  "cf52c8d1ae0fb151": "Utwórz zgłoszenie",
+  "d22b4d6374a64e2a": "Otwórz w Linear",
+  "38cff4f1fa314e4a": "Przywróć",
+  "c7c8eb6f4bc36daa": "Przenieś do kosza",
+  "9fee73fef652b246": "Komentarze",
+  "5ab814c9e0ebae6f": "Nie udało się odczytać klucza na tym iPhonie.",
+  "698594a36274e1f2": "Odłączyć Linear?",
+  "3187146c38e059e0": "Zapisany klucz API zostanie usunięty z tego iPhone’a. Zgłoszenia w Linear pozostaną bez zmian.",
+  "c7ee8e4e5e7d41c4": "Nie udało się usunąć klucza z tego iPhone’a.",
+  "06f0e4e4082f3e6c": "Połącz z Linear",
+  "d197e50c6a519900": "Użyj osobistego klucza API z dostępem do swoich zespołów. Ten iPhone przechowuje klucz w pęku kluczy i wysyła go tylko do Linear.",
+  "0ff355c5815483cf": "Osobisty klucz API",
+  "bc7ba1bd7022225f": "Pobierz klucz API Linear",
+  "cc61c0e08d01bcfe": "Wszystkie",
+  "03b512e4c91be5e8": "Odłącz Linear",
+  "bae60e3f04d27020": "Odśwież zgłoszenia",
+  "78bc05766264f863": "Moje",
+  "7b0aa21dde485b57": "Otwarte",
+  "512c0fd8ae5f4b68": "Zarchiwizowane",
+  "cd31ebcb15054d4a": "Etykieta",
+  "cff39bc1fb609322": "Sortuj",
+  "d8b98fb83ce49efb": "Ostatnio utworzone",
   "20bcb51b72f81d18": "Wczytaj mimo to",
   "ff043b6f11a3c75e": "Ten plik jest za duży, aby wyświetlić podgląd.",
   "1cddd78588e82fc5": "Czaty",
@@ -8314,6 +8376,7 @@
       }
     ]
   ],
+  "4e2e3a3db442cc46": "Commit i push",
   "c8d546b7a4352f76": "Commit i push",
   "8606cf0257c46069": ["Commit, push i ", ["shortLabel"]],
   "f6aa056be674d440": [
@@ -11108,10 +11171,8 @@
   "39adbae8d6cc5a6e": ["za ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "116b16ff12126b05": "Funkcje",
-  "caba0d2991f8a230": "Zaawansowane",
   "816a5b426cba009e": "Archiwum",
   "6d2537bcb225589c": "Rozmowy",
-  "245c4473a9c5c88f": "Modele",
   "78807d2cfb173b59": "Automatyzacje",
   "e16a5f04ad34bea6": "Edytuj zaplanowane zadanie",
   "34d350895620d022": "Dane i pamięć",
@@ -13453,7 +13514,6 @@
   "fd5639b545281ae6": "Nie udało się sprawdzić aktualizacji.",
   "caa740edef55246a": "Sprawdzanie aktualizacji przekroczyło czas. Spróbuj ponownie.",
   "557b329093c02900": "Jeszcze nie zgłoszono",
-  "5d91deb6e6c5cb88": "Gotowe",
   "7a011c17a2c1423b": "Tryb szybki",
   "5d6fbee1bb17357c": "Bez rozumowania",
   "b04661ee57be5a4b": "Wpisz slug modelu.",
@@ -14861,7 +14921,6 @@
       "v": "v"
     }
   ],
-  "bb09c0d4b4b87d51": "Przegląd kodu",
   "f86e230035fbc5eb": "Filtruj zgłoszenia",
   "34bb3200495d37ad": "Filtruj pull requesty",
   "51e4c77f8ed218f0": [
@@ -14897,8 +14956,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Wątki",
   "266afba0a5935799": "Pulle",
-  "cdf8d97e6ca4c833": "Obszar roboczy",
-  "2300e3c84bc2f112": "Wróć do obszaru roboczego",
   "d25bb6870d32fe56": [
     "Rozpoczęto",
     " ",
@@ -15714,6 +15771,52 @@
   "9a0dec0467a9d35e": ["Nie udało się połączyć z ", ["target"], "."],
   "308d0f4d21435be5": [["target"], " nie jest online w T3 Code."],
   "8b02d3cdb4d6ac64": "Uruchom tam T3 Code, a następnie połącz się ponownie, aby połączyć bez kodu parowania.",
+  "8332a2754be27d49": "Nie udało się zaktualizować dostawcy.",
+  "46d9a0fb65ef1153": "Nie udało się sprawdzić aktualizacji dostawców.",
+  "53c8acdf68159a03": "Aktualizacje CLI",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktualizacja dostępna"],
+        "few": [["count"], " aktualizacje dostępne"],
+        "many": [["count"], " aktualizacji dostępnych"],
+        "other": [["count"], " aktualizacji dostępnych"]
+      }
+    ]
+  ],
+  "4b615738deb70c94": "Zaktualizuj wszystkie",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Zaktualizuj do ", ["latest"]],
+  "769c4618aa7a9080": "Aktualizacja zakończona, ale zainstalowana wersja się nie zmieniła.",
+  "85abacfc1b8d1398": [["provider"], " zaktualizowany"],
+  "88ccbecdba23e145": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktualizacja"],
+        "few": [["count"], " aktualizacje"],
+        "many": [["count"], " aktualizacji"],
+        "other": [["count"], " aktualizacji"]
+      }
+    ]
+  ],
+  "77473e7c7e8b2827": "cli",
+  "f1aa4b1395c880dd": [
+    "Ustawienia, ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktualizacja dostawcy dostępna"],
+        "few": [["count"], " aktualizacje dostawcy dostępne"],
+        "many": [["count"], " aktualizacji dostawcy dostępnych"],
+        "other": [["count"], " aktualizacji dostawcy dostępnych"]
+      }
+    ]
+  ],
   "c582e63ceef6b938": "Skrypt warunku (opcjonalnie)",
   "88ce790ab2ad728f": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0.",
   "b751a2090c6d9411": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0.",

@@ -366,6 +366,23 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       />
     </View>
   );
+  const cloudControl =
+    environmentId !== null && context.config?.haloCodexCloud ? (
+      <InlineControl
+        icon="cloud"
+        label={m(msg("Codex Cloud"))}
+        onPress={() => {
+          dismissKeyboard();
+          if (!submitting)
+            navigation.push("CodexCloud", {
+              environmentId,
+              projectId: isScratchDraft ? null : (project?.id ?? null),
+              draftThreadId: draft.threadId,
+            });
+        }}
+        chevron
+      />
+    ) : null;
   const workspaceControls = (
     <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2 }}>
       <InlineControl
@@ -408,6 +425,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           chevron
         />
       )}
+      {cloudControl}
     </View>
   );
   const accessory =
@@ -415,7 +433,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       // The composer stacks this 6pt above the bar; apps/mobile leaves 4.
       <View layout={{ paddingLeft: 7, paddingRight: 7, marginBottom: -2 }}>
         {editing ? contextControls : null}
-        {isScratchDraft ? null : workspaceControls}
+        {isScratchDraft ? cloudControl : workspaceControls}
       </View>
     );
   const headingText = { fontSize: 24, fontWeight: "medium", color: theme.foreground } as const;
@@ -534,6 +552,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             {environmentControl}
           </View>
         )}
+        {project === null ? cloudControl : null}
         <View layout={{ flexGrow: 2 }} />
       </View>
       {cloning && project !== null ? (

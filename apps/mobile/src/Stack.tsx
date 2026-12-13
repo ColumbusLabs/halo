@@ -159,6 +159,7 @@ import { SettingsProjectOverviewRouteScreen } from "./features/settings/Settings
 import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { SettingsUsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { AgentActivityRouteScreen } from "./features/agent-awareness/AgentActivityRouteScreen";
+import { CodexCloudScreen, CodexCloudSessionScreen } from "./features/cloud/CodexCloud.halo";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
 import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
 import { SettingsAdvancedRouteScreen } from "./features/settings/SettingsAdvancedRouteScreen";
@@ -651,6 +652,14 @@ const RootStackConfig = createWorkspaceStackNavigator({
         contentStyle: { backgroundColor: "transparent" },
         ...compactBrandHeaderOptions,
       },
+    }),
+    CodexCloud: createNativeStackScreen({
+      screen: CodexCloudScreen,
+      options: pageRoute(),
+    }),
+    CodexCloudSession: createNativeStackScreen({
+      screen: CodexCloudSessionScreen,
+      options: pageRoute({ duoMinimize: "never" }),
     }),
     AgentActivity: createNativeStackScreen({
       screen: AgentActivityRouteScreen,

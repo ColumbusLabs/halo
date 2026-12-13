@@ -1,6 +1,3 @@
-import { isHaloMovedSettingsPage } from "../layout/workspace/halo-phone-tabs";
-import type { HaloWorkspacePage } from "../workspace-hub/haloWorkspacePages";
-
 interface Row {
   readonly id: string;
   readonly target?: string;
@@ -12,15 +9,10 @@ interface Section<R extends Row> {
   readonly rows: readonly R[];
 }
 
-/**
- * The iPhone Settings list: pages the Workspace and Usage tabs hold leave it, and Notifications
- * joins the top group. Search still finds the moved pages and opens them where they now live.
- * The bar's order is fixed on iPhone, so Navigation tabs has nothing to change.
- */
 export function haloPhoneSettingsSections<R extends Row, S extends Section<R>>(
   sections: readonly S[],
   searching: boolean,
-  openPage: (page: HaloWorkspacePage) => void,
+  openUsage: () => void,
 ): S[] {
   const notifications = sections
     .flatMap((section) => section.rows)
@@ -29,10 +21,9 @@ export function haloPhoneSettingsSections<R extends Row, S extends Section<R>>(
     const rows = section.rows.flatMap((row): R[] => {
       if (row.id === "SettingsNavigation") return [];
       if (row.id === "SettingsNotifications") return [];
-      const page = row.id;
-      if (!isHaloMovedSettingsPage(page)) return [row];
+      if (row.id !== "SettingsUsage") return [row];
       if (!searching) return [];
-      return [{ ...row, target: undefined, onPress: () => openPage(page) }];
+      return [{ ...row, target: undefined, onPress: openUsage }];
     });
     return { ...section, rows: index === 0 ? [...rows, ...notifications] : rows };
   });

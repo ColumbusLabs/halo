@@ -114,6 +114,8 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as HandoffGit from "./peer/handoff/HandoffGit.ts";
 import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
+import * as CodexCloudCli from "./cloud/CodexCloudCli.halo.ts";
+import * as CodexCloudService from "./cloud/CodexCloudService.halo.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
@@ -962,7 +964,16 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
-    Ws.layer,
+    // Cloud processes belong to the host, across socket disconnects.
+    Ws.layer.pipe(
+      Layer.provide(
+        CodexCloudService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(CodexCloudCli.layer, GitVcsDriver.layer, ManagedPolicy.layer),
+          ),
+        ),
+      ),
+    ),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),

@@ -12,6 +12,7 @@ import { ThreadFilesScreen } from "../features/files/FilesScreen.tsx";
 import { IssueEditScreen } from "../features/issues/IssueEditScreen.tsx";
 import { IssueFilterSearchScreen } from "../features/issues/IssueFilterSearchScreen.tsx";
 import { IssueAssigneesScreen, IssueLabelsScreen } from "../features/issues/IssuePickerScreens.tsx";
+import { CodexCloudScreen, CodexCloudSessionScreen } from "../features/newChat/CodexCloud.halo.tsx";
 import { IssueScreen } from "../features/issues/IssueScreen.tsx";
 import { NewChatBranchScreen } from "../features/newChat/NewChatBranchScreen.tsx";
 import { NewChatEnvironmentScreen } from "../features/newChat/NewChatEnvironmentScreen.tsx";
@@ -73,6 +74,17 @@ export function detailScreens(m: MessageResolver) {
         component={NewChatScreen}
         getId={() => "new-chat"}
         options={{ title: m(msg("New thread")) }}
+      />
+      <DetailStack.Screen
+        name="CodexCloud"
+        component={CodexCloudScreen}
+        options={{ title: m(msg("Codex Cloud")) }}
+      />
+      <DetailStack.Screen
+        name="CodexCloudSession"
+        component={CodexCloudSessionScreen}
+        getId={({ params }) => `${params.environmentId}:${params.id}`}
+        options={{ title: m(msg("Codex Cloud")) }}
       />
       <DetailStack.Screen
         name="NewChatBranch"

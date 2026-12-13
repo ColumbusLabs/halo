@@ -3,7 +3,8 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
-import { EnvironmentId, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import { readDirectFileUploadRoute } from "../../state/fileUploadRoute.halo";
+import { EnvironmentId, PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES } from "@t3tools/contracts";
 import {
   clearSharedPayloads,
   getResolvedSharedPayloadsAsync,
@@ -178,7 +179,7 @@ const incomingShareInbox = new IncomingShareInbox({
           const persistedUri = await persistComposerAttachmentFile(
             uri,
             name,
-            PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+            PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
           );
           persistedUris.add(persistedUri);
           return persistedUri;
@@ -360,13 +361,18 @@ export const incomingShareImports = makeIncomingShareImports({
   readDraft: getComposerDraftSnapshot,
   undoMerge: undoComposerDraftMerge,
   mergeIntoDraft: mergeComposerDraftContent,
-  selectAttachments: (share, environmentId) =>
-    selectIncomingShareAttachmentsForServer({
+  selectAttachments: (share, environmentId) => {
+    const id = EnvironmentId.make(environmentId);
+    const serverConfig = appAtomRegistry.get(serverEnvironment.configValueAtom(id));
+    return selectIncomingShareAttachmentsForServer({
       attachments: share.attachments,
-      serverConfig: appAtomRegistry.get(
-        serverEnvironment.configValueAtom(EnvironmentId.make(environmentId)),
+      serverConfig,
+      directRoute: readDirectFileUploadRoute(
+        id,
+        serverConfig?.environment.capabilities.fileAttachments,
       ),
-    }),
+    });
+  },
   releaseUnusedAttachments: scheduleUnusedComposerAttachmentCleanup,
   onWarnings: (warnings) => {
     Dialog.alert(m(msg("Some shared content was skipped")), warnings.join("\n"));

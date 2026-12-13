@@ -1,3 +1,4 @@
+import { HaloWorkspaceMenu } from "./chat/HaloContextStripProject.halo";
 import { ComposerSelectControl } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-react";
@@ -29,6 +30,7 @@ const PREVIOUS_WORKTREE_SELECT_VALUE = "previous-worktree";
 
 interface BranchToolbarEnvModeSelectorProps {
   forceNewWorktree?: boolean;
+  workspaceRoot: string;
   envLocked: boolean;
   effectiveEnvMode: EnvMode;
   activeWorktreePath: string | null;
@@ -40,6 +42,7 @@ interface BranchToolbarEnvModeSelectorProps {
 
 export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSelector({
   forceNewWorktree = false,
+  workspaceRoot,
   envLocked,
   effectiveEnvMode,
   activeWorktreePath,
@@ -74,10 +77,11 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
   };
 
   if (envLocked || forceNewWorktree) {
-    const lockedRow = (
-      <span
-        className="inline-flex h-7 min-w-0 items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
-        data-composer-context-control
+    return (
+      <HaloWorkspaceMenu
+        path={forceNewWorktree ? null : (activeWorktreePath ?? workspaceRoot)}
+        explanation={gt`Each model starts in its own worktree.`}
+        className="min-w-0 shrink"
       >
         {activeWorktreePath ? (
           <FolderGitIcon className="size-3" />
@@ -91,19 +95,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
             ? resolveEnvModeLabel("worktree", m)
             : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
         </ComposerContextLabel>
-      </span>
-    );
-
-    return (
-      <SharedTooltipTrigger
-        render={lockedRow}
-        label={
-          forceNewWorktree
-            ? gt`Each model starts in its own worktree.`
-            : (activeWorktreePath ??
-              resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m))
-        }
-      />
+      </HaloWorkspaceMenu>
     );
   }
 

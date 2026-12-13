@@ -4,6 +4,7 @@ import { msg } from "gt-react-native";
 import { useRef } from "react";
 import { m } from "../i18n/messages";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type ServerConfig } from "@t3tools/contracts";
+import { readFileUploadBytes } from "./fileUploadRoute.halo";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
 import { imageMimeType } from "@t3tools/shared/image";
@@ -35,6 +36,8 @@ export function useComposerAttachmentActions(props: {
 }) {
   const reservedNames = useRef(new Map<string, Set<string>>());
   const capabilities = props.serverConfig?.environment.capabilities;
+  const environmentId = props.serverConfig?.environment.environmentId;
+  const readMaxBytes = environmentId ? () => readFileUploadBytes(environmentId) : undefined;
   const append = async (
     key: string,
     signal: AbortSignal,
@@ -80,6 +83,7 @@ export function useComposerAttachmentActions(props: {
       const result = await pickComposerMedia({
         existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
         source,
+        readMaxBytes,
         maxVideoBytes: capabilities?.fileAttachments?.maxUploadBytes,
       });
       report(
@@ -105,6 +109,7 @@ export function useComposerAttachmentActions(props: {
       const result = await pickComposerFiles({
         existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
         maxBytes,
+        readMaxBytes,
       });
       report(
         m(msg("Could not attach file")),
@@ -149,17 +154,21 @@ export function useComposerAttachmentActions(props: {
       }
       if (!file.mimeType.startsWith("image/") && imageMimeType(file) === null) {
         // Videos, PDFs and other files take the file picker's path.
-        if (maxBytes === undefined) {
+        if (maxBytes === undefined || !readMaxBytes) {
           file.dispose();
           throw new Error(m(msg("This server does not support file attachments.")));
         }
-        const attachment = await createComposerFileAttachment({
-          uri: file.uri,
-          name: file.name,
-          mimeType: file.mimeType || "application/octet-stream",
-          sizeBytes: null,
-          maxBytes: clampFileAttachmentUploadBytes(maxBytes),
-        }).finally(file.dispose);
+        const attachment = await readMaxBytes()
+          .then((limit) =>
+            createComposerFileAttachment({
+              uri: file.uri,
+              name: file.name,
+              mimeType: file.mimeType || "application/octet-stream",
+              sizeBytes: null,
+              maxBytes: Math.min(maxBytes, limit),
+            }),
+          )
+          .finally(file.dispose);
         const rejected = await append(key, signal, [attachment], insertion);
         if (rejected) await removePersistedComposerAttachmentFile(attachment.fileUri);
         if (!signal.aborted) report(m(msg("Could not attach file")), null, rejected);

@@ -21,7 +21,10 @@ export const haloSkippedUpstreamTests = [
 ];
 
 export const haloReactTests = [
+  "src/features/cloud/useCodexCloud.halo.test.tsx",
   "src/features/connection/ConnectionsNewRouteScreen.halo.test.tsx",
+  "src/features/layout/workspace/HaloPhoneTabBar.halo.test.tsx",
+  "src/features/settings/HaloProviderUpdatesSection.halo.test.tsx",
   "src/features/settings/SettingsServerControlsRouteScreen.halo.test.tsx",
   "src/features/threads/ComposerAttachmentPopover.test.tsx",
   "src/features/threads/DraftKeyboardDismissSurface.test.tsx",

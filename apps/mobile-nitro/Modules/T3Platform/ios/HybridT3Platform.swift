@@ -466,14 +466,25 @@ private final class Uploads: @unchecked Sendable {
 
 private final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   private let onProgress: any Callback<(Double), Void>
+  private var lastProgressAt: TimeInterval = 0
 
   init(_ onProgress: any Callback<(Double), Void>) { self.onProgress = onProgress }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
 
   func urlSession(
     _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
     totalBytesSent: Int64, totalBytesExpectedToSend: Int64
   ) {
     guard totalBytesExpectedToSend > 0 else { return }
+    let now = ProcessInfo.processInfo.systemUptime
+    guard totalBytesSent >= totalBytesExpectedToSend || now - lastProgressAt >= 0.1 else { return }
+    lastProgressAt = now
     onProgress.callAndForget(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
   }
 }

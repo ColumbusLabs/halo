@@ -31,7 +31,6 @@ export const NAVIGATION_TAB_ICONS = {
   issues: "git.issue",
   workflows: "point.3.connected.trianglepath.dotted",
   usage: "chart.bar.xaxis",
-  workspace: "square.grid.2x2",
 } as const satisfies Readonly<Record<NavigationTab, AppSymbolName>>;
 
 export function useNavigationTabOrder() {
@@ -46,6 +45,7 @@ export function useHiddenNavigationTabs() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const selected = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
+  if (HALO_PHONE_TABS) return [];
   return effectiveHiddenNavigationTabs(
     haloHiddenNavigationTabsPreference(saved?.hiddenNavigationTabs),
     selected,

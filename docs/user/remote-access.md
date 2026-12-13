@@ -1,6 +1,6 @@
 # Remote access
 
-Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app while your agents run on a host computer or server. The host must stay awake and running while you work.
+Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app while your agents run on a host computer or server. Keep the host awake to run local agents and receive updates. [Codex Cloud](./providers-codex.md#run-a-task-in-codex-cloud) runs tasks remotely, but Halo still needs the host to send prompts and follow the conversation.
 
 ## T3 Connect (recommended)
 
