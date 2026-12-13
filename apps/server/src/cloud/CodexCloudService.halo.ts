@@ -205,6 +205,9 @@ const make = Effect.gen(function* () {
       });
     }
     const config = yield* settings.getSettings.pipe(
+      Effect.tapError((cause) =>
+        Effect.logWarning("Codex Cloud could not read settings", { cause }),
+      ),
       Effect.mapError(
         () => new CodexCloudError({ detail: "Could not verify project provider settings." }),
       ),
@@ -219,9 +222,12 @@ const make = Effect.gen(function* () {
     }
     const capability = yield* cli.getCodexCloudCapability(instance);
     if (!capability.available) return yield* new CodexCloudError({ detail: capability.reason });
-    const project = yield* projects
-      .getShell(target.projectId)
-      .pipe(Effect.mapError(() => new CodexCloudError({ detail: "Could not read this project." })));
+    const project = yield* projects.getShell(target.projectId).pipe(
+      Effect.tapError((cause) =>
+        Effect.logWarning("Codex Cloud could not read the project", { cause }),
+      ),
+      Effect.mapError(() => new CodexCloudError({ detail: "Could not read this project." })),
+    );
     if (Option.isNone(project) || project.value.archivedAt) {
       return yield* new CodexCloudError({ detail: "Select an active project." });
     }
