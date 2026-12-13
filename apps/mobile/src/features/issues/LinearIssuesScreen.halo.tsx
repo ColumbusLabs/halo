@@ -66,9 +66,8 @@ export function LinearIssuesScreen() {
       setClient(next);
     } catch (e) {
       setError(describe(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const disconnect = () =>
     Dialog.confirm({
@@ -152,6 +151,30 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const filterKey = JSON.stringify([filters, query]);
   const [loadedKey, setLoadedKey] = useState("");
   const loadedPages = useRef(1);
+  const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "filter") => {
+    const [next, page] = await Promise.all([
+      !workspace || mode === "refresh" ? api.workspace() : workspace,
+      api.list(filters, query, mode === "more" ? cursor : null),
+    ]);
+    if (id !== request.current) return;
+    let last = page;
+    let count = mode === "more" ? loadedPages.current + 1 : 1;
+    const pages = [page];
+    const targetPages = loadedKey === filterKey ? loadedPages.current : 1;
+    while (count < targetPages && last.pageInfo.hasNextPage && last.pageInfo.endCursor) {
+      last = await api.list(filters, query, last.pageInfo.endCursor);
+      if (id !== request.current) return;
+      pages.push(last);
+      count++;
+    }
+    loadedPages.current = count;
+    setWorkspace(next);
+    const merged = new Map((mode === "more" ? items : []).map((item) => [item.id, item]));
+    for (const slice of pages) for (const item of slice.nodes) merged.set(item.id, item);
+    setItems([...merged.values()]);
+    setLoadedKey(filterKey);
+    setCursor(last.pageInfo.hasNextPage ? last.pageInfo.endCursor : null);
+  };
   const load = async (mode: "more" | "refresh" | "auto" | "filter") => {
     if (activeRequest.current && (mode === "more" || mode === "auto")) return;
     const id = ++request.current;
@@ -159,35 +182,13 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
     setBusy(true);
     setError("");
     try {
-      const [next, page] = await Promise.all([
-        !workspace || mode === "refresh" ? api.workspace() : workspace,
-        api.list(filters, query, mode === "more" ? cursor : null),
-      ]);
-      if (id !== request.current) return;
-      let last = page;
-      let count = mode === "more" ? loadedPages.current + 1 : 1;
-      const pages = [page];
-      const targetPages = loadedKey === filterKey ? loadedPages.current : 1;
-      while (count < targetPages && last.pageInfo.hasNextPage && last.pageInfo.endCursor) {
-        last = await api.list(filters, query, last.pageInfo.endCursor);
-        if (id !== request.current) return;
-        pages.push(last);
-        count++;
-      }
-      loadedPages.current = count;
-      setWorkspace(next);
-      const merged = new Map((mode === "more" ? items : []).map((item) => [item.id, item]));
-      for (const slice of pages) for (const item of slice.nodes) merged.set(item.id, item);
-      setItems([...merged.values()]);
-      setLoadedKey(filterKey);
-      setCursor(last.pageInfo.hasNextPage ? last.pageInfo.endCursor : null);
+      await fetchIssues(id, mode);
     } catch (e) {
       if (id === request.current) setError(describe(e));
-    } finally {
-      if (id === request.current) {
-        setBusy(false);
-        activeRequest.current = false;
-      }
+    }
+    if (id === request.current) {
+      setBusy(false);
+      activeRequest.current = false;
     }
   };
   const reload = useEffectEvent((mode: "auto" | "filter") => void load(mode));

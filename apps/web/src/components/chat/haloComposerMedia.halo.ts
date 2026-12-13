@@ -33,3 +33,14 @@ export function haloStripOnlyContextIds(records: ReadonlyArray<unknown>): Readon
   }
   return ids;
 }
+
+const strippedChips = new Set<string>();
+
+/** A pasted picture or video whose chip Halo dropped; its import lands in the strip without one. */
+export function rememberHaloStrippedChip(contextId: string): void {
+  strippedChips.add(contextId);
+}
+
+export function isHaloStrippedChip(contextId: string): boolean {
+  return strippedChips.has(contextId);
+}

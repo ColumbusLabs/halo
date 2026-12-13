@@ -26,6 +26,7 @@ class HaloReleaseError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("HaloReleaseError", {
   message: Schema.String,
+  cause: Schema.optionalKey(Schema.Defect()),
 }) {}
 
 const ReleaseVersion = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+$/));
@@ -707,9 +708,10 @@ const release = Command.make(
     }
     yield* acquireDevRunnerLock(cacheRoot, "Halo TestFlight").pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new HaloReleaseError({
             message: `Could not acquire the Halo release lock at ${cacheRoot}.`,
+            cause,
           }),
       ),
     );
