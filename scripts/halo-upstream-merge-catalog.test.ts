@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Runs the merge CLI on temp files; synchronous Node APIs keep it small.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the merge CLI on temp files; synchronous Node APIs keep it small.
 import { assert, it } from "@effect/vitest";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

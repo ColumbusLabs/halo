@@ -150,10 +150,9 @@ function IssueForm({
       if (close) onClose();
     } catch (e) {
       setError(describe(e));
-    } finally {
-      lock.current = false;
-      setBusy(false);
     }
+    lock.current = false;
+    setBusy(false);
   };
   const states = workspace.states
     .filter((s) => s.team.id === team)

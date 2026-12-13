@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { RefObject } from "react";
 import type { ChatComposerProps } from "./ChatComposer";
+import { isHaloStrippedChip } from "./haloComposerMedia.halo";
 import {
   type ChatAttachment,
   type ComposerContextClipboardFragment,
@@ -266,6 +267,8 @@ export function useComposerContextImport(input: {
     const ownsAttachment = () => {
       // Resolving the question or setting its attachments aside ends the slot this holds.
       if (questionPreparation) return questionPreparation.owns();
+      // Halo pastes pictures and videos into the strip without a chip to own them.
+      if (isHaloStrippedChip(toKindScopedComposerContextId(record.kind, localId))) return true;
       // An annotation can own a screenshot without a separate image chip.
       const draft = getComposerDraft(composerDraftTarget);
       const references = new Set(collectInlineContextIds(draft?.prompt ?? ""));
