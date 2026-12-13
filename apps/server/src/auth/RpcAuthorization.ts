@@ -141,6 +141,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
+  [WS_METHODS.haloMacAgentGetConfig]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.haloMacAgentGetStatus]: AuthOrchestrationReadScope,
+  [WS_METHODS.haloMacAgentAction]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,

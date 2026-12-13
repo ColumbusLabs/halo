@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { AsyncResult } from "effect/reactivity";
+import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
@@ -31,6 +32,7 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { openSettings } from "../settings/settings-navigation";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage";
 
 type GT = ReturnType<typeof useGT>;
@@ -41,6 +43,7 @@ export type OpenThread = (target: {
 type Strained = {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly isMac: boolean;
   readonly pressure: HostPressure;
   /** Severe kinds this device has not hidden, most actionable first. */
   readonly kinds: ReadonlyArray<HostPressureKind>;
@@ -57,6 +60,7 @@ export function HostPressurePill(props: {
   readonly onCollapsedHeightChange: (height: number) => void;
 }) {
   const gt = useGT();
+  const navigation = useNavigation();
   const configs = useServerConfigs();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -81,6 +85,7 @@ export function HostPressurePill(props: {
                 {
                   environmentId,
                   label: config.environment.label,
+                  isMac: config.environment.platform.os === "darwin",
                   pressure,
                   kinds,
                   canForceStop: config.environment.capabilities.threadForceStop === true,
@@ -124,6 +129,10 @@ export function HostPressurePill(props: {
         machineName={only?.label ?? null}
         canHideUntilClear={canHideUntilClear}
         onHide={hide}
+        onOpenMac={() => {
+          setExpanded(false);
+          openSettings(navigation, "SettingsMacControl");
+        }}
         onOpenThread={(target) => {
           setExpanded(false);
           props.onOpenThread(target);
@@ -138,11 +147,13 @@ function Details(props: {
   readonly machineName: string | null;
   readonly canHideUntilClear: boolean;
   readonly onHide: (choice: HostPressureHide) => void;
+  readonly onOpenMac: () => void;
   readonly onOpenThread: OpenThread;
 }) {
   const gt = useGT();
   const { height } = useWindowDimensions();
   const only = props.strained.length === 1 ? props.strained[0]! : null;
+  const showOpenMac = props.strained.some((entry) => entry.isMac);
   return (
     <View className="gap-3">
       {/* Several machines can outgrow the screen; the pill stays clear of the header. */}
@@ -157,6 +168,11 @@ function Details(props: {
           />
         )}
       </ScrollView>
+      {showOpenMac ? (
+        <View className="border-t border-border pt-2">
+          <HideOption label={gt`View Mac monitor`} onPress={props.onOpenMac} />
+        </View>
+      ) : null}
       <AppText textRole="footnote" className="text-foreground-muted">
         {gt`Dismiss notice`}
       </AppText>

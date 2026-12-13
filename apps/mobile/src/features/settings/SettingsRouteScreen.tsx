@@ -38,6 +38,7 @@ import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
 import { haloPhoneSettingsSections } from "./haloSettingsSections";
+import { useHaloMacAgentAutoSync } from "../mac-control/useMacControl.halo";
 import { usePendingHaloProviderUpdateCountForTargets } from "./haloProviderUpdatesAtom.halo";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 
@@ -240,6 +241,7 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
   const { layout } = useAdaptiveWorkspaceLayout();
   const phone = HALO_PHONE_TABS && !layout.usesSplitView;
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  useHaloMacAgentAutoSync();
   const pendingProviderUpdates = usePendingHaloProviderUpdateCountForTargets(selectedTargets);
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -287,6 +289,7 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
       title: gt`Connections`,
       rows: [
         ...connections,
+        page("SettingsMacControl", "laptopcomputer", gt`Mac`),
         serverPage(
           "SettingsProviderAccounts",
           "person.crop.circle",

@@ -57,6 +57,12 @@ import {
   CodexCloudSummary,
   CodexCloudTarget,
 } from "./codexCloud.halo.ts";
+import {
+  HaloMacAgentConfig,
+  HaloMacAppActionInput,
+  HaloMacAppActionResult,
+  HaloMacStatus,
+} from "./haloMacAgent.halo.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
@@ -654,6 +660,9 @@ export const WS_METHODS = {
   codexCloudArchive: "codexCloud.archive",
   codexCloudSubscribeList: "codexCloud.subscribeList",
   codexCloudSubscribe: "codexCloud.subscribe",
+  haloMacAgentGetConfig: "halo.macAgent.getConfig",
+  haloMacAgentGetStatus: "halo.macAgent.getStatus",
+  haloMacAgentAction: "halo.macAgent.action",
   peerLinksList: "peerLinks.list",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
@@ -1323,6 +1332,24 @@ const WsServerGetProcessDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetProcessDia
 const WsServerGetHostResourcesRpc = Rpc.make(WS_METHODS.serverGetHostResources, {
   payload: Schema.Struct({}),
   success: HostResourcesSnapshot,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHaloMacAgentGetConfigRpc = Rpc.make(WS_METHODS.haloMacAgentGetConfig, {
+  payload: Schema.Struct({}),
+  success: HaloMacAgentConfig,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHaloMacAgentGetStatusRpc = Rpc.make(WS_METHODS.haloMacAgentGetStatus, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(HaloMacStatus),
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHaloMacAgentActionRpc = Rpc.make(WS_METHODS.haloMacAgentAction, {
+  payload: HaloMacAppActionInput,
+  success: HaloMacAppActionResult,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2835,6 +2862,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetTraceDiagnosticsRpc,
   WsServerGetProcessDiagnosticsRpc,
   WsServerGetHostResourcesRpc,
+  WsHaloMacAgentGetConfigRpc,
+  WsHaloMacAgentGetStatusRpc,
+  WsHaloMacAgentActionRpc,
   WsServerGetProcessResourceHistoryRpc,
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,

@@ -2681,5 +2681,17 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId }) => environmentId,
       },
     }),
+    getHaloMacAgentConfig: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:halo-mac-agent:get-config",
+      tag: WS_METHODS.haloMacAgentGetConfig,
+    }),
+    getHaloMacStatus: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:halo-mac-agent:get-status",
+      tag: WS_METHODS.haloMacAgentGetStatus,
+    }),
+    runHaloMacAppAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:halo-mac-agent:action",
+      tag: WS_METHODS.haloMacAgentAction,
+    }),
   };
 }

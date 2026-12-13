@@ -1,0 +1,228 @@
+import type * as NodeNet from "node:net";
+import { HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS } from "@t3tools/contracts";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+
+import {
+  HALO_MAC_APPS,
+  inspectMacApps,
+  isHaloMacAppAction,
+  isHaloMacAppId,
+  parseRunningAppPidsMap,
+} from "./apps.halo.ts";
+import { buildLaunchAgentPlist, extractPlistNodePath, resolveStableNodePath } from "./cli.halo.ts";
+import { parseMacAgentConfig, verifyBearerToken } from "./config.halo.ts";
+import {
+  computeCpuUtilization,
+  parseDarwinMemoryPressure,
+  parseDarwinVmStatAvailableBytes,
+  type HaloMacStatus,
+} from "./metrics.halo.ts";
+import { createMacAgentServer, normalizeAgentPathname } from "./server.halo.ts";
+
+describe("halo-mac-agent config & auth", () => {
+  it("validates stored config and normalizes URLs", () => {
+    const parsed = parseMacAgentConfig(
+      JSON.stringify({
+        version: 1,
+        port: 3779,
+        token: "0123456789abcdef0123456789abcdef",
+        mountPath: "/_halo-mac/",
+        tailscaleUrl: "https://mac.tail.ts.net/_halo-mac/",
+        label: "Dev Mac",
+      }),
+    );
+    expect(parsed).toEqual({
+      version: 1,
+      port: 3779,
+      token: "0123456789abcdef0123456789abcdef",
+      mountPath: "/_halo-mac",
+      tailscaleUrl: "https://mac.tail.ts.net/_halo-mac",
+      label: "Dev Mac",
+    });
+    expect(parseMacAgentConfig(JSON.stringify({ port: 80, token: "short" }))).toBeNull();
+  });
+
+  it("verifies bearer tokens with constant-time equality", () => {
+    const token = "super-secret-token-value-123456";
+    expect(verifyBearerToken(`Bearer ${token}`, token)).toBe(true);
+    expect(verifyBearerToken(`bearer ${token}`, token)).toBe(true);
+    expect(verifyBearerToken(`Bearer ${token}x`, token)).toBe(false);
+    expect(verifyBearerToken("Basic abc", token)).toBe(false);
+    expect(verifyBearerToken(undefined, token)).toBe(false);
+  });
+});
+
+describe("halo-mac-agent apps & metrics", () => {
+  it("keeps the standalone app allowlist identical to packages/contracts", () => {
+    expect(HALO_MAC_APPS).toEqual(CONTRACT_HALO_MAC_APPS);
+  });
+
+  it("parses NSRunningApplication PID maps and inspects app state", async () => {
+    const parsed = parseRunningAppPidsMap(
+      JSON.stringify({
+        "com.openai.codex": [74042],
+        "com.google.antigravity": [],
+        "com.anthropic.claudefordesktop": [],
+        "com.columbuslabs.halo.desktop": [86747],
+      }),
+    );
+    expect(parsed?.get("com.openai.codex")).toEqual([74042]);
+    expect(parsed?.get("com.columbuslabs.halo.desktop")).toEqual([86747]);
+    expect(parseRunningAppPidsMap("{bad")).toBeNull();
+
+    const apps = await inspectMacApps({
+      existsSync: (path) =>
+        path === "/Applications/ChatGPT.app" || path === "/Applications/Halo.app",
+      queryRunningPids: async () => parsed!,
+    });
+    expect(apps).toEqual([
+      { id: "chatgpt", name: "ChatGPT", installed: true, running: true },
+      { id: "antigravity", name: "Antigravity", installed: false, running: false },
+      { id: "claude", name: "Claude", installed: false, running: false },
+      { id: "halo", name: "Halo", installed: true, running: true },
+    ]);
+  });
+
+  it("validates strict app allowlist and actions", () => {
+    expect(isHaloMacAppId("chatgpt")).toBe(true);
+    expect(isHaloMacAppId("antigravity")).toBe(true);
+    expect(isHaloMacAppId("claude")).toBe(true);
+    expect(isHaloMacAppId("halo")).toBe(true);
+    expect(isHaloMacAppId("terminal")).toBe(false);
+    expect(isHaloMacAppAction("open")).toBe(true);
+    expect(isHaloMacAppAction("force-close")).toBe(true);
+    expect(isHaloMacAppAction("rm")).toBe(false);
+  });
+
+  it("parses vm_stat available memory, pressure levels, and CPU utilization", () => {
+    const vmStat = [
+      "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+      "Pages free:                                   1000.",
+      "Pages active:                                 5000.",
+      "Pages inactive:                               2000.",
+      "Pages speculative:                             500.",
+    ].join("\n");
+    expect(parseDarwinVmStatAvailableBytes(vmStat)).toBe(3500 * 16384);
+    expect(parseDarwinMemoryPressure("1\n")).toBe("normal");
+    expect(parseDarwinMemoryPressure("2\n")).toBe("warning");
+    expect(parseDarwinMemoryPressure("4\n")).toBe("critical");
+    expect(parseDarwinMemoryPressure("bad")).toBe("unknown");
+
+    expect(
+      computeCpuUtilization(
+        { idle: 100, total: 200, count: 8, atMs: 1_000 },
+        { idle: 125, total: 300, count: 8, atMs: 3_000 },
+      ),
+    ).toBeCloseTo(0.75, 5);
+  });
+
+  it("prefers stable Homebrew/system Node symlinks and builds a valid Aqua LaunchAgent plist", () => {
+    expect(
+      resolveStableNodePath({
+        existsSync: (p) => p === "/opt/homebrew/bin/node",
+        execPath: "/opt/homebrew/Cellar/node/26.12.1/bin/node",
+      }),
+    ).toBe("/opt/homebrew/bin/node");
+    expect(
+      resolveStableNodePath({
+        existsSync: () => false,
+        execPath: "/custom/node",
+      }),
+    ).toBe("/custom/node");
+
+    const plist = buildLaunchAgentPlist({
+      label: "com.columbuslabs.halo.mac-agent",
+      nodePath: "/opt/homebrew/bin/node",
+      entryPath: "/Users/alice/.t3/halo-mac-agent/cli.halo.ts",
+      logPath: "/Users/alice/Library/Logs/halo-mac-agent.log",
+      configPath: "/Users/alice/.t3/halo-mac-agent.json",
+    });
+    expect(plist).toContain("<key>LimitLoadToSessionType</key>");
+    expect(plist).toContain("<string>Aqua</string>");
+    expect(extractPlistNodePath(plist)).toBe("/opt/homebrew/bin/node");
+  });
+});
+
+describe("halo-mac-agent HTTP server", () => {
+  const servers: Array<ReturnType<typeof createMacAgentServer>> = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.close(() => resolve());
+          }),
+      ),
+    );
+  });
+
+  it("handles both direct and mount-prefixed routes and enforces bearer auth", async () => {
+    expect(normalizeAgentPathname("/_halo-mac/v1/status")).toBe("/v1/status");
+    expect(normalizeAgentPathname("/v1/status")).toBe("/v1/status");
+
+    const token = "test-mac-agent-token-0123456789";
+    const mockStatus: HaloMacStatus = {
+      hostname: "Dev MacBook Air",
+      sampledAt: 1_700_000_000_000,
+      uptimeSeconds: 3600,
+      cpuUtilization: 0.42,
+      cpuCount: 8,
+      totalMemoryBytes: 24 * 1024 ** 3,
+      availableMemoryBytes: 10 * 1024 ** 3,
+      usedMemoryBytes: 14 * 1024 ** 3,
+      memoryPressure: "normal",
+      diskFreeBytes: 120 * 1024 ** 3,
+      diskTotalBytes: 500 * 1024 ** 3,
+      apps: [{ id: "chatgpt", name: "ChatGPT", installed: true, running: false }],
+    };
+    const calls: Array<{ appId: string; action: string }> = [];
+
+    const server = createMacAgentServer({
+      token,
+      sampleStatus: async () => mockStatus,
+      executeAppAction: async (appId, action) => {
+        calls.push({ appId, action });
+        return { ok: true, appId, action, running: action === "open" };
+      },
+    });
+    servers.push(server);
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as NodeNet.AddressInfo;
+    const base = `http://127.0.0.1:${port}`;
+
+    const health = await fetch(`${base}/_halo-mac/v1/health`);
+    expect(health.status).toBe(200);
+
+    const unauthorized = await fetch(`${base}/_halo-mac/v1/status`);
+    expect(unauthorized.status).toBe(401);
+
+    const statusRes = await fetch(`${base}/_halo-mac/v1/status`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(statusRes.status).toBe(200);
+    expect(await statusRes.json()).toEqual(mockStatus);
+
+    const invalidAction = await fetch(`${base}/v1/apps/action`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ appId: "finder", action: "open" }),
+    });
+    expect(invalidAction.status).toBe(400);
+
+    const openAction = await fetch(`${base}/_halo-mac/v1/apps/action`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ appId: "chatgpt", action: "force-close" }),
+    });
+    expect(openAction.status).toBe(200);
+    expect(calls).toEqual([{ appId: "chatgpt", action: "force-close" }]);
+  });
+});
