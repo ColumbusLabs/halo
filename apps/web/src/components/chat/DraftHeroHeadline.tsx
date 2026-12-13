@@ -442,8 +442,7 @@ function DraftHeroProjectPicker({
       {inComposer ? (
         <ComboboxTrigger
           render={<ComposerControl size="xs" />}
-          // A combobox is named only by attributes, never by the project name inside it.
-          aria-label={triggerLabel}
+          aria-label={gt`Project: ${{ project: triggerLabel }}`}
           data-composer-context-control
           className="min-w-0 max-w-[40%] flex-initial"
         >
@@ -456,6 +455,7 @@ function DraftHeroProjectPicker({
             render={
               <ComboboxTrigger
                 render={<InlineButton tone="picker" />}
+                // A combobox is named only by attributes, never by the project name inside it.
                 aria-label={triggerLabel}
                 data-draft-project-trigger=""
                 className="pointer-events-auto min-w-0 max-w-full align-baseline"
