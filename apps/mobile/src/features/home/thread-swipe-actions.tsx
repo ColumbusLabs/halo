@@ -822,6 +822,8 @@ function SwipeActionButton(props: {
       >
         <Text
           className="text-3xs font-t3-medium text-foreground-muted"
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
           maxFontSizeMultiplier={ACTION_LABEL_MAX_FONT_SCALE}
           numberOfLines={1}
           style={labelTextStyle}

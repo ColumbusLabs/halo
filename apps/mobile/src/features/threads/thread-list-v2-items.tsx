@@ -1506,9 +1506,16 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
+  const canMarkUnread = thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime);
+  const handleMarkUnread = useCallback((): void => {
+    void markThreadUnread({
+      environmentId: thread.environmentId,
+      input: { threadId: thread.id },
+    });
+  }, [markThreadUnread, thread.environmentId, thread.id]);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
-      ...(thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime)
+      ...(canMarkUnread
         ? [{ id: "mark-unread", title: gt`Mark unread`, image: "envelope.badge" }]
         : []),
       ...buildThreadTitleRegenerationMenuItems(
@@ -1519,14 +1526,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         m,
       ),
     ],
-    [
-      gt,
-      m,
-      props.titleRegenerationSupported,
-      thread.latestRun,
-      thread.runtime,
-      isRegeneratingTitle,
-    ],
+    [gt, m, props.titleRegenerationSupported, canMarkUnread, isRegeneratingTitle],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -1712,12 +1712,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
-      if (nativeEvent.event === "mark-unread") {
-        void markThreadUnread({
-          environmentId: thread.environmentId,
-          input: { threadId: thread.id },
-        });
-      }
+      if (nativeEvent.event === "mark-unread") handleMarkUnread();
       if (nativeEvent.event === "copy-thread") {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
@@ -1791,7 +1786,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleUnpin,
       handleUnsettle,
       handleUnsnooze,
-      markThreadUnread,
+      handleMarkUnread,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,
@@ -1844,24 +1839,43 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     swipeActions.primary,
     thread.title,
   ]);
-  const secondaryAction = useMemo(
-    () =>
-      swipeActions.secondary === "snooze"
-        ? {
-            accessibilityLabel: gt`Choose when to snooze ${{ title: thread.title }}`,
-            icon: "clock" as const,
-            label: gt({ context: "verb, thread action" })`Snooze`,
-            menu: {
-              actions: snoozePresetActions,
-              onPressAction: handleMenuAction,
-              title: gt`Snooze until`,
-            },
-            onPress: () => undefined,
-          }
-        : null,
-    [gt, handleMenuAction, snoozePresetActions, swipeActions.secondary, thread.title],
-  );
   const phoneDrawer = props.phoneDrawer === true;
+  const secondaryAction = useMemo(() => {
+    if (phoneDrawer) {
+      return canOperateThread && canMarkUnread && !snoozedRow
+        ? {
+            accessibilityLabel: gt`Mark unread`,
+            icon: "envelope.badge" as const,
+            label: gt`Mark unread`,
+            onPress: handleMarkUnread,
+          }
+        : null;
+    }
+    return swipeActions.secondary === "snooze"
+      ? {
+          accessibilityLabel: gt`Choose when to snooze ${{ title: thread.title }}`,
+          icon: "clock" as const,
+          label: gt({ context: "verb, thread action" })`Snooze`,
+          menu: {
+            actions: snoozePresetActions,
+            onPressAction: handleMenuAction,
+            title: gt`Snooze until`,
+          },
+          onPress: (): void => undefined,
+        }
+      : null;
+  }, [
+    phoneDrawer,
+    canOperateThread,
+    canMarkUnread,
+    snoozedRow,
+    gt,
+    handleMarkUnread,
+    handleMenuAction,
+    snoozePresetActions,
+    swipeActions.secondary,
+    thread.title,
+  ]);
   const canSwipe =
     canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
   const swipeAccessibilityHint = !canSwipe
