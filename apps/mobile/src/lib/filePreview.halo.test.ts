@@ -266,6 +266,9 @@ vi.mock("@legendapp/list/react-native", () => ({
 vi.mock("react-native-keyboard-controller", () => ({
   KeyboardController: { dismiss: vi.fn() },
 }));
+vi.mock("react-native-nitro-modules", () => ({
+  NitroModules: { hasHybridObject: () => false },
+}));
 vi.mock("react-native-reanimated", () => {
   const transition = { delay: () => transition, duration: () => transition };
   return {
