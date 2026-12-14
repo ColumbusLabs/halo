@@ -39,7 +39,7 @@ export const HALO_MAC_APPS: readonly HaloMacAppSpec[] = [
   },
 ];
 
-export const HALO_MAC_APP_ACTIONS = ["open", "force-close"] as const;
+const HALO_MAC_APP_ACTIONS = ["open", "force-close"] as const;
 export const HaloMacAppAction = Schema.Literals(HALO_MAC_APP_ACTIONS);
 export type HaloMacAppAction = typeof HaloMacAppAction.Type;
 

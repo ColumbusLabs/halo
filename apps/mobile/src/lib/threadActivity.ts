@@ -1485,6 +1485,8 @@ export function messageFoldRunId(
   feed: ReadonlyArray<ThreadFeedEntry>,
   entryId: string,
   presented: ReadonlyArray<{ readonly type: string; readonly runId?: RunId | null }>,
+  // Matches upstream's signature; Halo's folds keep subagent wakes in their own run.
+  _latestRun: ThreadFeedLatestRun | null = null,
 ): RunId | null {
   let runlessKey: RunId | null = null;
   const lastSteerIdByRunId = new Map<RunId, string>();

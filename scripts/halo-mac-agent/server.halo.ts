@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- a standalone LaunchAgent run by plain Node outside Halo's Effect runtime.
 import * as NodeHttp from "node:http";
 
 import {
