@@ -216,7 +216,6 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
     if (needsRefresh && isConnected) {
       refreshIds.add(env.environmentId);
     }
-    break;
   }
 
   const hidden = input.hiddenWindows ?? EMPTY_HIDDEN_WINDOWS;
@@ -226,6 +225,14 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
     collectUsageLimitSections(pools, quotaSources),
     input.providerOrder,
   );
+
+  const addConnectedRefreshIds = () => {
+    for (const env of ordered) {
+      if (env.presentation.connection.phase === "connected") {
+        refreshIds.add(env.environmentId);
+      }
+    }
+  };
 
   for (const section of sections) {
     if (section.kind === "pool") {
@@ -243,6 +250,9 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
       );
       const picked = fresh.find(isFiveHourPoolWindow) ?? fresh.find(isWeeklyPoolWindow) ?? fresh[0];
       if (picked) {
+        if (fresh.length < visible.length) {
+          addConnectedRefreshIds();
+        }
         return {
           usage: {
             percent: picked.remainingPercent,
@@ -257,16 +267,18 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
 
     const accounts = visibleHttpQuotaAccounts(section.source, hidden);
     const failed = Boolean(section.source.error);
-    const fresh = accounts.flatMap((account) =>
-      account.windows
-        .map((window) => antigravityQuotaWindow(window, section.isAntigravity))
-        .filter(
-          (normalized) =>
-            !quotaReadingOutdated(normalized, section.source.checkedAt, input.now, failed),
-        ),
+    const normalizedWindows = accounts.flatMap((account) =>
+      account.windows.map((window) => antigravityQuotaWindow(window, section.isAntigravity)),
+    );
+    const fresh = normalizedWindows.filter(
+      (normalized) =>
+        !quotaReadingOutdated(normalized, section.source.checkedAt, input.now, failed),
     );
     const picked = fresh.find(isFiveHourWindow) ?? fresh.find(isWeeklyWindow) ?? fresh[0];
     if (picked) {
+      if (fresh.length < normalizedWindows.length) {
+        addConnectedRefreshIds();
+      }
       return {
         usage: {
           percent: remainingPercent(picked),
@@ -278,11 +290,7 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
     }
   }
 
-  for (const env of ordered) {
-    if (env.presentation.connection.phase === "connected") {
-      refreshIds.add(env.environmentId);
-    }
-  }
+  addConnectedRefreshIds();
   return {
     usage: null,
     refreshEnvironmentIds: [...refreshIds],

@@ -467,4 +467,42 @@ describe("selectChatTabHeaderUsage", () => {
       refreshEnvironmentIds: [envA],
     });
   });
+
+  it("refreshes connected environments when a fallback section shows a weekly window because its 5-hour window expired", () => {
+    const expiredSessionFreshWeekly = makeProvider({
+      instanceId: claudeId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      windows: [
+        {
+          id: "session",
+          kind: "session",
+          label: "5-hour",
+          usedPercent: 15,
+          windowDurationMins: 300,
+          resetsAt: "2026-06-01T11:50:00.000Z",
+        },
+        {
+          id: "weekly",
+          kind: "weekly",
+          label: "Weekly",
+          usedPercent: 35,
+          windowDurationMins: 10_080,
+          resetsAt: FUTURE,
+        },
+      ],
+    });
+
+    const result = selectChatTabHeaderUsage({
+      presentations: new Map([
+        [envA, makePresentation({ phase: "connected", providers: [expiredSessionFreshWeekly] })],
+      ]),
+      threads: [],
+      now: NOW,
+    });
+
+    expect(result).toEqual({
+      usage: { percent: 65, windowLabel: "Weekly", driver: "claudeAgent" },
+      refreshEnvironmentIds: [envA],
+    });
+  });
 });
