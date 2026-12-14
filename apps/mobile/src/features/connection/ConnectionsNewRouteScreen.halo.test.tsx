@@ -174,12 +174,12 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     };
 
     enter(code, "manual-code");
-    enter(address, "  http://100.82.53.91:3773/pair#token=test-pairing-code\n");
-    expect(address.value).toBe("http://100.82.53.91:3773");
+    enter(address, "  http://100.64.0.11:3773/pair#token=test-pairing-code\n");
+    expect(address.value).toBe("http://100.64.0.11:3773");
     expect(code.value).toBe("test-pairing-code");
 
     enter(code, "replacement-code");
-    for (const value of ["", "100.82.53.92:3773", "http://100.82.53.92:3773/"]) {
+    for (const value of ["", "100.64.0.12:3773", "http://100.64.0.12:3773/"]) {
       enter(address, value);
       expect(address.value).toBe(value);
       expect(code.value).toBe("replacement-code");
@@ -225,17 +225,17 @@ it("keeps a reopened or unfocused form open when an earlier pairing succeeds", a
   const first = mountForm();
   let second: ReturnType<typeof mountForm> | undefined;
   try {
-    first.setAddress("http://100.82.53.91:3773");
+    first.setAddress("http://100.64.0.11:3773");
     act(() => first.submit().click());
     first.unmount();
 
     second = mountForm();
-    second.setAddress("http://100.82.53.92:3773");
+    second.setAddress("http://100.64.0.12:3773");
     await finish(firstPairing);
     expect(harness.leaveSettingsPage).not.toHaveBeenCalled();
     expect(harness.navigation.dispatch).not.toHaveBeenCalled();
     expect(harness.haptics).not.toHaveBeenCalled();
-    expect(second.address().value).toBe("http://100.82.53.92:3773");
+    expect(second.address().value).toBe("http://100.64.0.12:3773");
 
     act(() => second!.submit().click());
     harness.isFocused = false;
@@ -271,7 +271,7 @@ it("ignores a QR scan while manual submit is already in flight", async () => {
 
   const form = mountForm();
   try {
-    form.setAddress("http://100.82.53.91:3773");
+    form.setAddress("http://100.64.0.11:3773");
     const scanCallback = ((): ((event: { data: string }) => void) | null =>
       harness.onBarcodeScanned)();
     expect(scanCallback).not.toBeNull();
@@ -279,11 +279,11 @@ it("ignores a QR scan while manual submit is already in flight", async () => {
     // Trigger manual submit and a competing QR scan before React commits busy state.
     act(() => {
       form.submit().click();
-      scanCallback?.({ data: "http://100.82.53.99:3773/pair#token=competing-code" });
+      scanCallback?.({ data: "http://100.64.0.19:3773/pair#token=competing-code" });
     });
 
     expect(harness.connectPress).toHaveBeenCalledTimes(1);
-    expect(form.address().value).toBe("http://100.82.53.91:3773");
+    expect(form.address().value).toBe("http://100.64.0.11:3773");
 
     await act(async () => {
       manualPairing.resolve({ ok: true, error: null });

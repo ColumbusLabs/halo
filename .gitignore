@@ -46,6 +46,7 @@ node_modules/
 *.log
 .env*
 !.env.example
+apps/mobile/push/wrangler.jsonc
 
 # pnpm content-addressable store; never belongs in the repo.
 .pnpm-store/

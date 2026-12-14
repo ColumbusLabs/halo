@@ -200,7 +200,7 @@ it("deduplicates identical Apple Distribution identities across keychains", () =
   const output = [
     `  1) ${sha} "Apple Distribution: Columbus Labs LLC (78PXX669LQ)"`,
     `  2) ${sha} "Apple Distribution: Columbus Labs LLC (78PXX669LQ)"`,
-    `  3) ${other} "Apple Development: Zach (78PXX669LQ)"`,
+    `  3) ${other} "Apple Development: Developer (78PXX669LQ)"`,
     "     3 valid identities found",
   ].join("\n");
   expect(parseAppleDistributionIdentities(output)).toEqual([sha]);

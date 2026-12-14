@@ -1,10 +1,8 @@
 name: Halo upstream sync
 on:
   schedule:
-    - cron: "37 6 * * *"
-      timezone: "America/Indiana/Indianapolis"
-    - cron: "17 7,12 * * *"
-      timezone: "America/Indiana/Indianapolis"
+    - cron: "37 11 * * *"
+    - cron: "17 12,17 * * *"
   # Runs after each sync PR's CI: lands the next batch once one merges, or retries runner failures.
   workflow_run:
     workflows: [Halo upstream auto-merge]

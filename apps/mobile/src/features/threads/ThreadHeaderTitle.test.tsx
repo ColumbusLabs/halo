@@ -60,7 +60,7 @@ it("renders environment in the subheader for drafts and opens the environment pi
       root.render(
         <ThreadHeaderTitle
           title="New thread"
-          environmentLabel="Zach's Mac"
+          environmentLabel="Dev Mac"
           projectTitle="halo"
           branchName="main"
           isConnected
@@ -71,9 +71,9 @@ it("renders environment in the subheader for drafts and opens the environment pi
     );
 
     const button = container.querySelector("button");
-    expect(button?.getAttribute("aria-label")).toBe("Choose environment, Zach's Mac, Connected");
+    expect(button?.getAttribute("aria-label")).toBe("Choose environment, Dev Mac, Connected");
     expect(container.textContent).toContain("New thread");
-    expect(container.textContent).toContain("Zach's Mac");
+    expect(container.textContent).toContain("Dev Mac");
     expect(container.textContent).not.toContain("halo");
     expect(container.textContent).not.toContain("main");
     expect(container.querySelector('[data-symbol="chevron.right"]')).not.toBeNull();
