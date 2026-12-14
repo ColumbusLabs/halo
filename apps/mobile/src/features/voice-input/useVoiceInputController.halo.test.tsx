@@ -7,8 +7,11 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
+  StackActions: {},
   useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
+  useRoute: () => ({ key: "thread", name: "Thread", params: undefined }),
 }));
+vi.mock("../../lib/rootNavigation", () => ({ rootNavigationRef: {} }));
 vi.mock("./VoiceInputProvider", () => ({
   useGlobalVoiceInput: () => {
     const session = harness.session!;
