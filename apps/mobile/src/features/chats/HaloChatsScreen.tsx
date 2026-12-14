@@ -1,8 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
-import { CommonActions, StackActions, useNavigation } from "@react-navigation/native";
+import { EnvironmentId } from "@t3tools/contracts";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { CommonActions, useNavigation } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useMemo, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Pressable, type TextInputInstance, useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 
@@ -12,10 +13,13 @@ import { GlassSurface } from "../../components/ui/GlassSurface";
 import { SearchField } from "../../components/ui/SearchField";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
+import { useNowMinuteMs } from "../../lib/clock";
 import type { DrawerOrganization, Preferences } from "../../persistence/mobile-preferences";
-import { useProjects } from "../../state/entities";
+import { useProjects, useThreadShells } from "../../state/entities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { environmentPresentations } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useStickyComposerModelSelection } from "../../state/use-composer-drafts";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -26,8 +30,12 @@ import {
   useWorkspaceTabControls,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useBarInset } from "../../components/ui/useBarInset";
+import { ThreadHeaderUsageRing } from "../threads/ThreadHeaderUsageRing";
 import { armNewChatAutoFocus } from "../threads/newChatAutoFocus.halo";
+import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
+import { refreshEnvironmentLimits } from "../usage/usageLimitsRefresh";
 import { toggleRememberedKey } from "./chatTabExpansion";
+import { selectChatTabHeaderUsage } from "./chatTabUsage.halo";
 
 const ORGANIZATIONS: ReadonlyArray<DrawerOrganization> = ["priority", "project", "chronological"];
 const CHAT_BAR_HEIGHT = 52;
@@ -51,8 +59,13 @@ export function HaloChatsScreen() {
   // Hidden for the whole keyboard animation, since the workspace's clearance follows the keyboard.
   const keyboardShown = useKeyboardState((keyboard) => keyboard.height > 0);
   const barInset = useBarInset();
+  const now = useNowMinuteMs();
+  const registry = use(RegistryContext);
   const { width } = useWindowDimensions();
   const projects = useProjects();
+  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const threads = useThreadShells();
+  const stickyModelSelection = useStickyComposerModelSelection();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
@@ -78,6 +91,37 @@ export function HaloChatsScreen() {
           project.archivedAt == null,
       )
     : undefined;
+  const hiddenUsageLimitWindows = saved?.hiddenUsageLimitWindows;
+  const hiddenWindows = useMemo<ReadonlySet<string> | undefined>(
+    () =>
+      hiddenUsageLimitWindows && hiddenUsageLimitWindows.length > 0
+        ? new Set(hiddenUsageLimitWindows)
+        : undefined,
+    [hiddenUsageLimitWindows],
+  );
+  const { usage, refreshEnvironmentIds } = selectChatTabHeaderUsage({
+    presentations,
+    threads,
+    stickyModelSelection,
+    preferredEnvironmentId:
+      lastProject?.environmentId ??
+      (saved?.lastThreadProject ? EnvironmentId.make(saved.lastThreadProject.environmentId) : null),
+    providerOrder: saved?.usageLimitsProviderOrder,
+    hiddenWindows,
+    now,
+  });
+  const refreshKey =
+    refreshEnvironmentIds.length > 0 ? `${now}:${refreshEnvironmentIds.join("\0")}` : null;
+  const refreshChatTabLimits = useEffectEvent(() => {
+    for (const environmentId of refreshEnvironmentIds) {
+      void refreshEnvironmentLimits(registry, environmentId, { automatic: true });
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes missing or expired usage limits when the Chats tab opens so the header ring stays populated
+  useEffect(() => {
+    if (refreshKey === null) return;
+    refreshChatTabLimits();
+  }, [refreshKey]);
   const bottomClearance = workspace?.bottomClearance ?? 0;
   const barClearance = bottomClearance + CHAT_BAR_HEIGHT + 16;
   const organizationTitles: Record<DrawerOrganization, string> = {
@@ -94,21 +138,14 @@ export function HaloChatsScreen() {
   return (
     <View className="flex-1 bg-drawer">
       <Toolbar placement="right">
-        <Toolbar.Button
-          identifier="halo-chats-cloud"
-          accessibilityLabel={gt`Codex Cloud`}
-          icon="cloud"
-          onPress={() =>
-            navigation.dispatch(
-              StackActions.push(
-                "CodexCloud",
-                lastProject
-                  ? { environmentId: lastProject.environmentId, projectId: lastProject.id }
-                  : {},
-              ),
-            )
-          }
-        />
+        <Toolbar.Custom>
+          <ThreadHeaderUsageRing
+            percent={usage?.percent ?? null}
+            windowLabel={usage?.windowLabel}
+            driver={usage?.driver}
+            onPress={() => openUsageLimitsQuickSheet(navigation)}
+          />
+        </Toolbar.Custom>
         <Toolbar.Button
           identifier="halo-chats-search"
           accessibilityLabel={gt`Search threads`}

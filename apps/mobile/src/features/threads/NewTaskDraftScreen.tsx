@@ -34,7 +34,9 @@ import {
   AuthOrchestrationOperateScope,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
+import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { composerContextImportsAtom } from "../../state/use-composer-drafts";
@@ -517,6 +519,8 @@ export function NewTaskDraftScreen(props: {
     flow.environments.find(
       (environment) => environment.environmentId === flow.selectedEnvironmentId,
     )?.environmentLabel ?? gt`Environment`;
+  const selectedEnvironmentIcon =
+    ENVIRONMENT_MACHINE_SYMBOLS[resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)];
   const availableCurrentBranchName =
     flow.availableBranches.find((branch) => branch.current)?.name ??
     flow.availableBranches.find((branch) => branch.isDefault)?.name ??
@@ -727,7 +731,6 @@ export function NewTaskDraftScreen(props: {
       flow,
       locked: isComposerInteractionLocked,
       projectLabel: contextProjectLabel,
-      navigation,
     },
     gt,
     m,
@@ -769,6 +772,8 @@ export function NewTaskDraftScreen(props: {
         viewportHeight={viewportHeight}
         shareUnavailable={isIncomingShareUnavailable}
         locked={isComposerInteractionLocked}
+        environmentLabel={selectedEnvironmentLabel}
+        environmentIcon={selectedEnvironmentIcon}
         projectLabel={contextProjectLabel}
         branchLabel={selectedBranchLabel}
         showBranchLoading={showBranchLoading}

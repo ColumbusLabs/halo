@@ -1,10 +1,11 @@
 // Halo's new-task draft: no hero, the environment in the header title, checkout mode in the header
 // menu, and compact project/branch chips above the composer. NewTaskDraftScreen.tsx keeps only thin
 // hook-ups so the daily upstream sync merges cleanly.
-import { StackActions, useNavigation, type NavigationProp } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
+import * as Haptics from "expo-haptics";
 import { T, useGT, Var } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import {
   KeyboardController,
   KeyboardStickyView,
@@ -19,14 +20,16 @@ import {
 import { HaloChatPhoneTabBar, useHaloChatComposerBottomInset } from "./chatPhoneTabBar.halo";
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
 import { AppBar } from "../../components/ui/AppBar";
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
 import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { codexCloudDraftParams, isGptModelSelection } from "./codexCloudDraft.halo";
 import { DraftKeyboardDismissSurface } from "./DraftKeyboardDismissSurface";
 import { buildDraftCheckoutMenuItems } from "./draftCheckoutMenu";
 import { markNewChatAutoFocusConsumed, readPendingNewChatAutoFocus } from "./newChatAutoFocus.halo";
-import type { useNewTaskFlow } from "./new-task-flow-provider";
+import { useNewTaskFlow } from "./new-task-flow-provider";
 import { ThreadHeaderTitle } from "./ThreadHeaderTitle";
 import { ThreadScreenFallback } from "./ThreadScreenHost";
 
@@ -85,7 +88,6 @@ export function newTaskDraftChrome(
     readonly flow: NewTaskFlow;
     readonly locked: boolean;
     readonly projectLabel: string;
-    readonly navigation: Pick<NavigationProp<ReactNavigation.RootParamList>, "dispatch">;
   },
   gt: ReturnType<typeof useGT>,
   m: MessageResolver,
@@ -95,39 +97,16 @@ export function newTaskDraftChrome(
     placeholder: flow.isScratchDraft
       ? gt`Ask anything`
       : gt`What should we build in ${{ project: input.projectLabel }}?`,
-    checkoutMenuItems: [
-      ...buildDraftCheckoutMenuItems(
-        {
-          canChooseWorkspace: flow.canChooseWorkspace,
-          workspaceMode: flow.workspaceMode,
-          worktreePath: flow.selectedWorktreePath,
-          disabled: input.locked || !(flow.isGitRepo || flow.tracksGitRepositories),
-          onSelectWorkspaceMode: flow.setWorkspaceMode,
-        },
-        m,
-      ),
+    checkoutMenuItems: buildDraftCheckoutMenuItems(
       {
-        id: "draft-workspace-cloud",
-        title: gt`Codex Cloud`,
-        icon: "cloud",
-        disabled: input.locked,
-        onPress: () => {
-          if (input.locked || !flow.selectedProject) return;
-          void KeyboardController.dismiss({ animated: true });
-          input.navigation.dispatch(
-            StackActions.push("CodexCloud", {
-              environmentId: flow.selectedProject.environmentId,
-              projectId: flow.selectedProject.id,
-              draftKey: flow.draftKey,
-              providerInstanceId:
-                flow.selectedProviderStatus?.driver === "codex"
-                  ? flow.selectedProviderStatus.instanceId
-                  : null,
-            }),
-          );
-        },
+        canChooseWorkspace: flow.canChooseWorkspace,
+        workspaceMode: flow.workspaceMode,
+        worktreePath: flow.selectedWorktreePath,
+        disabled: input.locked || !(flow.isGitRepo || flow.tracksGitRepositories),
+        onSelectWorkspaceMode: flow.setWorkspaceMode,
       },
-    ],
+      m,
+    ),
   };
 }
 
@@ -137,17 +116,25 @@ export function NewTaskDraftContext(props: {
   readonly viewportHeight: number;
   readonly shareUnavailable: boolean;
   readonly locked: boolean;
+  readonly environmentLabel: string;
+  readonly environmentIcon: AppSymbolName;
   readonly projectLabel: string;
   readonly branchLabel: string;
   readonly showBranchLoading: boolean;
   readonly startsNewWorktree: boolean;
   readonly offersRepositoryChoice: boolean;
   readonly onChooseProject: () => void;
-  readonly onOpenContextPicker: (routeName: "NewTaskBranch" | "NewTaskRepositories") => void;
+  readonly onOpenContextPicker: (
+    routeName: "NewTaskBranch" | "NewTaskEnvironment" | "NewTaskRepositories",
+  ) => void;
 }) {
   const gt = useGT();
   const { flow, startsNewWorktree } = props;
-  // Keep only project and branch (plus multi-repo selection) inline; environment lives in the header title and checkout mode in the header menu.
+  const showCloudEnvironmentChip = isGptModelSelection(
+    flow.selectedModel,
+    flow.selectedProviderStatus,
+  );
+  // Keep project and branch (plus multi-repo selection) inline, and surface the environment chip alongside them when a GPT model is selected so Codex Cloud can be picked as an environment.
   const contextChips = (
     <>
       <ComposerInlineControl
@@ -203,6 +190,19 @@ export function NewTaskDraftContext(props: {
             />
           )}
         </>
+      ) : null}
+      {showCloudEnvironmentChip ? (
+        <ComposerInlineControl
+          size="compact"
+          accessibilityHint={gt`Choose environment`}
+          accessibilityLabel={gt`Environment: ${{ environment: props.environmentLabel }}`}
+          chevronDirection="right"
+          disabled={props.locked}
+          icon={props.environmentIcon}
+          label={props.environmentLabel}
+          maxWidth={170}
+          onPress={() => props.onOpenContextPicker("NewTaskEnvironment")}
+        />
       ) : null}
     </>
   );
@@ -337,5 +337,48 @@ export function NewTaskNoModelScreen(props: {
         {showPhoneTabBar ? <HaloChatPhoneTabBar hidden={isKeyboardVisible} showBackdrop /> : null}
       </View>
     </ThreadScreenFallback>
+  );
+}
+
+/** Codex Cloud environment option shown in the environment picker only when a GPT model is selected. */
+export function NewTaskCloudEnvironmentOption() {
+  const flow = useNewTaskFlow();
+  const navigation = useNavigation();
+  const gt = useGT();
+
+  if (!isGptModelSelection(flow.selectedModel, flow.selectedProviderStatus)) {
+    return null;
+  }
+
+  return (
+    <View
+      className={
+        Platform.OS === "android"
+          ? "overflow-hidden rounded-[28px] bg-grouped-card"
+          : "overflow-hidden rounded-2xl bg-grouped-card"
+      }
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Codex Cloud`}
+        disabled={flow.switchingToEnvironmentId !== null || flow.submitting}
+        onPress={() => {
+          void Haptics.selectionAsync();
+          navigation.dispatch(StackActions.replace("CodexCloud", codexCloudDraftParams(flow)));
+        }}
+        className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle"
+      >
+        <SymbolView name="cloud" size={20} tintColorClassName="accent-icon-muted" />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
+            {gt`Codex Cloud`}
+          </Text>
+          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+            {gt`GitHub origin`}
+          </Text>
+        </View>
+        <SymbolView name="chevron.right" size={13} tintColorClassName="accent-icon-muted" />
+      </Pressable>
+    </View>
   );
 }
