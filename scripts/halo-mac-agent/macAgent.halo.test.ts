@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/global-fetch -- Drives the real agent server over HTTP.
 import type * as NodeNet from "node:net";
 import { HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS } from "@t3tools/contracts";
 import { afterEach, describe, expect, it } from "vite-plus/test";

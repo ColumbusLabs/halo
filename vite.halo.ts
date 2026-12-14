@@ -12,6 +12,7 @@ export const haloMockSoupAllowlist = [
   "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.halo.test.tsx",
   "apps/mobile/src/features/home/useThreadListActions.halo.test.ts",
   "apps/mobile/src/features/layout/workspace/HaloPhoneTabBar.halo.test.tsx",
+  "apps/mobile/src/features/mac-control/macAgentStorage.halo.test.ts",
   "apps/mobile/src/features/review/reviewFileVisibility.halo.test.tsx",
   "apps/mobile/src/features/settings/HaloProviderUpdatesSection.halo.test.tsx",
   "apps/mobile/src/features/settings/SettingsServerControlsRouteScreen.halo.test.tsx",
