@@ -12,6 +12,10 @@ vi.mock("@react-navigation/native", () => ({
   useRoute: () => ({ key: "thread", name: "Thread", params: undefined }),
 }));
 vi.mock("../../lib/rootNavigation", () => ({ rootNavigationRef: {} }));
+vi.mock("./voiceDestination", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { prewarmVoiceDestination: () => {}, voicePrewarmConnectionAtom: Atom.make(null) };
+});
 vi.mock("./VoiceInputProvider", () => ({
   useGlobalVoiceInput: () => {
     const session = harness.session!;
