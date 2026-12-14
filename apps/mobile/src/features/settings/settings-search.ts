@@ -236,6 +236,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
+    msg({ context: "settings search keyword" })`background compaction`,
     msg({ context: "settings search keyword" })`agent feedback`,
     msg({ context: "settings search keyword" })`updates`,
     msg({ context: "settings search keyword" })`provider updates`,
