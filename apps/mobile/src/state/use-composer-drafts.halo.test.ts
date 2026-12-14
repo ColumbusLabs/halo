@@ -239,6 +239,10 @@ import {
 } from "./use-composer-drafts";
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
 
+// Picked images must decode, so the picker returns real PNG bytes.
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+XQAAAAASUVORK5CYII=";
+
 const DRAFT: ComposerDraft = {
   text: "hello",
   attachments: [],
@@ -291,7 +295,7 @@ it.each(["picker open", "reading image"] as const)(
     }
     resolveQuestionImagePreparations(questionKey, threadKey);
     selection.resolve(screenshot);
-    bytes.resolve("YWJj");
+    bytes.resolve(ONE_PIXEL_PNG);
     await picking;
 
     expect(getComposerDraftSnapshot(questionKey).attachments).toEqual([]);
