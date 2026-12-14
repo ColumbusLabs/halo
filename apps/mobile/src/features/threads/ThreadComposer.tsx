@@ -527,6 +527,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const editorPlaceholder = offeredPromptSuggestion ?? props.placeholder;
   const editorPlaceholderHint = offeredPromptSuggestion === null ? undefined : gt`Space to use`;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
+  const showsCommandMenu =
+    !isSubmissionLocked &&
+    composerMenu.trigger !== null &&
+    composerMenu.trigger !== undefined &&
+    (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request");
+  const dictationError =
+    voiceInput.state.phase === "error" &&
+    (!showsCommandMenu || voiceInput.state.errorCode !== "no-speech") ? (
+      <ComposerDictationError
+        floating={!showsCommandMenu}
+        error={voiceInput.state.error}
+        code={voiceInput.state.errorCode}
+        errorAction={voiceInput.state.errorAction}
+        onRetry={voiceInput.retry}
+        onDismiss={voiceInput.cancel}
+      />
+    ) : null;
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   const editorFocus = useHaloComposerEditorFocus({
@@ -901,10 +918,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {presetRail.draftControls}
-        {!presetRail.visible &&
-        !isSubmissionLocked &&
-        composerMenu.trigger &&
-        (composerMenu.items.length > 0 || composerMenu.trigger.kind === "pull-request") ? (
+        {!presetRail.visible && showsCommandMenu && composerMenu.trigger ? (
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
               items={composerMenu.items}
@@ -953,6 +967,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             />
           ) : null}
         </UnderPresetRail>
+        {/* The menu owns the popover. Let silence wait, but keep other errors dismissible. */}
+        {dictationError && !showsCommandMenu ? (
+          <ComposerPopoverAnchor passthrough={voiceInput.state.errorCode === "no-speech"}>
+            {dictationError}
+          </ComposerPopoverAnchor>
+        ) : null}
 
         <PresetRailComposerSurface
           railVisible={presetRail.visible}
@@ -964,12 +984,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
-          <ComposerDictationError
-            error={voiceInput.state.phase === "error" ? voiceInput.state.error : null}
-            errorAction={voiceInput.state.phase === "error" ? voiceInput.state.errorAction : null}
-            onRetry={voiceInput.retry}
-            onDismiss={voiceInput.cancel}
-          />
+          {showsCommandMenu ? dictationError : null}
           {isExpanded || queuedEditAttachments.length > 0 ? editingAttachments : null}
           {visibleSendBlockedReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">
