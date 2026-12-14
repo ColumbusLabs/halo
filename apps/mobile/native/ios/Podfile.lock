@@ -2875,7 +2875,7 @@ DEPENDENCIES:
   - "React-microtasksnativemodule (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)"
   - "React-mutationobservernativemodule (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)"
   - "react-native-keyboard-controller (from `../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=2ed70ef8fcad54320fc4028dc81b1a4f9df8_5b9ccb38da37e6fccdfec2da7aecde13/node_modules/react-native-keyboard-controller`)"
-  - "react-native-menu (from `../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=6872ba71b9847c5a0210b1b896923dadc3860faedfe28d_d6a18ba11c9f984be187eafdd2622013/node_modules/@react-native-menu/menu`)"
+  - "react-native-menu (from `../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=931b0e1b5b2ec7329f194d1fa4f4096ac4a92576b5b2f9_90dfd0bac88ab88408d37c7fd1ee665f/node_modules/@react-native-menu/menu`)"
   - "react-native-safe-area-context (from `../../../node_modules/.pnpm/react-native-safe-area-context@5.11.1_react-native@0.88.1_@babel+core@7.29.7_supports-c_74a25071c55ddede07a8969dbc264bd4/node_modules/react-native-safe-area-context`)"
   - "react-native-webview (from `../../../node_modules/.pnpm/react-native-webview@14.0.1_patch_hash=71009983c76818bd5e73d4ca597f76efd04101600c84cd4b_9a8d46da9a5cb34c25d5e6beef9311d8/node_modules/react-native-webview`)"
   - "React-NativeModulesApple (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/core/platform/ios`)"
@@ -3163,7 +3163,7 @@ EXTERNAL SOURCES:
   react-native-keyboard-controller:
     :path: "../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=2ed70ef8fcad54320fc4028dc81b1a4f9df8_5b9ccb38da37e6fccdfec2da7aecde13/node_modules/react-native-keyboard-controller"
   react-native-menu:
-    :path: "../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=6872ba71b9847c5a0210b1b896923dadc3860faedfe28d_d6a18ba11c9f984be187eafdd2622013/node_modules/@react-native-menu/menu"
+    :path: "../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=931b0e1b5b2ec7329f194d1fa4f4096ac4a92576b5b2f9_90dfd0bac88ab88408d37c7fd1ee665f/node_modules/@react-native-menu/menu"
   react-native-safe-area-context:
     :path: "../../../node_modules/.pnpm/react-native-safe-area-context@5.11.1_react-native@0.88.1_@babel+core@7.29.7_supports-c_74a25071c55ddede07a8969dbc264bd4/node_modules/react-native-safe-area-context"
   react-native-webview:
@@ -3282,7 +3282,7 @@ SPEC CHECKSUMS:
   ClerkExpo: 108d6f06b1346cf3993fcf44288cc43a14bfe779
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EASClient: 672e41a9aa3481e4f4efbea7fc001573d9a7fa85
-  EXConstants: 4a8fe72ddb10567da264346f03c8b2e3b547f859
+  EXConstants: 6e2916618ebd7ea874dfad62ae0c00e8fc4c5729
   EXJSONUtils: d59bf6b18639752631a81818559b2675a46f99e2
   EXManifests: b0b83ad894166f7e080b18814c5e73aed46e366e
   Expo: 23763d9c59158fd5cae2d5831d3e42576f61f011
@@ -3331,9 +3331,9 @@ SPEC CHECKSUMS:
   ExpoUI: 06100040c315a2404646dee1b4d1ba7ffbadfd1d
   ExpoVideo: c5e2fee14f8121f42077e3bf24ce7739ab3b8d9a
   ExpoWebBrowser: f70b404ac8e3a522e0757cb2b64b175e01cc47c5
-  ExpoWidgets: 24c269889604ba06e1649c77e9917ab9f17db33f
+  ExpoWidgets: d26baa918d138c55130bb27652569afe4a838552
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
-  EXUpdates: 9f367ca83438fd7855ce6fc408c3e2761b083b1c
+  EXUpdates: c8497328351bb32b5a2f06d679a8deaafa1f9620
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: 07cb4c5b92110c132f2bb73b908e87f35cbe0a19
