@@ -8,9 +8,7 @@ import {
   applyHaloModelPresetPatch,
   type IdleCompactionMode,
   isProviderAvailable,
-  isUnconfiguredDefaultInstanceEnabled,
   resolveProjectProviderInstanceEnabled,
-  resolveProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
   isProviderTextGenerationCapable,
@@ -52,16 +50,7 @@ export function isModelSelectionProviderEnabled(
   settings: ServerSettings,
   selection: ModelSelection,
 ): boolean {
-  const generator = textGeneratorForSelection(settings, selection.instanceId);
-  if (generator !== undefined) return generator.enabled;
-  const instanceConfig = Object.hasOwn(settings.providerInstances, selection.instanceId)
-    ? settings.providerInstances[selection.instanceId]
-    : undefined;
-  if (instanceConfig !== undefined) {
-    return resolveProviderInstanceEnabled(instanceConfig);
-  }
-
-  return isUnconfiguredDefaultInstanceEnabled(selection.instanceId);
+  return resolveTextGenerationSelectionEnabled(settings, null, selection.instanceId);
 }
 
 const TEXT_GENERATION_FALLBACK_DRIVERS = [
