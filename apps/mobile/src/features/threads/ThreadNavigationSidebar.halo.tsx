@@ -129,6 +129,7 @@ export function haloDrawerThreadListInput(
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly deferOlderSettled?: boolean;
+  readonly flatThreadGroups?: boolean;
 } {
   const browseDrawer = showDrawerProjectGroups(props.showProjectGroups === true, props.searchQuery);
   const showProjects = browseDrawer && (props.organization ?? "project") === "project";
@@ -138,6 +139,7 @@ export function haloDrawerThreadListInput(
     snoozedShelfExpanded: showProjects || shelves.snoozedShelfExpanded,
     settledShelfExpanded: showProjects || (!browseDrawer && shelves.settledShelfExpanded),
     deferOlderSettled: props.showProjectGroups === true,
+    flatThreadGroups: browseDrawer,
   };
 }
 
