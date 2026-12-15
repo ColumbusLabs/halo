@@ -6,10 +6,13 @@
   },
   "include": [
     "src",
+    "stories",
+    "replays",
+    "testkit",
     "vite.config.ts",
     "vite.halo.ts",
     "scripts",
-    "integration",
+    "benchmarks",
     "../../scripts/lib"
   ]
 }
