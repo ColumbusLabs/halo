@@ -596,7 +596,10 @@ function useSidebarThreads(input: {
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
-  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
+  const olderSettledFailed = useOlderSettledShelfGrowth(
+    olderSettledShelf,
+    shelves.listedSettledThreads,
+  );
   const {
     settledCount,
     hiddenSettledCount,
@@ -663,6 +666,7 @@ function useSidebarThreads(input: {
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
+    olderSettledFailed,
     hiddenSettledCount,
     showMoreSettled: () =>
       setSettledTail((current) => ({
@@ -1418,6 +1422,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
+    olderSettledFailed,
     hiddenSettledCount,
     showMoreSettled,
     settledShelfExpanded,
@@ -4345,7 +4350,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           if (olderSettledShelf.loading) return;
                           olderSettledShelf.retry();
                           // A failed page was already counted when it was first asked for.
-                          if (!olderSettledShelf.failed) showMoreSettled();
+                          if (!olderSettledFailed) showMoreSettled();
                         }}
                         className={REVEAL_ROW_CLASS_NAME}
                       >
@@ -4353,7 +4358,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
                         {olderSettledShelf.loading
                           ? gt`Loading`
-                          : olderSettledShelf.failed
+                          : olderSettledFailed
                             ? gt`Could not load older threads. Retry`
                             : gt`${plural(
                                 {

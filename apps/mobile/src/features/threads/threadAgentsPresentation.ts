@@ -12,7 +12,11 @@ import {
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
-import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
+import {
+  orchestrationV2SubagentDisplayStatus,
+  type OrchestrationV2Subagent,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { msg } from "gt-react-native";
 
@@ -82,6 +86,7 @@ export function resolveSubagentRowPresentation(
     | "title"
     | "prompt"
     | "status"
+    | "parked"
     | "progress"
     | "result"
     | "childThreadId"
@@ -94,11 +99,12 @@ export function resolveSubagentRowPresentation(
   workflowMember = false,
 ): SubagentRowPresentation {
   const live = isActiveSubagentStatus(subagent.status);
-  const finished = !workflowMember && isSettledSubagent(subagent);
+  // A parked child reads as waiting, not as finished.
+  const finished = !workflowMember && subagent.parked !== true && isSettledSubagent(subagent);
   return {
     title: rowTitle(subagent, resolve),
     detail: subagentCardPreview(subagent),
-    statusLabel: rowStatusLabel(subagent.status, finished, resolve),
+    statusLabel: rowStatusLabel(orchestrationV2SubagentDisplayStatus(subagent), finished, resolve),
     tone: rowTone(subagent.status, finished),
     live,
     canOpenThread:

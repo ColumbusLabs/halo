@@ -8817,6 +8817,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "Z pamięci podręcznej",
   "37c2334897cd002b": ["Faza ", ["number"]],
   "8d8b53f61fcb4f53": [
     [
@@ -15310,7 +15311,6 @@
   "5de57696f3ecc2e5": "Ukrywa wątki grupy.",
   "1055bdbfa8f7525f": "Wątki z grupy są wyświetlane razem, także z różnych projektów i komputerów.",
   "1d712cbfb1c36bc6": "Nazwa grupy",
-  "45fa5f7cada5d246": "W przeglądarce lub aplikacji komputerowej na pasku bocznym wybierz „Dodaj do grupy…” lub „Przenieś do grupy…” (w „Uporządkuj”, jeśli jest widoczne). Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
   "2f50aa20dc2b1bf0": "Grupy wątków",
   "d8869422c5aa73ba": "nieciekawy panel boczny",
   "389e6062b31e2e28": "grupowanie po projekcie",
@@ -15854,6 +15854,11 @@
   "7f5ba0df57ece99d": "Nie można połączyć się z Gemini. Sprawdź połączenie i spróbuj ponownie.",
   "85c9c4821264c68d": "Gemini nie obsługuje tego formatu nagrania.",
   "b1f9ee7554be61fc": "To nagranie jest za duże, aby wysłać je do Gemini.",
+  "bbf04c5214fca9bb": "Dostarczanie",
+  "cb6e80b32c4159b4": "Kolejkuj",
+  "a49146194dd37d55": "Czeka na zakończenie bieżącej tury, a potem rozpoczyna nową turę.",
+  "db00c929f2ff47c0": "Steruj lub rozpocznij",
+  "8f978068b714399f": "Steruje bieżącą turą, gdy może ona przyjąć nowe dane. W przeciwnym razie działa jak Kolejkuj, czyli rozpoczyna nową turę, gdy wątek jest bezczynny.",
   "ed38905fcb789a13": ["Twoja sesja na ", ["targetName"], " nie może tworzyć kodów parowania."],
   "1ea17acfdb86b419": "Użyj zamiast tego kodu parowania",
   "0f383e3376d7de0b": ["Sprawdzanie dostępu na ", ["target"], "…"],
@@ -16007,5 +16012,6 @@
   "a244ed9424fae977": "Przywróć domyślne akcje przesunięcia",
   "2e7e31ce49484ffa": ["Otwiera wątek. Przesuń w lewo, aby zobaczyć akcje ", ["actions"], "."],
   "21b356f469c39669": "Nieczytane",
-  "32f0cde520fa2f89": "Otwórz automatyzację"
+  "32f0cde520fa2f89": "Otwórz automatyzację",
+  "280f5129804c69ed": [["label"], " (opcjonalnie)"]
 }

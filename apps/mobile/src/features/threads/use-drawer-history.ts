@@ -83,7 +83,7 @@ export function useDrawerHistory(input: {
   const listed = active
     ? (localRows.get(active.key) ?? []).filter((item) => shelf.isListed(item.item.thread))
     : [];
-  useOlderSettledShelfGrowth(
+  const olderSettledFailed = useOlderSettledShelfGrowth(
     shelf,
     listed.map((item) => item.item.thread),
   );
@@ -101,7 +101,7 @@ export function useDrawerHistory(input: {
       ),
     close: (key: string) => setOpen((current) => (current?.key === key ? null : current)),
     showMore: () =>
-      showMoreOlderSettled(shelf, () =>
+      showMoreOlderSettled(shelf, olderSettledFailed, () =>
         setOpen(
           (current) =>
             current && {
