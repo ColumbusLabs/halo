@@ -39,7 +39,8 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
-import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
+import { ResetCredits, resetLabels } from "./UsageLimitsSection";
+import { refillLabel } from "./usageRefillLabel.halo";
 import { UsageLimitsCustomizeSheet } from "./UsageLimitsCustomizeSheet";
 import {
   collectUsageLimitSections,

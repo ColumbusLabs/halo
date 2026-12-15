@@ -32,35 +32,10 @@
   "9eccae11c9ff1fc9": "Urgente",
   "b8a476b047eed214": "Alta",
   "1385dbf1d12edecf": "Media",
-  "864a3c4e018e6a72": "Baja",
-  "4c2cd9cc5b2f23ed": "Nueva incidencia",
-  "bf1eaad21319e24e": "Equipo",
-  "a7fa3bb3284419c4": "Sin asignar",
-  "3de7263b69b43355": "Fecha límite",
-  "d5810aafd29053ed": "Fecha límite (AAAA-MM-DD)",
-  "d05678d8b247012c": "Usa AAAA-MM-DD.",
-  "cf52c8d1ae0fb151": "Crear incidencia",
-  "d22b4d6374a64e2a": "Abrir en Linear",
-  "38cff4f1fa314e4a": "Restaurar",
-  "c7c8eb6f4bc36daa": "Mover a la papelera",
-  "9fee73fef652b246": "Comentarios",
-  "5ab814c9e0ebae6f": "No se pudo leer la clave en este iPhone.",
-  "698594a36274e1f2": "¿Desconectar Linear?",
-  "3187146c38e059e0": "Se eliminará la clave de API de este iPhone. Tus incidencias de Linear no cambiarán.",
-  "c7ee8e4e5e7d41c4": "No se pudo eliminar la clave de este iPhone.",
-  "06f0e4e4082f3e6c": "Conectar Linear",
-  "d197e50c6a519900": "Usa una clave de API personal con acceso a tus equipos. Este iPhone la guarda en el llavero y solo la envía a Linear.",
-  "0ff355c5815483cf": "Clave de API personal",
-  "bc7ba1bd7022225f": "Obtener una clave de API de Linear",
-  "cc61c0e08d01bcfe": "Todas",
-  "03b512e4c91be5e8": "Desconectar Linear",
-  "bae60e3f04d27020": "Actualizar incidencias",
-  "78bc05766264f863": "Mías",
-  "7b0aa21dde485b57": "Abiertas",
-  "512c0fd8ae5f4b68": "Archivadas",
-  "cd31ebcb15054d4a": "Etiqueta",
-  "cff39bc1fb609322": "Ordenar",
-  "d8b98fb83ce49efb": "Creadas recientemente",
+  "50b334d6f70f8d11": "Audio original",
+  "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
+  "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
+  "86e2b95d33827ca8": "Ajustes de voz",
   "20bcb51b72f81d18": "Cargar de todos modos",
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para la vista previa.",
   "1cddd78588e82fc5": "Chats",
@@ -2753,6 +2728,7 @@
   "386970de589b9a12": "¿Qué debe hacer el agente cada vez?",
   "0311ab4e64a48fbf": "Contexto",
   "614cb7779d6932a5": "No hay proyectos disponibles",
+  "c1899370994a56c8": "Proveedor",
   "77a5a402f217da4b": "Permisos",
   "77a5ed2fca169850": "Las ejecuciones van a",
   "cdb305d7c5065a39": "Hilo",
@@ -4132,6 +4108,64 @@
       }
     ]
   ],
+  "b3f11f03195b5d6b": "Semanal",
+  "e55b6868eba798d4": "Sesión",
+  "9cdef6d684681d39": "Mensual",
+  "bc16681dd895f297": [["ready"], " de ", ["total"], " disponibles ahora"],
+  "1d3c43da6f19c73b": "Actualizar datos",
+  "e3850871b1b234e2": "Lectura incompleta",
+  "fc18083961f52b71": "Algunos modelos disponibles",
+  "2b6ecc8373491465": ["Límite de ", ["limit"], " alcanzado"],
+  "9977241166f6d901": "Disponible ahora",
+  "8d5e528dbc9f8bd6": [["percent"], " % bloqueado"],
+  "6fbe3421e2527dd8": "Hora de reinicio desconocida",
+  "c869bd16674a6906": [["ready"], " disponibles · ", ["blocked"], " bloqueadas"],
+  "c56ece1ac6850be6": [["current"], " de ", ["accounts"], " con datos"],
+  "ee67c737bd70c2ea": [["ready"], "/", ["accounts"], " disponibles"],
+  "c89b3fb569acc63f": [["current"], " de ", ["accounts"], " al día"],
+  "d6139ba34dc6f626": [["percent"], " % disponible"],
+  "ccef55b7b4072319": [["amount"], " de ", ["capacity"], " cuentas ", ["plan"], " equivalentes"],
+  "de16fd676666f667": [["amount"], "× la cuota de una cuenta"],
+  "306dd5e42c1a131d": "Ponderado por plan",
+  "3072c40642c7d8b0": [["current"], "/", ["accounts"], " al día"],
+  "97c571f70aed6998": "Última lectura",
+  "0f0acb687c7477c6": ["Se desbloquea ", ["time"]],
+  "5fa0a44d11531c75": "Hora de desbloqueo desconocida",
+  "4bf6211e5871f29b": ["Se repone ", ["time"]],
+  "6bbf019322d4310a": "Límite de 0 $",
+  "bb6aa9672acc773d": "Reinicio más tarde de lo habitual",
+  "864a3c4e018e6a72": "Baja",
+  "4c2cd9cc5b2f23ed": "Nueva incidencia",
+  "bf1eaad21319e24e": "Equipo",
+  "a7fa3bb3284419c4": "Sin asignar",
+  "3de7263b69b43355": "Fecha límite",
+  "d5810aafd29053ed": "Fecha límite (AAAA-MM-DD)",
+  "d05678d8b247012c": "Usa AAAA-MM-DD.",
+  "cf52c8d1ae0fb151": "Crear incidencia",
+  "d22b4d6374a64e2a": "Abrir en Linear",
+  "38cff4f1fa314e4a": "Restaurar",
+  "c7c8eb6f4bc36daa": "Mover a la papelera",
+  "9fee73fef652b246": "Comentarios",
+  "5ab814c9e0ebae6f": "No se pudo leer la clave en este iPhone.",
+  "698594a36274e1f2": "¿Desconectar Linear?",
+  "3187146c38e059e0": "Se eliminará la clave de API de este iPhone. Tus incidencias de Linear no cambiarán.",
+  "c7ee8e4e5e7d41c4": "No se pudo eliminar la clave de este iPhone.",
+  "06f0e4e4082f3e6c": "Conectar Linear",
+  "d197e50c6a519900": "Usa una clave de API personal con acceso a tus equipos. Este iPhone la guarda en el llavero y solo la envía a Linear.",
+  "0ff355c5815483cf": "Clave de API personal",
+  "bc7ba1bd7022225f": "Obtener una clave de API de Linear",
+  "cc61c0e08d01bcfe": "Todas",
+  "03b512e4c91be5e8": "Desconectar Linear",
+  "bae60e3f04d27020": "Actualizar incidencias",
+  "78bc05766264f863": "Mías",
+  "7b0aa21dde485b57": "Abiertas",
+  "512c0fd8ae5f4b68": "Archivadas",
+  "cd31ebcb15054d4a": "Etiqueta",
+  "cff39bc1fb609322": "Ordenar",
+  "d8b98fb83ce49efb": "Creadas recientemente",
+  "ee52e0a89639448b": "Consumo excesivo",
+  "5cbeab7bc06cd98b": "Se desbloquea",
+  "9119efe941b9fc8c": "Bloqueado",
   "5994784ab1680709": "Usando…",
   "490557ab1227b83b": "¿Usar un crédito de restablecimiento?",
   "29178d667d6088bb": "Usar crédito",
@@ -4192,6 +4226,7 @@
   "5012753505e77a68": "Entrada",
   "28b61d66af6934a2": "Lectura de caché",
   "8a51da6d48b38844": "Escritura de caché",
+  "df402692553d8fd4": "Otra salida",
   "06a7fffc198abffc": "Otros",
   "3c3cbf29e6cffcaa": "Por velocidad",
   "482bf515e244b65c": [["cost"], " de recargo"],
@@ -4761,6 +4796,12 @@
   "883d489d2c10e9c0": ["Aceptado para ", ["machine"]],
   "9438f05ee269d191": "Rechazado",
   "d507ee6caf81d7fd": "Cerrado",
+  "127f416f5b8ac336": "macOS puede incluir los agentes locales y sus herramientas en el consumo de memoria de T3 Code.",
+  "0720c6a62e83b5b4": [
+    "Los agentes locales y sus herramientas usan unos ",
+    ["usage"],
+    ". macOS puede incluirlos en el consumo de memoria de T3 Code."
+  ],
   "cd1f04ec5213bc69": ["cerró esta issue como ", ["reason"]],
   "37e7b53aa3d58048": "cerró esta issue",
   "1dde5015333c008e": "reabrió esta issue",
@@ -5010,6 +5051,8 @@
     " necesita una ruta dentro de body, headers o query, y un valor."
   ],
   "56bee13ecd65205d": "Guardado de forma segura, nunca se muestra al agente",
+  "ae5217891f33d8de": "Acceso del agente 24 h",
+  "e2e8254c030c566c": "Oculto para el agente",
   "8e204ff0a93b163a": "Fuera del chat, en un archivo privado que los comandos de este agente pueden leer durante 24 horas",
   "a378af4be3c2c500": "Fuera del chat, en archivos privados que los comandos de este agente pueden leer durante 24 horas",
   "a5d0450a81e31cfa": "Pega el secreto",
@@ -8036,6 +8079,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "En caché",
   "37c2334897cd002b": ["Fase ", ["number"]],
   "8d8b53f61fcb4f53": [
     [
@@ -8107,6 +8151,10 @@
   "d6e16bc660376879": ["Ejecutando · ", ["label"]],
   "82aeb2358dc16045": ["Esperando a ", ["groups"]],
   "1bd9dfcadea4c554": ["Ejecutando ", ["groups"]],
+  "5caab9cd43475707": ["Esperándote · ", ["kind"]],
+  "ece450a743ee54dc": ["Esperándote · ", { "i": 1, "v": "v" }],
+  "3e1325a7c4923f84": "Te necesita",
+  "94d9357656f20c22": ["Esperándote · ", ["tasks"]],
   "d0a56145cb89b208": "Esperando a un subagente",
   "b20c254fc4f4c948": "Ejecutando un subagente",
   "70e182db5b885c48": "Esperando a un comando",
@@ -13234,8 +13282,6 @@
   "7a91bd9ea1f8c40e": "Elige cuánta autonomía tiene el agente para editar archivos y ejecutar comandos de terminal en este hilo.",
   "d034ec1ac1e1d7ae": "Oculto",
   "d4c37d2d4ca7393d": "No disponible",
-  "ec8d146a2c411dc1": ["Mostrar modelo: ", ["provider"], ", ", ["model"]],
-  "b574088365d63a31": ["Ocultar modelo: ", ["provider"], ", ", ["model"]],
   "228a4d50a9bcd113": ["Quitar de favoritos: ", ["provider"], ", ", ["model"]],
   "aa1e4aeb8bc13a5c": ["Añadir a favoritos: ", ["provider"], ", ", ["model"]],
   "fefa1d0b02f85541": [
@@ -13252,23 +13298,12 @@
   ],
   "de533f3b7a625f7b": "Modelo no disponible",
   "a7a253c5faa4cd0d": "Configura este proveedor en la web o el escritorio, o selecciona otro modelo.",
-  "eb063890f20c2cbb": "Catálogo",
-  "a146ee1d9ef69ff7": "Gestionar modelos ocultos",
   "645c4ef157beeaf7": "No se pudieron actualizar los modelos",
   "8f650c2c0ab967fd": "Razonamiento controlado por el prompt",
   "0492d000917ad57f": "Tu prompt contiene \"ultrathink\" en el texto. Quítalo para cambiar esta opción.",
   "cd31d4062208981f": "Todos los proveedores",
   "edbf20fd9c940163": "Borrar filtros",
   "03aa59125dc92801": "Sin actividad de agentes",
-  "fd0e3dabf28f6c06": "Ajustes del hilo",
-  "92482884b20a2264": "Cancelar ajustes del hilo",
-  "686ff5c5493e3e5b": "Filtros de modelos",
-  "056a7d2d40da10d3": "Solo favoritos",
-  "c1899370994a56c8": "Proveedor",
-  "3810eda57e4cf9bb": "Mostrar modelos antiguos",
-  "6981a79a41fb2188": "Guardar",
-  "58ca2fa0558f5710": "Hecho",
-  "44e006e05711cd76": "Opción",
   "7e1628e78b2e4870": "Opciones",
   "33b3a991b631fde5": ["Abrir el chat lateral ", ["title"]],
   "fb66d39aaa1fec32": ["Abrir el chat lateral ", ["title"], ", necesita aprobación"],
@@ -13584,6 +13619,19 @@
   "c5e1ebd3f229e282": "Todos los límites visibles",
   "a17993c45c9a1203": [["visible"], " de ", ["total"], " visibles"],
   "90078c14e75a9abf": "Restablecer valores predeterminados",
+  "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
+  "38d68ba0b865e92e": ["Segmento ", ["index"], ", ", ["account"], ", ", ["used"], " % usado"],
+  "97ae0f5d60afd341": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % usado, queda un ",
+    ["timeLeft"],
+    "% de la ventana"
+  ],
   "ab1e5c251a7e98be": [
     "Segmento ",
     ["index"],
@@ -13604,7 +13652,52 @@
     ["timeLeft"],
     "% de la ventana"
   ],
-  "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
+  "9bf9b364249a5911": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % usado, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédito de restablecimiento acumulado"],
+        "other": [["credits"], " créditos de restablecimiento acumulados"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % usado, ",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % usado, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédito de restablecimiento acumulado"],
+        "other": [["credits"], " créditos de restablecimiento acumulados"]
+      }
+    ]
+  ],
   "4dc2eff55b627972": [
     "Segmento ",
     ["index"],
@@ -13678,14 +13771,6 @@
     " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
   "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
-  "3ef5c308620f2dd2": [
-    "Queda un ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "%"
-  ],
   "1d5449700a1a967e": [
     "Se restablece",
     " ",
@@ -13693,6 +13778,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Ritmo uniforme: debería haberse usado un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% a estas alturas"
   ],
   "d0c561575b60fb4c": [
     "Ritmo uniforme: debería quedar un ",
@@ -13709,6 +13802,14 @@
       "v": "v"
     },
     "% del total"
+  ],
+  "3ef5c308620f2dd2": [
+    "Queda un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
   ],
   "427c46cf712e8cb6": "Créditos de restablecimiento",
   "46a70a34d0d8bae7": "Todos los límites están ocultos. Vuelve a activar filas en «Personalizar límites», en la página de uso completa.",
@@ -14062,6 +14163,8 @@
   "ed5a32eddd489a9d": "Esperando a que el equipo se conecte",
   "60886391b6fa0380": "La clave de esta solicitud no coincide. Recházala.",
   "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
+  "36cb362e5532a52c": "Desactivar la barra lateral simple",
+  "2538540e3b2f58ed": "Activar la barra lateral simple",
   "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
   "e383e5fef833243b": "Cambiar nombre del grupo",
   "016a8894ec3445da": "Desagrupar hilos",
@@ -14086,7 +14189,8 @@
   "2cec26b48868bb17": "Crear",
   "24f4b84c739c460f": ["¿Desagrupar ", ["name"], "?"],
   "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
-  "4ae50f4e814f3569": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Mantén pulsado un hilo para añadirlo a un grupo, o el encabezado de un grupo para renombrarlo o desagruparlo.",
+  "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "47cd1f3aafc890ef": [
     ["count", "plural", { "one": [["shown"], " hilo"], "other": [["shown"], " hilos"] }]
   ],
@@ -14104,7 +14208,6 @@
   "5de57696f3ecc2e5": "Oculta los hilos del grupo.",
   "1055bdbfa8f7525f": "Los hilos de un grupo aparecen juntos, también entre proyectos y máquinas.",
   "1d712cbfb1c36bc6": "Nombre del grupo",
-  "af6b4f3907152a1f": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Crea y edita los grupos en la web o en el escritorio.",
   "2f50aa20dc2b1bf0": "Grupos de hilos",
   "d8869422c5aa73ba": "barra lateral simple",
   "389e6062b31e2e28": "agrupar por proyecto",
@@ -14549,64 +14652,6 @@
     },
     "% usado"
   ],
-  "38d68ba0b865e92e": ["Segmento ", ["index"], ", ", ["account"], ", ", ["used"], " % usado"],
-  "97ae0f5d60afd341": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % usado, queda un ",
-    ["timeLeft"],
-    "% de la ventana"
-  ],
-  "9bf9b364249a5911": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % usado, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédito de restablecimiento acumulado"],
-        "other": [["credits"], " créditos de restablecimiento acumulados"]
-      }
-    ]
-  ],
-  "de9f2cc636afcbcc": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % usado, ",
-    ["resetsIn"]
-  ],
-  "e5335fa1b7001d1d": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % usado, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédito de restablecimiento acumulado"],
-        "other": [["credits"], " créditos de restablecimiento acumulados"]
-      }
-    ]
-  ],
   "1eeeba74738311e6": "mostrar uso consumido",
   "772245fdd12318ab": "barras de uso",
   "71c594e13438765f": "dirección de barra",
@@ -14619,14 +14664,6 @@
   "d3763974939986f2": "porcentaje",
   "0f31682a17c49180": [["used"], "% usado"],
   "c7f781342da64658": ["Ritmo uniforme: ", ["elapsed"], "% usado a estas alturas"],
-  "e38451cf750023a4": [
-    "Ritmo uniforme: debería haberse usado un ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "% a estas alturas"
-  ],
   "675ace56292fd9f2": "Filtrar por proyecto",
   "291741e84bb0c0fd": "Redimensionar imágenes adjuntas",
   "602d54948e55dfc7": "Escala las imágenes adjuntas a un máximo de 2000px en el lado más largo. Desactívalo para conservar las dimensiones originales hasta 10 MB; algunos proveedores rechazan imágenes muy grandes en hilos largos.",
@@ -14686,6 +14723,11 @@
   "7f5ba0df57ece99d": "No se pudo conectar con Gemini. Revisa tu conexión e inténtalo de nuevo.",
   "85c9c4821264c68d": "Gemini no puede leer este formato de grabación.",
   "b1f9ee7554be61fc": "Esta grabación es demasiado grande para enviarla a Gemini.",
+  "bbf04c5214fca9bb": "Entrega",
+  "cb6e80b32c4159b4": "En cola",
+  "a49146194dd37d55": "Espera a que termine el turno actual y luego inicia un turno nuevo.",
+  "db00c929f2ff47c0": "Redirigir o iniciar",
+  "8f978068b714399f": "Redirige el turno actual cuando puede recibir nuevas instrucciones. Si no, funciona como «En cola», que inicia un turno nuevo cuando el hilo está inactivo.",
   "ed38905fcb789a13": [
     "Tu sesión en ",
     ["targetName"],
@@ -14836,5 +14878,10 @@
   "86542df2932ed704": "Al deslizar hasta el final se activa el primer botón. Posponer abre el selector de hora.",
   "a244ed9424fae977": "Restablecer acciones al deslizar",
   "2e7e31ce49484ffa": ["Abre el hilo. Desliza a la izquierda para ver ", ["actions"], "."],
-  "21b356f469c39669": "No leído"
+  "21b356f469c39669": "No leído",
+  "32f0cde520fa2f89": "Abrir automatización",
+  "280f5129804c69ed": [["label"], " (opcional)"],
+  "025dcc42eb22e58a": "Abrir los hilos en tu último mensaje",
+  "3b2d9ef9d4799c03": "Abrir hilos",
+  "a4b4399b75cd2179": "Muestra tu último mensaje arriba con la respuesta debajo, en lugar de saltar al final."
 }

@@ -37,11 +37,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   ]);
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
-
 it("keeps pictures and videos in the strip and links only documents from the prompt", async () => {
   await page.viewport(1200, 900);
   const thread = threadWithHistory("thread-halo-media", 1);

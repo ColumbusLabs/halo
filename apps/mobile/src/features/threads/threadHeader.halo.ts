@@ -15,3 +15,14 @@ export function haloThreadHeaderMenus(params: {
   }
   return HALO_HIDE_COMPACT_THREAD_MENU ? undefined : [params.compactMenu];
 }
+
+// Without the compact thread menu, phones have no Side chats toggle, so every side chat stays listed.
+export function haloComposerSideChats<T>(params: {
+  readonly usesSplitView: boolean;
+  readonly open: boolean;
+  readonly sideChats: ReadonlyArray<T>;
+  readonly pendingSideChats: ReadonlyArray<T>;
+}): ReadonlyArray<T> {
+  const menuHidden = HALO_HIDE_COMPACT_THREAD_MENU && !params.usesSplitView;
+  return params.open || menuHidden ? params.sideChats : params.pendingSideChats;
+}

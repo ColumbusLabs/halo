@@ -482,6 +482,10 @@ export function HaloSidebarChats(props: {
             collapsed={!row.expanded}
             hiddenThreads={row.expanded ? NO_THREADS : routeFiltered}
             scoped={chats.byProject ? undefined : props.scopedKey === group.projectKey}
+            hidePinnedIcon
+            onDragProject={undefined}
+            draggedProject={undefined}
+            onDropProject={() => {}}
             onToggle={() => {
               if (chats.byProject) chats.toggleProject(group.projectKey);
               else props.onScope(props.scopedKey === group.projectKey ? [] : [group.projectKey]);
