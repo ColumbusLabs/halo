@@ -35,6 +35,7 @@ it("retries failed transcription at the composer's current selection instead of 
     .mockResolvedValueOnce("spoken words");
   const session = new VoiceInputSession({
     retryFailedRecording: true,
+    canStart: () => true,
     recorder: {
       uri: "file:///voice.m4a",
       prepareToRecordAsync: async () => {},
