@@ -224,6 +224,7 @@ import {
   ProviderMcpSignInStartInput,
   ProviderMcpSignInStartResult,
   McpGatewayServerInput,
+  McpGatewaySignOutInput,
   McpGatewayServers,
   McpServerIcons,
   McpGatewaySignInCompleteInput,
@@ -2083,7 +2084,7 @@ const WsMcpGatewaySignInCompleteRpc = Rpc.make(WS_METHODS.mcpGatewaySignInComple
 });
 
 const WsMcpGatewaySignOutRpc = Rpc.make(WS_METHODS.mcpGatewaySignOut, {
-  payload: McpGatewayServerInput,
+  payload: McpGatewaySignOutInput,
   success: Schema.Void,
   error: Schema.Union([ProviderMcpSignInError, EnvironmentAuthorizationError]),
 });
