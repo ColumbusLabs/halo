@@ -1,4 +1,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  DEFAULT_THREAD_SWIPES,
+  hasDefaultThreadSwipes,
+  type ThreadSwipePreferences,
+} from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import { msg, part, plural, useGT } from "gt-react-native";
 import { View } from "react-native";
@@ -18,6 +23,21 @@ type Gt = ReturnType<typeof useGT>;
 
 /** Draft and queued rows match thread rows, which carry no project favicon. */
 export const HALO_PENDING_ROW_SHOWS_PROJECT_ICON: boolean = false;
+
+const HALO_PHONE_DRAWER_SWIPES: ThreadSwipePreferences = {
+  full: "settle",
+  secondary: "mark-unread",
+};
+
+/** The phone drawer swipes to mark a chat unread instead of snoozing it, unless swipes are customized. */
+export function haloThreadSwipes(
+  phoneDrawer: boolean,
+  preferences: ThreadSwipePreferences = DEFAULT_THREAD_SWIPES,
+): ThreadSwipePreferences {
+  return phoneDrawer && hasDefaultThreadSwipes(preferences)
+    ? HALO_PHONE_DRAWER_SWIPES
+    : preferences;
+}
 
 export const HALO_SETTLED_SHELF_COPY = {
   label: msg({ context: "thread list section" })`History`,

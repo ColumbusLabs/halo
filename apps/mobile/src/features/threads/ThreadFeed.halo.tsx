@@ -2,12 +2,7 @@
 // sync rarely conflicts there.
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { ToolGroupSummaryKind } from "@t3tools/client-runtime/work-log/presentation";
-import type {
-  EnvironmentId,
-  MessageId,
-  ToolActivityIcon,
-  ToolActivitySurface,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ToolActivityIcon, ToolActivitySurface } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
@@ -41,13 +36,6 @@ import { createFreshReplyRows, type FeedRowIdentity } from "./freshReplyRows.hal
 import { isReasoningTallEnoughToCollapse } from "./reasoningCollapse.halo";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { WorkLogBlock } from "./work-log-layout";
-
-/** Halo renders reasoning as it streams, so the feed tells the renderer whether it still is. */
-export type HaloRenderReasoning = (
-  text: string,
-  sourceId?: MessageId,
-  streaming?: boolean,
-) => ReactNode;
 
 /**
  * A folded tool group's header: its summary and chevron, with the current operation beneath

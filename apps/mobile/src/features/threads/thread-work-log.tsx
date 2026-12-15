@@ -489,6 +489,16 @@ export function collapsedWorkLogHeight(
   );
 }
 
+export type RenderReasoning = (
+  text: string,
+  options?: {
+    readonly sourceId?: MessageId;
+    readonly copyThought?: boolean;
+    /** Halo renders reasoning as it streams. */
+    readonly streaming?: boolean;
+  },
+) => ReactNode;
+
 interface ThreadWorkLogProps {
   readonly continuesWorkLog?: boolean | undefined;
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
@@ -507,7 +517,7 @@ interface ThreadWorkLogProps {
   readonly onToggleRow: (rowId: string, anchorKey: string, groupId?: string) => void;
   readonly onCollapseReasoning?: (() => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
-  readonly renderReasoning: (text: string, sourceId?: MessageId, streaming?: boolean) => ReactNode;
+  readonly renderReasoning: RenderReasoning;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }
 
@@ -558,7 +568,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
         markdown={plan.markdown}
         streaming={props.activities[0]?.lifecycleStatus === "inProgress"}
         renderMarkdown={(text, streaming) =>
-          props.renderReasoning(text, MessageId.make(plan.id), streaming)
+          props.renderReasoning(text, { sourceId: MessageId.make(plan.id), streaming })
         }
       />
     );
@@ -574,8 +584,11 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
       <ThreadReasoningGroupEntry
         row={row}
         environmentId={props.environmentId}
-        renderReasoning={(text) =>
-          props.renderReasoning(text, undefined, row.lifecycleStatus === "inProgress")
+        renderReasoning={(text, options) =>
+          props.renderReasoning(text, {
+            ...options,
+            streaming: row.lifecycleStatus === "inProgress",
+          })
         }
       />
     </View>
@@ -601,12 +614,11 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
           <ThreadReasoningGroupEntry
             row={props.activities[0]}
             environmentId={props.environmentId}
-            renderReasoning={(text) =>
-              props.renderReasoning(
-                text,
-                undefined,
-                props.activities[0]!.lifecycleStatus === "inProgress",
-              )
+            renderReasoning={(text, options) =>
+              props.renderReasoning(text, {
+                ...options,
+                streaming: props.activities[0]!.lifecycleStatus === "inProgress",
+              })
             }
           />
         </HaloCollapsibleReasoningBody>
@@ -620,7 +632,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
 function ThreadReasoningGroupEntry(props: {
   readonly row: ThreadFeedActivity;
   readonly environmentId: EnvironmentId;
-  readonly renderReasoning: (text: string) => ReactNode;
+  readonly renderReasoning: RenderReasoning;
 }) {
   const gt = useGT();
   const fetchedDetail = useTurnItemDetail(
@@ -642,7 +654,7 @@ function ThreadReasoningGroupEntry(props: {
           : gt`Loading output…`;
   return (
     <View>
-      {text ? props.renderReasoning(text) : null}
+      {text ? props.renderReasoning(text, { copyThought: status === null }) : null}
       {status ? (
         <Text className="mt-1 font-mono text-2xs leading-normal text-foreground-muted">
           {status}
@@ -1505,11 +1517,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             {reasoningText !== null ? (
               <>
                 {reasoningText
-                  ? props.renderReasoning(
-                      reasoningText,
-                      undefined,
-                      row.lifecycleStatus === "inProgress",
-                    )
+                  ? props.renderReasoning(reasoningText, {
+                      streaming: row.lifecycleStatus === "inProgress",
+                    })
                   : null}
                 {reasoningStatus ? (
                   <Text className="mt-1 font-mono text-2xs leading-normal text-foreground-muted">
