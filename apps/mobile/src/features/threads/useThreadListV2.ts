@@ -30,6 +30,7 @@ import {
   type ThreadListV2Item,
 } from "./threadListV2";
 import { computeThreadMoveAvailability } from "./threadOrder";
+import { buildDrawerThreadListV2Items } from "./drawerThreadGroups.halo";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -183,12 +184,14 @@ export function useThreadListV2(input: {
   readonly now: string;
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
+  readonly toggledGroupKeys?: ReadonlySet<string>;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly deferOlderSettled?: boolean;
+  readonly flatThreadGroups?: boolean;
   readonly selectedThreadKey: string | null;
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
@@ -302,7 +305,7 @@ export function useThreadListV2(input: {
   const { isListed, unloadedCount } = olderSettledShelf;
   const layout = useMemo(
     () =>
-      buildThreadListV2Items({
+      buildDrawerThreadListV2Items({
         pendingOrder: input.pendingOrder,
         threads: threads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
@@ -328,6 +331,8 @@ export function useThreadListV2(input: {
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
+        toggledGroupKeys: input.toggledGroupKeys,
+        flatThreadGroups: input.flatThreadGroups,
         ...(input.deferOlderSettled ? {} : { isListedSettled: isListed }),
         unloadedSettledCount: unloadedCount(
           threads.filter(
@@ -364,6 +369,8 @@ export function useThreadListV2(input: {
       input.settledShelfExpanded,
       input.deferOlderSettled,
       input.selectedThreadKey,
+      input.toggledGroupKeys,
+      input.flatThreadGroups,
       isListed,
       unloadedCount,
       scopes,
@@ -421,6 +428,7 @@ export function useThreadListV2(input: {
       queuedThreadKeys: input.queuedThreadKeys,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
+      groupHeadings: layout.groupHeadings,
       resolve: messages,
     });
   }, [
