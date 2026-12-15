@@ -46,6 +46,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   group: SidebarProjectSnapshot;
   collapsed: boolean;
   scoped?: boolean | undefined;
+  /** Halo marks a pinned folder by keeping its new-chat button shown. */
+  hidePinnedIcon?: boolean | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
@@ -144,7 +146,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         >
           {group.displayName}
         </span>
-        {group.pinned ? (
+        {group.pinned && !props.hidePinnedIcon ? (
           <PinIcon
             aria-label={gt`Pinned`}
             role="img"
