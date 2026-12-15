@@ -14,6 +14,7 @@ import {
   toggleThreadSelection,
 } from "@t3tools/client-runtime/state/thread-selection";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
+import { resolveThreadListV2SwipeActions } from "@t3tools/client-runtime/state/thread-list";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -53,7 +54,6 @@ import {
   getThreadListV2OrderedSection,
   layoutThreadListV2RowMenuActions,
   resolveThreadListV2SnoozeMenuSelection,
-  resolveThreadListV2SwipeActions,
   resolveThreadListV2SnoozePresets,
   resolveThreadListV2SnoozePresetsByEnvironment,
   resolveThreadListV2RowStatus,
