@@ -41,6 +41,7 @@ import { showAlert } from "../ui/uikit.ts";
 import { assetEnvironment } from "./assets.ts";
 import { attachmentLimits, attachmentSizeProblem, uploadProblem } from "./attachmentLimits.halo.ts";
 import { environmentPresentations } from "./environments.ts";
+import { readPreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
 import {
   environmentSession,
@@ -490,12 +491,18 @@ export async function uploadAttachmentsForSend(
 
 let picker: T3UIKit | undefined;
 
+// Native T3UIKit treats non-positive maxImageEdge as 0 on iOS and falls back to 2048 on Android;
+// 1,000,000 preserves original dimensions on both without changing the native bridge.
+const UNBOUNDED_IMAGE_ATTACHMENT_MAX_EDGE = 1_000_000;
+
 function pickerOptions(selectionLimit: number, includeVideos: boolean) {
   return {
     selectionLimit,
     includeVideos,
     maxImageBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-    maxImageEdge: IMAGE_ATTACHMENT_MAX_EDGE,
+    maxImageEdge: readPreferences().resizeImageAttachments
+      ? IMAGE_ATTACHMENT_MAX_EDGE
+      : UNBOUNDED_IMAGE_ATTACHMENT_MAX_EDGE,
     imageMimeTypes: [...PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES],
   };
 }
@@ -525,18 +532,30 @@ export async function addPastedImages(input: {
     void showAlert(title, mNow(msg("Try again.")));
     return;
   }
-  const accepted = result.attachments.map((picked): DraftAttachment => ({
-    ...picked,
-    kind: picked.kind === "image" ? "image" : "file",
-    id: randomUUID(),
-  }));
-  if (accepted.length > 0) {
-    setDraft(input.key, input.environmentId, [...readDraftAttachments(input.key), ...accepted]);
-  }
+  const accepted: DraftAttachment[] = [];
+  const rejected: PickedAttachment[] = [];
   const problems = [
     ...(input.fileURLs.length > remaining ? [mNow(ATTACHMENT_LIMIT_MESSAGE)] : []),
     ...(result.failedNames.length > 0 ? [mNow(msg("Some images could not be read."))] : []),
   ];
+  for (const picked of result.attachments) {
+    const kind = picked.kind === "image" ? "image" : "file";
+    if (kind === "image" && picked.sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+      rejected.push(picked);
+      const problem = fileAttachmentTooLargeMessage(
+        picked.name,
+        PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+        mNow,
+      );
+      if (!problems.includes(problem)) problems.push(problem);
+      continue;
+    }
+    accepted.push({ ...picked, kind, id: randomUUID() });
+  }
+  discardAttachmentFiles(rejected.map((picked) => ({ ...picked, id: "", kind: "file" })));
+  if (accepted.length > 0) {
+    setDraft(input.key, input.environmentId, [...readDraftAttachments(input.key), ...accepted]);
+  }
   if (problems.length > 0) void showAlert(title, problems.join("\n\n"));
 }
 
