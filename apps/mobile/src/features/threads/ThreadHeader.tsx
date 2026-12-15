@@ -1,6 +1,14 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { use, useEffect, useState } from "react";
+import { Platform, View } from "react-native";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  threadTitleSnoozes,
+  threadTitleActions,
+  threadTitleDeadline,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
@@ -8,8 +16,6 @@ import {
   type ServerProvider,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { use, useEffect } from "react";
-import { Platform } from "react-native";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
@@ -17,14 +23,21 @@ import * as Dialog from "../../components/ui/Dialog";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "../../state/session";
+import { useNowAfter, useNowMinuteMs } from "../../lib/clock";
+import { useThreadListActions } from "../home/useThreadListActions";
+import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
+import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 
 import { AppBar } from "../../components/ui/AppBar";
 import { Toolbar } from "../../components/ui/Toolbar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
-import { useNowMinuteMs } from "../../lib/clock";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -47,6 +60,7 @@ import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
 import { haloThreadHeaderMenus } from "./threadHeader.halo";
 
 export function ThreadHeader(props: {
+  readonly thread?: EnvironmentThreadShell;
   readonly title: string;
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
@@ -56,6 +70,7 @@ export function ThreadHeader(props: {
   readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
   readonly modelSelection?: ModelSelection | null | undefined;
   readonly gitControls: ThreadGitControlsProps;
+  readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
   readonly onPressTitle?: (() => void) | undefined;
   readonly titleAccessibilityHint?: string | undefined;
@@ -133,6 +148,58 @@ export function ThreadHeader(props: {
         onPress: openWorkspaceOverview,
       }
     : null;
+  const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
+  const thread = !denied && serverConfig ? props.thread : undefined;
+  const triage = useThreadListActions();
+  const [customFor, setCustomFor] = useState<string | null>(null);
+  const listNow = useThreadListNow(thread ? [thread] : []);
+  const gateNow = useNowAfter(threadTitleDeadline(thread ?? null));
+  const titleNow = new Date(Math.max(Date.parse(listNow), gateNow)).toISOString();
+  const menu = thread && threadTitleActions(thread, titleNow);
+  const snoozeKey = thread && menu?.snooze ? `${environmentId}:${thread.id}` : null;
+  if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
+  const titleMenu: AppBarMenuItem[] = [];
+  if (thread && menu && serverConfig) {
+    if (snoozeKey) {
+      const date = new Date(titleNow);
+      const choices = threadTitleSnoozes(date, serverConfig.settings.snoozePresets, m);
+      titleMenu.push({
+        id: `${snoozeKey}:${date.toDateString()}`,
+        title: gt`Snooze until`,
+        icon: "clock",
+        items: [
+          ...choices.map(({ pick, ...item }) => ({
+            ...item,
+            onPress: () => {
+              const until = pick();
+              if (until) void triage.snoozeThread(thread, until);
+              else
+                Dialog.alert(
+                  gt`Could not snooze thread`,
+                  gt`That snooze time has passed. Choose another time.`,
+                );
+            },
+          })),
+          {
+            id: "custom",
+            title: gt({ context: "custom snooze time" })`Custom…`,
+            onPress: () => setCustomFor(snoozeKey),
+          },
+        ],
+      });
+    }
+    const id = menu.primary;
+    const action =
+      id === "unsnoozeThread"
+        ? { title: gt`Wake thread`, icon: "clock" }
+        : id === "unsettleThread"
+          ? {
+              title: gt({ context: "verb, thread action" })`Un-settle`,
+              icon: "arrow.uturn.backward",
+            }
+          : { title: gt({ context: "verb, thread action" })`Settle`, icon: "checkmark" };
+    titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
+  }
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
@@ -167,15 +234,23 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
-  const extraMenuItems = props.extraMenuItems ?? [];
+  const threadMenu = props.activityMenu
+    ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
+    : gitMenu;
+  const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  // Halo's title opens Workspace, so the thread title actions join the thread menu.
+  const extraMenuItems = [...(props.extraMenuItems ?? []), ...titleMenu];
   const splitGitMenu =
     extraMenuItems.length > 0 || workspaceItem
       ? {
-          ...gitMenu,
-          items: [...extraMenuItems, ...gitMenu.items, ...(workspaceItem ? [workspaceItem] : [])],
+          ...threadMenu,
+          items: [
+            ...extraMenuItems,
+            ...threadMenu.items,
+            ...(workspaceItem ? [workspaceItem] : []),
+          ],
         }
-      : gitMenu;
+      : threadMenu;
   const splitMenus = terminalMenu ? [splitGitMenu, terminalMenu] : [splitGitMenu];
   const compactMenu: AppBarMenu = {
     title: gt`More actions`,
@@ -223,7 +298,7 @@ export function ThreadHeader(props: {
     />
   );
 
-  return (
+  const bar = (
     <AppBar
       title={props.title}
       titleContent={headerTitle}
@@ -268,5 +343,17 @@ export function ThreadHeader(props: {
       }
       hideBottomBorder
     />
+  );
+  if (!thread || !customFor || customFor !== snoozeKey) return bar;
+  return (
+    <>
+      {bar}
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1 }}>
+        <CustomSnoozeSheet
+          onClose={() => setCustomFor(null)}
+          onSnooze={(until) => void triage.snoozeThread(thread, until)}
+        />
+      </View>
+    </>
   );
 }

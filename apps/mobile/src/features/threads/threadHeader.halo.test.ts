@@ -4,6 +4,7 @@ import type { AppBarMenu } from "../../components/ui/AppBar.types";
 import {
   HALO_HIDE_COMPACT_THREAD_MENU,
   HALO_TITLE_BAR_GAPS,
+  haloComposerSideChats,
   haloThreadHeaderMenus,
 } from "./threadHeader.halo";
 
@@ -45,5 +46,18 @@ describe("threadHeader.halo", () => {
 
   it("uses tighter title bar gaps for symmetric compact pills", () => {
     expect(HALO_TITLE_BAR_GAPS).toBe(28);
+  });
+
+  it("keeps every side chat in the composer where the thread menu is hidden", () => {
+    const chats = { sideChats: ["a", "b"], pendingSideChats: ["b"] };
+    expect(haloComposerSideChats({ usesSplitView: false, open: false, ...chats })).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(haloComposerSideChats({ usesSplitView: true, open: false, ...chats })).toEqual(["b"]);
+    expect(haloComposerSideChats({ usesSplitView: true, open: true, ...chats })).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });
