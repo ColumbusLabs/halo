@@ -32,35 +32,6 @@
   "9eccae11c9ff1fc9": "Urgente",
   "b8a476b047eed214": "Haute",
   "1385dbf1d12edecf": "Moyenne",
-  "864a3c4e018e6a72": "Basse",
-  "4c2cd9cc5b2f23ed": "Nouveau ticket",
-  "bf1eaad21319e24e": "Équipe",
-  "a7fa3bb3284419c4": "Non attribué",
-  "3de7263b69b43355": "Échéance",
-  "d5810aafd29053ed": "Échéance (AAAA-MM-JJ)",
-  "d05678d8b247012c": "Utilisez AAAA-MM-JJ.",
-  "cf52c8d1ae0fb151": "Créer un ticket",
-  "d22b4d6374a64e2a": "Ouvrir dans Linear",
-  "38cff4f1fa314e4a": "Restaurer",
-  "c7c8eb6f4bc36daa": "Mettre à la corbeille",
-  "9fee73fef652b246": "Commentaires",
-  "5ab814c9e0ebae6f": "Impossible de lire la clé sur cet iPhone.",
-  "698594a36274e1f2": "Déconnecter Linear ?",
-  "3187146c38e059e0": "La clé API sera supprimée de cet iPhone. Vos tickets Linear resteront inchangés.",
-  "c7ee8e4e5e7d41c4": "Impossible de supprimer la clé de cet iPhone.",
-  "06f0e4e4082f3e6c": "Connecter Linear",
-  "d197e50c6a519900": "Utilisez une clé API personnelle donnant accès à vos équipes. Cet iPhone la conserve dans le trousseau et l’envoie uniquement à Linear.",
-  "0ff355c5815483cf": "Clé API personnelle",
-  "bc7ba1bd7022225f": "Obtenir une clé API Linear",
-  "cc61c0e08d01bcfe": "Tous",
-  "03b512e4c91be5e8": "Déconnecter Linear",
-  "bae60e3f04d27020": "Actualiser les tickets",
-  "78bc05766264f863": "Mes tickets",
-  "7b0aa21dde485b57": "Ouverts",
-  "512c0fd8ae5f4b68": "Archivés",
-  "cd31ebcb15054d4a": "Étiquette",
-  "cff39bc1fb609322": "Trier",
-  "d8b98fb83ce49efb": "Créés récemment",
   "50b334d6f70f8d11": "Audio brut",
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
@@ -4155,6 +4126,64 @@
       }
     ]
   ],
+  "b3f11f03195b5d6b": "Par semaine",
+  "e55b6868eba798d4": "Session",
+  "9cdef6d684681d39": "Par mois",
+  "bc16681dd895f297": [["ready"], " sur ", ["total"], " disponibles"],
+  "1d3c43da6f19c73b": "Actualisation requise",
+  "e3850871b1b234e2": "Données incomplètes",
+  "fc18083961f52b71": "Certains modèles disponibles",
+  "2b6ecc8373491465": ["Limite de ", ["limit"], " atteinte"],
+  "9977241166f6d901": "Disponible",
+  "8d5e528dbc9f8bd6": [["percent"], " % bloqués"],
+  "6fbe3421e2527dd8": "Heure de réinitialisation inconnue",
+  "c869bd16674a6906": [["ready"], " disponibles · ", ["blocked"], " bloqués"],
+  "c56ece1ac6850be6": [["current"], " sur ", ["accounts"], " avec données"],
+  "ee67c737bd70c2ea": [["ready"], "/", ["accounts"], " disponibles"],
+  "c89b3fb569acc63f": [["current"], " sur ", ["accounts"], " à jour"],
+  "d6139ba34dc6f626": [["percent"], " % disponibles"],
+  "ccef55b7b4072319": [["amount"], " sur ", ["capacity"], " équivalents ", ["plan"]],
+  "de16fd676666f667": [["amount"], "× le quota d’un compte"],
+  "306dd5e42c1a131d": "Pondéré par forfait",
+  "3072c40642c7d8b0": [["current"], "/", ["accounts"], " à jour"],
+  "97c571f70aed6998": "Dernier relevé",
+  "0f0acb687c7477c6": ["Déblocage ", ["time"]],
+  "5fa0a44d11531c75": "Heure de déblocage inconnue",
+  "4bf6211e5871f29b": ["Recharge ", ["time"]],
+  "6bbf019322d4310a": "Plafond de 0 $",
+  "bb6aa9672acc773d": "Réinitialisation plus tardive que prévu",
+  "864a3c4e018e6a72": "Basse",
+  "4c2cd9cc5b2f23ed": "Nouveau ticket",
+  "bf1eaad21319e24e": "Équipe",
+  "a7fa3bb3284419c4": "Non attribué",
+  "3de7263b69b43355": "Échéance",
+  "d5810aafd29053ed": "Échéance (AAAA-MM-JJ)",
+  "d05678d8b247012c": "Utilisez AAAA-MM-JJ.",
+  "cf52c8d1ae0fb151": "Créer un ticket",
+  "d22b4d6374a64e2a": "Ouvrir dans Linear",
+  "38cff4f1fa314e4a": "Restaurer",
+  "c7c8eb6f4bc36daa": "Mettre à la corbeille",
+  "9fee73fef652b246": "Commentaires",
+  "5ab814c9e0ebae6f": "Impossible de lire la clé sur cet iPhone.",
+  "698594a36274e1f2": "Déconnecter Linear ?",
+  "3187146c38e059e0": "La clé API sera supprimée de cet iPhone. Vos tickets Linear resteront inchangés.",
+  "c7ee8e4e5e7d41c4": "Impossible de supprimer la clé de cet iPhone.",
+  "06f0e4e4082f3e6c": "Connecter Linear",
+  "d197e50c6a519900": "Utilisez une clé API personnelle donnant accès à vos équipes. Cet iPhone la conserve dans le trousseau et l’envoie uniquement à Linear.",
+  "0ff355c5815483cf": "Clé API personnelle",
+  "bc7ba1bd7022225f": "Obtenir une clé API Linear",
+  "cc61c0e08d01bcfe": "Tous",
+  "03b512e4c91be5e8": "Déconnecter Linear",
+  "bae60e3f04d27020": "Actualiser les tickets",
+  "78bc05766264f863": "Mes tickets",
+  "7b0aa21dde485b57": "Ouverts",
+  "512c0fd8ae5f4b68": "Archivés",
+  "cd31ebcb15054d4a": "Étiquette",
+  "cff39bc1fb609322": "Trier",
+  "d8b98fb83ce49efb": "Créés récemment",
+  "ee52e0a89639448b": "Rythme trop élevé",
+  "5cbeab7bc06cd98b": "Déblocage",
+  "9119efe941b9fc8c": "Bloqué",
   "5994784ab1680709": "Utilisation…",
   "490557ab1227b83b": "Utiliser un crédit de réinitialisation ?",
   "29178d667d6088bb": "Utiliser le crédit",
@@ -13647,6 +13676,19 @@
   "c5e1ebd3f229e282": "Toutes les limites affichées",
   "a17993c45c9a1203": [["visible"], " sur ", ["total"], " affichées"],
   "90078c14e75a9abf": "Réinitialiser par défaut",
+  "94cdb67e3a37baf6": "Afficher les détails du compte",
+  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % utilisé"],
+  "97ae0f5d60afd341": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % utilisé, ",
+    ["timeLeft"],
+    " % de la fenêtre restant"
+  ],
   "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % restant"],
   "10dd7f02db88e9bd": [
     "Segment ",
@@ -13659,7 +13701,52 @@
     ["timeLeft"],
     " % de la fenêtre restant"
   ],
-  "94cdb67e3a37baf6": "Afficher les détails du compte",
+  "9bf9b364249a5911": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % utilisé, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédit de réinitialisation en réserve"],
+        "other": [["credits"], " crédits de réinitialisation en réserve"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % utilisé, ",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % utilisé, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédit de réinitialisation en réserve"],
+        "other": [["credits"], " crédits de réinitialisation en réserve"]
+      }
+    ]
+  ],
   "4dc2eff55b627972": [
     "Segment ",
     ["index"],
@@ -13733,13 +13820,6 @@
     " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
   ],
   "726ece0c7139ce8a": "Ce compte ne signale plus de limites dans les environnements sélectionnés.",
-  "3ef5c308620f2dd2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % restant"
-  ],
   "1d5449700a1a967e": [
     "Réinitialisation",
     " ",
@@ -13747,6 +13827,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Rythme régulier : ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % utilisé à ce stade"
   ],
   "d0c561575b60fb4c": [
     "Rythme régulier : ",
@@ -13763,6 +13851,13 @@
       "v": "v"
     },
     " % du quota"
+  ],
+  "3ef5c308620f2dd2": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % restant"
   ],
   "427c46cf712e8cb6": "Crédits de réinitialisation",
   "46a70a34d0d8bae7": "Toutes les limites sont masquées. Réactivez des lignes dans « Personnaliser les limites », sur la page d’utilisation complète.",
@@ -14606,64 +14701,6 @@
     },
     "% utilisés"
   ],
-  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % utilisé"],
-  "97ae0f5d60afd341": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % utilisé, ",
-    ["timeLeft"],
-    " % de la fenêtre restant"
-  ],
-  "9bf9b364249a5911": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % utilisé, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédit de réinitialisation en réserve"],
-        "other": [["credits"], " crédits de réinitialisation en réserve"]
-      }
-    ]
-  ],
-  "de9f2cc636afcbcc": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % utilisé, ",
-    ["resetsIn"]
-  ],
-  "e5335fa1b7001d1d": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["used"],
-    " % utilisé, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédit de réinitialisation en réserve"],
-        "other": [["credits"], " crédits de réinitialisation en réserve"]
-      }
-    ]
-  ],
   "1eeeba74738311e6": "afficher la consommation",
   "772245fdd12318ab": "barres d’utilisation",
   "71c594e13438765f": "sens des barres",
@@ -14676,14 +14713,6 @@
   "d3763974939986f2": "pourcentage",
   "0f31682a17c49180": [["used"], " % utilisé"],
   "c7f781342da64658": ["Rythme régulier : ", ["elapsed"], " % utilisés à ce stade"],
-  "e38451cf750023a4": [
-    "Rythme régulier : ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % utilisé à ce stade"
-  ],
   "675ace56292fd9f2": "Filtrer par projet",
   "291741e84bb0c0fd": "Redimensionner les images jointes",
   "602d54948e55dfc7": "Redimensionne les images jointes à 2000px maximum sur le côté le plus long. Désactivez pour conserver les dimensions d’origine jusqu’à 10 Mo ; certains fournisseurs refusent les images trop grandes dans les longs fils.",

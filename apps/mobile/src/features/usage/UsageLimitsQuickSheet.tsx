@@ -44,7 +44,8 @@ import {
   quotaResetExpired,
   quotaSourceRefreshFailed,
 } from "./quotaPace";
-import { refillLabel, resetLabels, useRefreshLimits } from "./UsageLimitsSection";
+import { resetLabels, useRefreshLimits } from "./UsageLimitsSection";
+import { refillLabel } from "./usageRefillLabel.halo";
 import {
   collectUsageLimitSections,
   orderUsageLimitSections,

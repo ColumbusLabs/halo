@@ -89,6 +89,10 @@ describe("Halo usage card rows", () => {
     expect(haloUsageRows(instance(limits), [], now)).toEqual([]);
   });
 
+  it("draws no pool windows once every hub reading is stale", () => {
+    expect(haloUsageRows({ kind: "stale" }, [], now)).toEqual([]);
+  });
+
   it.each([
     { remaining: 100, tone: null },
     { remaining: 26, tone: null },

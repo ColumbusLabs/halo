@@ -32,35 +32,6 @@
   "9eccae11c9ff1fc9": "Pilny",
   "b8a476b047eed214": "Wysoki",
   "1385dbf1d12edecf": "Średni",
-  "864a3c4e018e6a72": "Niski",
-  "4c2cd9cc5b2f23ed": "Nowe zgłoszenie",
-  "bf1eaad21319e24e": "Zespół",
-  "a7fa3bb3284419c4": "Nieprzypisane",
-  "3de7263b69b43355": "Termin",
-  "d5810aafd29053ed": "Termin (RRRR-MM-DD)",
-  "d05678d8b247012c": "Użyj formatu RRRR-MM-DD.",
-  "cf52c8d1ae0fb151": "Utwórz zgłoszenie",
-  "d22b4d6374a64e2a": "Otwórz w Linear",
-  "38cff4f1fa314e4a": "Przywróć",
-  "c7c8eb6f4bc36daa": "Przenieś do kosza",
-  "9fee73fef652b246": "Komentarze",
-  "5ab814c9e0ebae6f": "Nie udało się odczytać klucza na tym iPhonie.",
-  "698594a36274e1f2": "Odłączyć Linear?",
-  "3187146c38e059e0": "Zapisany klucz API zostanie usunięty z tego iPhone’a. Zgłoszenia w Linear pozostaną bez zmian.",
-  "c7ee8e4e5e7d41c4": "Nie udało się usunąć klucza z tego iPhone’a.",
-  "06f0e4e4082f3e6c": "Połącz z Linear",
-  "d197e50c6a519900": "Użyj osobistego klucza API z dostępem do swoich zespołów. Ten iPhone przechowuje klucz w pęku kluczy i wysyła go tylko do Linear.",
-  "0ff355c5815483cf": "Osobisty klucz API",
-  "bc7ba1bd7022225f": "Pobierz klucz API Linear",
-  "cc61c0e08d01bcfe": "Wszystkie",
-  "03b512e4c91be5e8": "Odłącz Linear",
-  "bae60e3f04d27020": "Odśwież zgłoszenia",
-  "78bc05766264f863": "Moje",
-  "7b0aa21dde485b57": "Otwarte",
-  "512c0fd8ae5f4b68": "Zarchiwizowane",
-  "cd31ebcb15054d4a": "Etykieta",
-  "cff39bc1fb609322": "Sortuj",
-  "d8b98fb83ce49efb": "Ostatnio utworzone",
   "50b334d6f70f8d11": "Oryginalne audio",
   "e5b62c3f63ffccc9": "Jeśli model obsługuje dźwięk, załącz nagranie zamiast je transkrybować.",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
@@ -4258,6 +4229,64 @@
       }
     ]
   ],
+  "b3f11f03195b5d6b": "Tygodniowo",
+  "e55b6868eba798d4": "Sesja",
+  "9cdef6d684681d39": "Miesięcznie",
+  "bc16681dd895f297": ["Dostępne teraz ", ["ready"], " z ", ["total"]],
+  "1d3c43da6f19c73b": "Odśwież dane",
+  "e3850871b1b234e2": "Niepełny odczyt",
+  "fc18083961f52b71": "Dostępne są niektóre modele",
+  "2b6ecc8373491465": ["Osiągnięto limit ", ["limit"]],
+  "9977241166f6d901": "Dostępne teraz",
+  "8d5e528dbc9f8bd6": ["Zablokowano ", ["percent"], "%"],
+  "6fbe3421e2527dd8": "Nieznany czas odnowienia",
+  "c869bd16674a6906": ["Dostępne ", ["ready"], " · zablokowane ", ["blocked"]],
+  "c56ece1ac6850be6": ["Dane z ", ["current"], " z ", ["accounts"], " kont"],
+  "ee67c737bd70c2ea": ["Dostępne ", ["ready"], "/", ["accounts"]],
+  "c89b3fb569acc63f": ["Aktualne ", ["current"], " z ", ["accounts"]],
+  "d6139ba34dc6f626": ["Dostępne ", ["percent"], "%"],
+  "ccef55b7b4072319": [["amount"], " z ", ["capacity"], " równoważnych kont ", ["plan"]],
+  "de16fd676666f667": [["amount"], "× limit jednego konta"],
+  "306dd5e42c1a131d": "Ważone według planu",
+  "3072c40642c7d8b0": ["Aktualne ", ["current"], "/", ["accounts"]],
+  "97c571f70aed6998": "Ostatni odczyt",
+  "0f0acb687c7477c6": ["Odblokowanie ", ["time"]],
+  "5fa0a44d11531c75": "Nieznany czas odblokowania",
+  "4bf6211e5871f29b": ["Odnowienie ", ["time"]],
+  "6bbf019322d4310a": "Limit 0 USD",
+  "bb6aa9672acc773d": "Odnowienie później niż zwykle",
+  "864a3c4e018e6a72": "Niski",
+  "4c2cd9cc5b2f23ed": "Nowe zgłoszenie",
+  "bf1eaad21319e24e": "Zespół",
+  "a7fa3bb3284419c4": "Nieprzypisane",
+  "3de7263b69b43355": "Termin",
+  "d5810aafd29053ed": "Termin (RRRR-MM-DD)",
+  "d05678d8b247012c": "Użyj formatu RRRR-MM-DD.",
+  "cf52c8d1ae0fb151": "Utwórz zgłoszenie",
+  "d22b4d6374a64e2a": "Otwórz w Linear",
+  "38cff4f1fa314e4a": "Przywróć",
+  "c7c8eb6f4bc36daa": "Przenieś do kosza",
+  "9fee73fef652b246": "Komentarze",
+  "5ab814c9e0ebae6f": "Nie udało się odczytać klucza na tym iPhonie.",
+  "698594a36274e1f2": "Odłączyć Linear?",
+  "3187146c38e059e0": "Zapisany klucz API zostanie usunięty z tego iPhone’a. Zgłoszenia w Linear pozostaną bez zmian.",
+  "c7ee8e4e5e7d41c4": "Nie udało się usunąć klucza z tego iPhone’a.",
+  "06f0e4e4082f3e6c": "Połącz z Linear",
+  "d197e50c6a519900": "Użyj osobistego klucza API z dostępem do swoich zespołów. Ten iPhone przechowuje klucz w pęku kluczy i wysyła go tylko do Linear.",
+  "0ff355c5815483cf": "Osobisty klucz API",
+  "bc7ba1bd7022225f": "Pobierz klucz API Linear",
+  "cc61c0e08d01bcfe": "Wszystkie",
+  "03b512e4c91be5e8": "Odłącz Linear",
+  "bae60e3f04d27020": "Odśwież zgłoszenia",
+  "78bc05766264f863": "Moje",
+  "7b0aa21dde485b57": "Otwarte",
+  "512c0fd8ae5f4b68": "Zarchiwizowane",
+  "cd31ebcb15054d4a": "Etykieta",
+  "cff39bc1fb609322": "Sortuj",
+  "d8b98fb83ce49efb": "Ostatnio utworzone",
+  "ee52e0a89639448b": "Zbyt szybkie zużycie",
+  "5cbeab7bc06cd98b": "Odblokowanie",
+  "9119efe941b9fc8c": "Zablokowano",
   "5994784ab1680709": "Korzystanie…",
   "490557ab1227b83b": "Użyć kredytu resetu?",
   "29178d667d6088bb": "Użyj kredytu",
@@ -14673,6 +14702,19 @@
   "c5e1ebd3f229e282": "Wszystkie limity widoczne",
   "a17993c45c9a1203": ["Widoczne: ", ["visible"], " z ", ["total"]],
   "90078c14e75a9abf": "Przywróć domyślne",
+  "94cdb67e3a37baf6": "Pokaż szczegóły konta",
+  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", wykorzystano ", ["used"], "%"],
+  "97ae0f5d60afd341": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, pozostało ",
+    ["timeLeft"],
+    "% okna"
+  ],
   "ab1e5c251a7e98be": [
     "Segment ",
     ["index"],
@@ -14693,7 +14735,56 @@
     ["timeLeft"],
     "% okna"
   ],
-  "94cdb67e3a37baf6": "Pokaż szczegóły konta",
+  "9bf9b364249a5911": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
+        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
+        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
+        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    [
+      "credits",
+      "plural",
+      {
+        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
+        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
+        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
+        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
+      }
+    ]
+  ],
   "4dc2eff55b627972": [
     "Segment ",
     ["index"],
@@ -14771,13 +14862,6 @@
     " nie udało się odświeżyć limitów. Wyświetlam ostatnie znane wartości."
   ],
   "726ece0c7139ce8a": "To konto nie zgłasza już limitów w wybranych środowiskach.",
-  "3ef5c308620f2dd2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "% pozostało"
-  ],
   "1d5449700a1a967e": [
     "Resetuje",
     " ",
@@ -14785,6 +14869,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Równe tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% wykorzystano do tej pory"
   ],
   "d0c561575b60fb4c": [
     "Równe tempo: ",
@@ -14801,6 +14893,13 @@
       "v": "v"
     },
     "% puli"
+  ],
+  "3ef5c308620f2dd2": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% pozostało"
   ],
   "427c46cf712e8cb6": "Kredyty resetu",
   "46a70a34d0d8bae7": "Wszystkie limity są ukryte. Włącz wiersze ponownie w „Dostosuj limity” na stronie pełnego użycia.",
@@ -15682,68 +15781,6 @@
     },
     "% wykorzystano"
   ],
-  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", wykorzystano ", ["used"], "%"],
-  "97ae0f5d60afd341": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", wykorzystano ",
-    ["used"],
-    "%, pozostało ",
-    ["timeLeft"],
-    "% okna"
-  ],
-  "9bf9b364249a5911": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", wykorzystano ",
-    ["used"],
-    "%, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
-        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
-        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
-        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
-      }
-    ]
-  ],
-  "de9f2cc636afcbcc": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", wykorzystano ",
-    ["used"],
-    "%, ",
-    ["resetsIn"]
-  ],
-  "e5335fa1b7001d1d": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", wykorzystano ",
-    ["used"],
-    "%, ",
-    [
-      "credits",
-      "plural",
-      {
-        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
-        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
-        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
-        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
-      }
-    ]
-  ],
   "1eeeba74738311e6": "pokaż wykorzystane limity",
   "772245fdd12318ab": "paski użycia",
   "71c594e13438765f": "kierunek paska",
@@ -15756,14 +15793,6 @@
   "d3763974939986f2": "procent",
   "0f31682a17c49180": ["wykorzystano ", ["used"], "%"],
   "c7f781342da64658": ["Równe tempo: do tej pory wykorzystano ", ["elapsed"], "%"],
-  "e38451cf750023a4": [
-    "Równe tempo: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "% wykorzystano do tej pory"
-  ],
   "675ace56292fd9f2": "Filtruj według projektu",
   "291741e84bb0c0fd": "Zmieniaj rozmiar załączonych obrazów",
   "602d54948e55dfc7": "Skaluj załączone obrazy do maksymalnie 2000px na dłuższym boku. Wyłącz, aby zachować oryginalne wymiary do 10 MB; niektórzy dostawcy odrzucają zbyt duże obrazy w długich wątkach.",

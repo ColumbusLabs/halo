@@ -83,7 +83,7 @@ export function haloUsageRows(
   const quotaRows = quotas.map(({ key, accountLabel, window }) =>
     windowRow(window, now, { key, accountLabel, outdated: false }),
   );
-  if (resolved === null) return quotaRows;
+  if (resolved === null || resolved.kind === "stale") return quotaRows;
   if (resolved.kind === "instance") {
     if (limitsNotice(resolved.limits) !== null) return quotaRows;
     const outdated = haloUsageOutdated(resolved.limits.checkedAt, now);
