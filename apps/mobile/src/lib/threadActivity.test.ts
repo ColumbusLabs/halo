@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   MessageId,
   PlanId,
   RuntimeRequestId,
@@ -31,6 +32,7 @@ import {
   runningPlanStep,
   threadFeedEntryMatchesSource,
   type ThreadFeedCache,
+  type ThreadFeedDisplay,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
 } from "./threadActivity";
@@ -1556,6 +1558,76 @@ describe("buildThreadFeed", () => {
       false,
     );
     expect(providerEnded.some((entry) => entry.type === "thinking")).toBe(false);
+  });
+
+  it("counts a fold's agents beside it and keeps agents that need the user out of it", () => {
+    const child = (
+      id: string,
+      ordinal: number,
+      status: OrchestrationV2TurnItem["status"],
+    ): OrchestrationV2TurnItem => ({
+      ...base(id, "2026-06-20T00:00:03.000Z", ordinal),
+      providerTurnId: ProviderTurnId.make("provider-turn-1"),
+      status,
+      completedAt: DateTime.makeUnsafe("2026-06-20T00:00:03.000Z"),
+      type: "subagent",
+      subagentId: NodeId.make(id),
+      origin: "app_owned",
+      driver: ProviderDriverKind.make("codex"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      childThreadId: ThreadId.make(`${id}-thread`),
+      prompt: `Inspect ${id}`,
+      result: null,
+    });
+    const latestRun = {
+      runId,
+      status: "completed" as const,
+      startedAt: "2026-06-20T00:00:01.000Z",
+      completedAt: "2026-06-20T00:00:05.000Z",
+    };
+    const environmentId = EnvironmentId.make("here");
+    const present = (
+      children: ReadonlyArray<OrchestrationV2TurnItem>,
+      display: Partial<ThreadFeedDisplay>,
+    ) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed([
+          projected(userMessage(), 0),
+          projected(command("2026-06-20T00:00:02.000Z"), 1),
+          ...children.map((item, index) => projected(item, index + 2)),
+          projected(assistantMessage("2026-06-20T00:00:05.000Z"), 5),
+        ]),
+        latestRun,
+        new Set(),
+        new Set(),
+        null,
+        false,
+        undefined,
+        { toolCallVisibility: "showAll", revealedMessageId: null, ...display },
+      );
+    const done = [child("review", 2, "completed"), child("tests", 3, "completed")];
+
+    expect(present(done, {}).find((entry) => entry.type === "run-fold")).not.toHaveProperty(
+      "agents",
+    );
+    const counted = present(done, { hasSubagents: true });
+    expect(counted.map((entry) => entry.type)).toEqual(["message", "run-fold", "message"]);
+    expect(counted[1]).toMatchObject({ agents: { active: 0, total: 2 } });
+
+    const asking = present(done, {
+      hasSubagents: true,
+      environmentId,
+      childThreadInputs: [{ id: ThreadId.make("tests-thread"), environmentId }],
+    });
+    expect(
+      asking.flatMap((entry) =>
+        entry.type === "activity-group"
+          ? entry.activities.map(({ projectedItem }) => String(projectedItem.item.id))
+          : [],
+      ),
+    ).toEqual(["review", "tests"]);
+    // Nothing folds the agents now, so the sheet is reached from the end of the feed.
+    expect(asking.at(-1)).toMatchObject({ type: "run-fold", agentsOnly: true, label: "Agents" });
   });
 
   it("folds each run of a provider-native subagent thread like a normal turn", () => {

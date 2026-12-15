@@ -1,5 +1,4 @@
 import { Button } from "../../components/ui/Button";
-import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HaloCollapsibleReasoningBody } from "./ThreadFeed.halo";
 import {
@@ -563,10 +562,6 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
         }
       />
     );
-  }
-
-  if (props.activities[0]?.projectedItem.item.type === "subagent") {
-    return <ThreadSubagentGroup {...props} />;
   }
 
   const reasoningGroup = props.activities.every(

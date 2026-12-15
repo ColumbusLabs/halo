@@ -1,5 +1,5 @@
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
+import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { readAloudController } from "../read-aloud/playback";
@@ -291,6 +291,7 @@ import {
   isFeedbackRequestActivityGroup,
   isHandoffRequestActivityGroup,
   isSecretRequestActivityGroup,
+  type ThreadFeedDisplay,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
@@ -322,6 +323,7 @@ import {
   THREAD_DISCLOSURE_TRANSITION_MS,
   ThreadWorkLog,
 } from "./thread-work-log";
+import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
   haloAssistantMessageLayout,
   haloInitialFeedViewport,
@@ -479,6 +481,8 @@ export interface ThreadFeedHistoryControls {
 }
 
 export interface ThreadFeedProps {
+  readonly childThreadInputs?: ThreadFeedDisplay["childThreadInputs"];
+  readonly onOpenAgents?: (() => void) | undefined;
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
   readonly syncing?: boolean;
   /** Halo: true once the thread has received a live snapshot (not stale cache). */
@@ -2130,6 +2134,7 @@ function renderFeedEntry(
   props: Pick<
     ThreadFeedProps,
     | "environmentId"
+    | "onOpenAgents"
     | "onUseArtifactTemplate"
     | "onCiteAssistantText"
     | "skills"
@@ -2236,18 +2241,47 @@ function renderFeedEntry(
   }
 
   if (entry.type === "run-fold") {
+    const active = !entry.expanded && entry.agents?.active;
+    const count = !entry.expanded && (active || entry.agents?.total);
+    const agentsLabel = entry.agentsOnly
+      ? entry.label
+      : !count
+        ? null
+        : active
+          ? m(
+              msg`${plural({ count }, { one: part`${{ count }} active agent`, other: part`${{ count }} active agents` })}`,
+            )
+          : m(
+              msg`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`,
+            );
     return (
       <View className="flex-row items-center">
-        <RunFoldButton
-          key={entry.id}
-          entry={entry}
-          environmentId={props.environmentId}
-          threadId={props.threadId}
-          onToggle={props.onToggleTurnFold}
-          rowSizing={props.workRowSizing}
-          iconColor={iconSubtleColor}
-          pausedLabel={props.activityPauseLabel}
-        />
+        {entry.agentsOnly ? null : (
+          <RunFoldButton
+            key={entry.id}
+            entry={entry}
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            onToggle={props.onToggleTurnFold}
+            rowSizing={props.workRowSizing}
+            iconColor={iconSubtleColor}
+            pausedLabel={props.activityPauseLabel}
+          />
+        )}
+        {agentsLabel ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={m(msg`Open agents, ${{ agents: agentsLabel }}`)}
+            accessibilityHint={m(msg("Opens this turn's subagents"))}
+            onPress={props.onOpenAgents}
+            className="min-h-[44px] max-w-[52%] flex-row items-center gap-1 pl-2 active:opacity-70"
+          >
+            <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground-muted">
+              {agentsLabel}
+            </Text>
+            <SymbolView name="chevron.right" size={12} tintColor={iconSubtleColor} />
+          </Pressable>
+        ) : null}
         {props.worktreeSetup && entry.id === props.setupFoldRowId ? (
           <WorktreeSetupFoldChip
             {...props.worktreeSetup}
@@ -2967,6 +3001,15 @@ function renderFeedEntry(
     );
   }
 
+  if (entry.activities[0]?.projectedItem.item.type === "subagent") {
+    return (
+      <ThreadSubagentGroup
+        entry={entry}
+        environmentId={props.environmentId}
+        onToggle={props.onToggleWorkGroup}
+      />
+    );
+  }
   const canCollapseReasoning =
     entry.activities.length === 1 &&
     entry.activities[0]?.groupedToolDetail === true &&
@@ -3318,6 +3361,9 @@ function useThreadFeedPresentation(
       props.runlessWorkActive ?? false,
       feedCache,
       {
+        hasSubagents: props.onOpenAgents !== undefined,
+        environmentId: props.environmentId,
+        childThreadInputs: props.childThreadInputs,
         toolCallVisibility: props.toolCallVisibility ?? "showAll",
         revealedMessageId,
         activePlanStep: props.activePlanStep ?? null,
@@ -4963,7 +5009,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
     switch (entry.type) {
       case "run-fold":
-        if (entry.expanded && entry.deferredWorkItemIds?.length) return undefined;
+        if (
+          entry.agents ||
+          entry.agentsOnly ||
+          (entry.expanded && entry.deferredWorkItemIds?.length)
+        )
+          return undefined;
         return resolveThreadFeedFixedItemSize(entry.type);
       case "work-toggle":
         return entry.currentOperation && activityPauseLabel === null
@@ -5120,6 +5171,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            onOpenAgents: props.onOpenAgents,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,

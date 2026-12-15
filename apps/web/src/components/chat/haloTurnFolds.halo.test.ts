@@ -18,6 +18,7 @@ function message(
   second: number,
   endedSecond = second,
   streaming = false,
+  replyRunId = runId,
 ): TimelineEntry {
   return {
     id,
@@ -27,7 +28,7 @@ function message(
       id: MessageId.make(id),
       role,
       text: id,
-      runId: role === "user" ? null : runId,
+      runId: role === "user" ? null : replyRunId,
       createdAt: at(second),
       updatedAt: at(endedSecond),
       streaming,
@@ -212,5 +213,62 @@ describe("Halo turn folds", () => {
     expect(shown).toContain("plan");
     expect(shown).toContain("more");
     expect(shown).toContain("final");
+  });
+
+  it("keeps a finished delegated task's wake in the work it folds into", () => {
+    const wakeRunId = RunId.make("wake-1");
+    const entries: TimelineEntry[] = [
+      message("user", "user", 0),
+      {
+        id: "task",
+        kind: "event",
+        createdAt: at(1),
+        projectedItem: {
+          item: {
+            type: "subagent",
+            status: "completed",
+            runId,
+            subagentId: "task-1",
+            childThreadId: null,
+          },
+        } as never,
+      },
+      message("waiting", "assistant", 2),
+      {
+        id: "task-finished",
+        kind: "work",
+        createdAt: at(10),
+        entry: {
+          id: "task-finished",
+          createdAt: at(10),
+          runId: wakeRunId,
+          label: "Delegated task finished",
+          tone: "info",
+          itemType: "notification",
+          projectedItem: {
+            item: {
+              type: "notification",
+              status: "completed",
+              outcome: "completed",
+              source: { kind: "delegated_task", taskIds: ["task-1"] },
+              summary: 'Delegated task "Review" finished',
+            },
+          } as never,
+        },
+      },
+      message("final", "assistant", 11, 11, false, wakeRunId),
+    ];
+    const collapsed = rows(entries);
+    expect(ids(collapsed)).toEqual([
+      "user",
+      "turn-fold:turn-1",
+      "waiting",
+      "turn-fold:turn-1:reply:waiting",
+      "final",
+    ]);
+    const opened = rows(entries, {
+      expandedRunIds: new Set([RunId.make("turn-1:reply:waiting")]),
+    });
+    expect(ids(opened)).toContain("task-finished");
   });
 });
