@@ -33,6 +33,17 @@ export function haloEveryAssistantReplyEntryIds(
   );
 }
 
+/**
+ * Upstream hides a finished delegated task's wake because its turn's single fold already shows the
+ * task. Halo keeps it: the row names the task's model, and a fold split at replies can hold
+ * nothing else.
+ */
+export function haloCollapsedWakeIds(
+  _completedWakeIds: ReadonlySet<string> | undefined,
+): ReadonlyArray<string> {
+  return [];
+}
+
 /** One stretch of a fold: the reply before it, its entries, and the reply closing it. */
 interface Stretch {
   readonly after: MessageEntry | null;

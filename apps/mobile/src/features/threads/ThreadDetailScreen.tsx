@@ -88,7 +88,6 @@ import {
   presentProviderGoal,
   providerGoalControls,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
@@ -240,7 +239,7 @@ import type { ThreadChangeSummary } from "./thread-changes-summary";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { DraftKeyboardDismissSurface } from "./DraftKeyboardDismissSurface";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
-import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
+import { useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
@@ -597,8 +596,7 @@ function ThreadDetailBody(
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : "showAll";
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
-  const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
+  const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -1072,7 +1070,6 @@ function ThreadDetailBody(
     showWorkingControl ||
     commitPush !== null ||
     queuedCount > 0 ||
-    agentsSegment !== null ||
     devicePreviewCount > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
@@ -1753,6 +1750,8 @@ function ThreadDetailBody(
                     detailRef={props.selectedThreadDetailRef}
                     workspaceRoot={props.threadCwd}
                     feed={props.selectedThreadFeed}
+                    childThreadInputs={childThreadInputs}
+                    onOpenAgents={hasSubagents ? openAgents : undefined}
                     pendingHandoff={props.pendingHandoff}
                     statusLines={statusLines}
                     footer={
@@ -1974,8 +1973,6 @@ function ThreadDetailBody(
                     showScrollToEnd={showScrollToEndButton}
                     scrollToEndHasActivity={props.activeThreadBusy}
                     onScrollToEnd={handleScrollToEnd}
-                    agents={agentsSegment}
-                    onOpenAgents={openAgents}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();

@@ -13213,7 +13213,6 @@
   "a94f4f487f873c7c": "Draft",
   "79e1c2414afe8ab5": "Sends on reconnect",
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
-  "e42976095384db57": [["label"], ", ", ["summary"]],
   "ae34c537dfc5679e": "Provider-managed agent",
   "8aaa4a65ac8ecb40": "Copy error",
   "659daa565f6092db": "Copy output",

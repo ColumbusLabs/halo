@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -10,6 +12,7 @@ import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { useThreadAgentHistory } from "../../state/threadAgentHistory.halo";
+import { environmentThreadDetails } from "../../state/threads";
 import { mergeThreadAgentSource } from "./threadAgentRoster.halo";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -76,6 +79,12 @@ export function HaloNoAgentsInChat() {
 }
 
 export type HaloAgentsFilterValue = "active" | "all";
+
+/** Agents opens on Active while the current turn has agents running, otherwise on All. */
+export function useHaloAgentsFilter(target: AgentsTarget) {
+  const turn = useAtomValue(environmentThreadDetails.turnSubagentsAtom(target));
+  return useState<HaloAgentsFilterValue>((turn?.liveCount ?? 0) > 0 ? "active" : "all");
+}
 
 /** Active keeps rows that are working or hold a working nested agent. */
 export function filterHaloAgentRows<Row extends { readonly subtreeActive: boolean }>(

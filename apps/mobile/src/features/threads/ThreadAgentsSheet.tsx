@@ -6,7 +6,6 @@ import {
   subagentThreadTarget,
   type SubagentThreadTarget,
   type ThreadSubagentOverviewRow,
-  type ThreadTurnSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
 import type { SubagentWorkflowGroup } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
@@ -24,7 +23,7 @@ import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react-native";
-import { use, useState } from "react";
+import { use } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -55,8 +54,8 @@ import {
   HaloAgentsOrchestrator,
   HaloAgentsSectionLabel,
   HaloNoAgentsInChat,
+  useHaloAgentsFilter,
   useHaloThreadAgentSource,
-  type HaloAgentsFilterValue,
 } from "./ThreadAgentsSheet.halo";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useContentFitSheetDetents } from "../layout/useContentFitSheetDetents";
@@ -98,9 +97,6 @@ type ThreadAgentsSheetProps = StaticScreenProps<AgentsTarget> & {
   readonly presentation?: "sheet" | "inspector";
 };
 
-const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
-  Atom.withLabel("mobile-thread-turn-subagents:empty"),
-);
 const EMPTY_SUBAGENTS_SOURCE_ATOM = Atom.make<Pick<
   OrchestrationV2ThreadProjection,
   "runs" | "subagents"
@@ -120,14 +116,6 @@ function useMountThreadFamily(target: AgentsTarget | null, scope: "badge" | "she
     target === null
       ? NO_FAMILY_MOUNT_ATOM
       : threadFamilies.mountAtom(target.environmentId, target.threadId, scope),
-  );
-}
-
-export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnSubagents | null {
-  return useAtomValue(
-    target === null
-      ? EMPTY_TURN_SUBAGENTS_ATOM
-      : environmentThreadDetails.turnSubagentsAtom(target),
   );
 }
 
@@ -168,11 +156,8 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const messages = useMessages();
-  const turn = useThreadTurnSubagents(target);
   const sheetFit = useContentFitSheetDetents(0.5);
-  const [filter, setFilter] = useState<HaloAgentsFilterValue>(
-    (turn?.liveCount ?? 0) > 0 ? "active" : "all",
-  );
+  const [filter, setFilter] = useHaloAgentsFilter(target);
 
   useMountThreadFamily(target, "sheet");
 
