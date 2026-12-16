@@ -7,20 +7,20 @@ import * as Effect from "effect/Effect";
 
 import { antigravitySessionMeta } from "../../provider/acp/AntigravityAcpSupport.ts";
 import {
-  makeAntigravityAdapterV2,
-  type AntigravityAdapterV2RuntimeInput,
-} from "./AntigravityAdapterV2.ts";
+  makeAntigravityAdapter,
+  type AntigravityAdapterRuntimeInput,
+} from "./AntigravityAdapter.ts";
 
 const layerSession = AdapterHarness.testLayer();
 const SESSION_ID = "mock-session-1";
 const MODEL = { modelId: "gemini-test-low", name: "Gemini Test Low" };
 
-describe("AntigravityAdapterV2 Halo conversation progress", () => {
+describe("AntigravityAdapter Halo conversation progress", () => {
   it.effect("appends conversation progress and PR linking to the session system prompt", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("antigravity-halo-test");
-      const inputs: Array<AntigravityAdapterV2RuntimeInput> = [];
-      const adapter = yield* makeAntigravityAdapterV2({
+      const inputs: Array<AntigravityAdapterRuntimeInput> = [];
+      const adapter = yield* makeAntigravityAdapter({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         withProcess: (_stop, task) => task,
