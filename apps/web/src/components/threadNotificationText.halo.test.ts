@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import { haloThreadNotificationText } from "./threadNotificationText.halo";
@@ -17,6 +18,7 @@ const text = (
     statusTitle: "Thread completed",
     projectTitle: "halo",
     thread: { title, source: { lastError } },
+    m: mSource,
     ...input,
   });
 };

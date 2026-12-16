@@ -18,7 +18,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListActionRow } from "../../components/ui/ListActionRow";
-import { m } from "../../i18n/messages";
+import { m } from "../../i18n/haloMessages.halo";
 import { cn } from "../../lib/cn";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";

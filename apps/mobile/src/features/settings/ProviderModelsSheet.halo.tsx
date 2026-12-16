@@ -33,7 +33,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { SearchField } from "../../components/ui/SearchField";
 import { Sheet } from "../../components/ui/Sheet";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
-import { m as resolveMessage } from "../../i18n/messages";
+import { m as resolveMessage } from "../../i18n/haloMessages.halo";
 import { cn } from "../../lib/cn";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";

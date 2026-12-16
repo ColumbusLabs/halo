@@ -1,6 +1,6 @@
 import { NodeId, ProviderDriverKind, ThreadId, TurnItemId } from "@t3tools/contracts";
 import type { OrchestrationV2TurnItem, ServerProvider } from "@t3tools/contracts";
-import { mFallback } from "gt-react";
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import { haloDelegatedTaskId, haloDelegatedTaskLabel } from "./haloDelegatedTaskLabel.halo";
@@ -23,7 +23,7 @@ const provider = {
 } as unknown as ServerProvider;
 
 const label = (summary: string, input = task, catalog: typeof provider | null = provider) =>
-  haloDelegatedTaskLabel(notification(summary), input as never, catalog ?? undefined, mFallback);
+  haloDelegatedTaskLabel(notification(summary), input as never, catalog ?? undefined, mSource);
 
 describe("Halo delegated task labels", () => {
   it.each([

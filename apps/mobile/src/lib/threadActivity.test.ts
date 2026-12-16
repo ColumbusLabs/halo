@@ -36,7 +36,7 @@ import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
 } from "./threadActivity";
-import { m } from "../i18n/messages";
+import { m } from "../i18n/haloMessages.halo";
 
 const threadId = ThreadId.make("thread-1");
 const sourceThreadId = ThreadId.make("thread-source");

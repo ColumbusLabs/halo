@@ -17,7 +17,7 @@ import { useEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { environmentCatalog } from "../../connection/catalog";
-import { m } from "../../i18n/messages";
+import { m } from "../../i18n/haloMessages.halo";
 import { msg } from "gt-react-native";
 import type { ModelPreset } from "../../lib/modelPresets";
 import { appAtomRegistry } from "../../state/atom-registry";

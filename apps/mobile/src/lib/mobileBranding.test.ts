@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { m } from "../i18n/messages";
+import { m } from "../i18n/haloMessages.halo";
 import { resolveMobileStageLabel } from "./mobileBranding";
 
 const label = (appVariant: unknown) => {

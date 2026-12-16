@@ -5,7 +5,7 @@ import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-stat
 
 import { msg } from "gt-react";
 
-import { m } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import type { ThreadNotificationKind } from "./ThreadNotificationCoordinator.logic";
 
 const TITLE_LIMIT = 80;
@@ -43,8 +43,9 @@ export function haloThreadNotificationText(input: {
   readonly projectTitle: string | undefined;
   /** The finished thread's latest reply, read from the server since shell rows leave it out. */
   readonly reply?: string | null | undefined;
+  readonly m: MessageResolver;
 }): { readonly title: string; readonly body: string } {
-  const { kind, status, statusTitle, thread } = input;
+  const { kind, status, statusTitle, thread, m } = input;
   const detail =
     status === "failed" ? thread.source.lastError : kind === "completion" ? input.reply : null;
   // A chat can be saved with the placeholder in English or in the language it was made in.

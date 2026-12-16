@@ -1,5 +1,6 @@
 import { MessageId, RunId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
@@ -186,12 +187,15 @@ describe("Halo turn folds", () => {
   });
 
   it("reports the row that hides each entry, so find and citations open it", () => {
-    const byEntry = timelineTurnFoldRunIdsByEntryId({
-      timelineEntries: turn,
-      latestRun: null,
-      runningRunId: null,
-      isWorking: false,
-    });
+    const byEntry = timelineTurnFoldRunIdsByEntryId(
+      {
+        timelineEntries: turn,
+        latestRun: null,
+        runningRunId: null,
+        isWorking: false,
+      },
+      mSource,
+    );
     expect(
       ["read", "edit", "test", "plan", "final"].map((id) => byEntry.get(id)?.toString()),
     ).toEqual(["turn-1", "turn-1:reply:plan", "turn-1:reply:progress", undefined, undefined]);
