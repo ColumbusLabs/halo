@@ -259,9 +259,7 @@ describe("resolveThreadListStatus", () => {
         }),
       );
       const disconnected = { ...thread, connectionPhase: "reconnecting" as const };
-      expect(resolveThreadListStatus(disconnected)).toBe(
-        status === "failed" ? "failed" : "ready",
-      );
+      expect(resolveThreadListStatus(disconnected)).toBe(status === "failed" ? "failed" : "ready");
       expect(threadHasUnseenCompletion(disconnected)).toBe(threadHasUnseenCompletion(thread));
     },
   );
@@ -1088,7 +1086,9 @@ describe("buildThreadListRowItems", () => {
     ).toEqual([true, false, false]);
     expect(
       items.map((item) =>
-        item.type === "list-thread" || item.type === "list-pending" ? item.showTrailingDivider : null,
+        item.type === "list-thread" || item.type === "list-pending"
+          ? item.showTrailingDivider
+          : null,
       ),
     ).toEqual([true, true, true, false, null, false]);
   });
@@ -1733,9 +1733,7 @@ describe("thread list Woke marker", () => {
         { now: NOW },
       ),
     ).toBe(wokeAt);
-    expect(
-      resolveThreadListWokeAt({ ...thread, lastVisitedAt: wokeAt }, { now: NOW }),
-    ).toBeNull();
+    expect(resolveThreadListWokeAt({ ...thread, lastVisitedAt: wokeAt }, { now: NOW })).toBeNull();
     expect(resolveThreadListWokeAt({ ...thread, lastVisitedAt: "invalid" }, { now: NOW })).toBe(
       wokeAt,
     );
@@ -1888,7 +1886,9 @@ describe("buildThreadListRowItems row-state stamps", () => {
     expect(readyClosed.type === "list-thread" && readyClosed.canMoveUp).toBe(false);
     expect(threadListRowsAreEqual(readyOpen, readyClosed)).toBe(false);
     const settledOpen = itemsByThreadKey(open).get(`list-thread:${environmentId}:stamp-settled`)!;
-    const settledClosed = itemsByThreadKey(closed).get(`list-thread:${environmentId}:stamp-settled`)!;
+    const settledClosed = itemsByThreadKey(closed).get(
+      `list-thread:${environmentId}:stamp-settled`,
+    )!;
     expect(settledOpen.type === "list-thread" && settledOpen.canMoveUp).toBe(false);
     expect(threadListRowsAreEqual(settledOpen, settledClosed)).toBe(true);
   });

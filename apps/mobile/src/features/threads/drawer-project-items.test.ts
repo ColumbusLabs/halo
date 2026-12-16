@@ -271,9 +271,7 @@ describe("drawer project groups", () => {
         assistantMessageId: null,
       },
     });
-    const makeRow = (
-      entry: ReturnType<typeof makeThreadShellFixture>,
-    ): ThreadListThreadRow => {
+    const makeRow = (entry: ReturnType<typeof makeThreadShellFixture>): ThreadListThreadRow => {
       const base = thread(entry.id, "a") as ThreadListThreadRow;
       return { ...base, item: { ...base.item, thread: entry } };
     };
@@ -318,9 +316,7 @@ describe("drawer project groups", () => {
     const now = new Date(2026, 11, 9, 8, 30);
     const yesterday = new Date(2026, 11, 8, 20, 51).toISOString();
     const today = new Date(2026, 11, 9, 8, 0).toISOString();
-    const makeRow = (
-      entry: ReturnType<typeof makeThreadShellFixture>,
-    ): ThreadListThreadRow => {
+    const makeRow = (entry: ReturnType<typeof makeThreadShellFixture>): ThreadListThreadRow => {
       const base = thread(entry.id, "a") as ThreadListThreadRow;
       return { ...base, item: { ...base.item, thread: entry } };
     };

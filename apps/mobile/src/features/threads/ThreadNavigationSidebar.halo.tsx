@@ -40,11 +40,7 @@ import {
 } from "./liveAgentRows.halo";
 import { ThreadListShowMoreRow } from "./thread-list-items";
 import type { SidebarListItem } from "./ThreadNavigationSidebar";
-import {
-  isThreadListRowItem,
-  threadListRowsAreEqual,
-  type ThreadListRowItem,
-} from "./threadList";
+import { isThreadListRowItem, threadListRowsAreEqual, type ThreadListRowItem } from "./threadList";
 import { useDrawerHistory } from "./use-drawer-history";
 
 export interface HaloThreadNavigationSidebarProps {

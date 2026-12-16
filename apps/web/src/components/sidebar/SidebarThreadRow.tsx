@@ -856,11 +856,7 @@ export function ThreadTopStatusLabel(props: {
         : null;
   return (
     <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-      <TopStatusIcon
-        icon={topStatus.icon}
-        className="size-3.5"
-        workingColor={props.workingColor}
-      />
+      <TopStatusIcon icon={topStatus.icon} className="size-3.5" workingColor={props.workingColor} />
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
