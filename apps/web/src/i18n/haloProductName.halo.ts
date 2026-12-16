@@ -1,5 +1,5 @@
 import { haloProductName } from "@t3tools/shared/haloProductName";
-import { getI18nCache, getI18nConfig } from "gt-i18n/internal";
+import { getI18nCache, getI18nConfig, hashContent, type CreateGTParams } from "gt-i18n/internal";
 import { keepBareKeys, wording } from "virtual:halo-english-wording";
 
 import { rewriteHaloCatalogEntry, type HaloCatalog } from "./haloCatalogRewrite.halo";
@@ -21,6 +21,14 @@ export function isHaloApp(): boolean {
 }
 
 const keepBare = new Set(keepBareKeys);
+
+type LookupTranslation = CreateGTParams["lookupTranslation"];
+
+/** Halo's English entry for a message, or none where Halo's English is the source. */
+export const haloEnglishLookup: LookupTranslation = (tree, options) =>
+  (wording as Record<string, ReturnType<LookupTranslation>>)[
+    options.$_hash ?? hashContent(tree, options)
+  ];
 
 /** Wraps GT's catalog loader so every translation names the product Halo. */
 export function haloCatalogLoader(load: (locale: string) => Promise<unknown>) {
