@@ -1,4 +1,4 @@
-import { getMessages, msg, plural, part, T, useGT, useMessages, Var } from "gt-react";
+import { getMessages, msg, plural, part, setLocale, T, useGT, useMessages, Var } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -81,6 +81,8 @@ it("covers messages resolved outside React under the app's provider", async () =
     { locale: false },
   );
 
+  // The previous case leaves GT on German.
+  await setLocale("en");
   const m = await getMessages();
   await vi.waitFor(() =>
     expect(m(SPAWN)).toBe("Leave blank to let Halo spawn the server when needed."),
