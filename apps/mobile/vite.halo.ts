@@ -8,7 +8,7 @@ export const haloSkippedUpstreamTests = [
   "src/features/settings/SettingsServerControlsRouteScreen.test.tsx",
   "src/features/threads/new-task-flow-provider.test.tsx",
   "src/features/threads/pending-thread-feed.test.ts",
-  "src/features/threads/threadListV2.test.ts",
+  "src/features/threads/threadList.test.ts",
   "src/lib/composerChipPresentation.test.ts",
   "src/lib/filePreview.test.ts",
   "src/lib/layout.test.ts",

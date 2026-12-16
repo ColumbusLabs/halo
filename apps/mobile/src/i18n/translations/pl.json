@@ -4230,7 +4230,6 @@
     ]
   ],
   "864a3c4e018e6a72": "Niski",
-  "864a3c4e018e6a72": "Niski",
   "4c2cd9cc5b2f23ed": "Nowe zgłoszenie",
   "bf1eaad21319e24e": "Zespół",
   "a7fa3bb3284419c4": "Nieprzypisane",
@@ -4741,10 +4740,12 @@
     ["organization"],
     " nie pozwala na polecenia układu worktree projektów."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Przygotowuj kontekst, gdy agent pracuje z ",
     ["providers"],
-    ". W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
+    ". W przypadku ",
+    ["openCode"],
+    " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez T3 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
   ],
   "5d32a2f2dc3fa825": "Użyj domyślnych",
   "9166fb07e13f1ba7": "Gdy wrócisz",
@@ -14101,7 +14102,10 @@
     ]
   ],
   "459009ee894ad8b1": "Przeciągnij, aby zmienić kolejność, przypiąć lub oznaczyć jako ukończone. Zmiany zostaną zapisane po upuszczeniu.",
-  "f23bdd9e60895d3b": ["Otwórz subagenta ", ["label"]],
+  "9a471246c0b75e69": "Podagenci",
+  "9aea90dd2673afd1": "Zmień wysokość danych wyjściowych polecenia",
+  "a97a2bca7216d622": "Otwórz zatwierdzenie",
+  "820ab9da43259b4a": "Otwórz pytanie",
   "c3ae82e703d6e80b": "Nic nie działa w tle.",
   "6937624a3afa6ea8": "Working tree",
   "2651557f52f7101f": "Turn changes",
@@ -15201,18 +15205,7 @@
       }
     ]
   ],
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["shown"], " wątki z pull requestem"],
-        "many": [["shown"], " wątków z pull requestem"],
-        "one": [["shown"], " wątek z pull requestem"],
-        "other": [["shown"], " wątku z pull requestem"]
-      }
-    ]
-  ],
+  "5ca008b1629ffacb": ["Pull requesty: ", ["count"]],
   "3e9a8eef15d24479": "Pokazuje wątki grupy.",
   "5de57696f3ecc2e5": "Ukrywa wątki grupy.",
   "1055bdbfa8f7525f": "Wątki z grupy są wyświetlane razem, także z różnych projektów i komputerów.",

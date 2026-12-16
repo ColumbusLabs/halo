@@ -2,7 +2,7 @@ import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { HomeProjectScope } from "../home/homeThreadList";
-import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "./threadListV2";
+import type { ThreadListRowItem, ThreadListThreadRow } from "./threadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import {
   chronologicalDrawerItems,
@@ -27,7 +27,7 @@ const thread = (
   pinned = false,
 ) =>
   ({
-    type: "v2-thread",
+    type: "list-thread",
     key,
     item: {
       pinned,
@@ -37,13 +37,13 @@ const thread = (
         updatedAt,
       }),
     },
-  }) as ThreadListV2ListItem;
-const pending = (key: string, projectId: string): ThreadListV2ListItem =>
+  }) as ThreadListRowItem;
+const pending = (key: string, projectId: string): ThreadListRowItem =>
   ({
-    type: "v2-pending",
+    type: "list-pending",
     key,
     pendingTask: { environmentId, projectId: ProjectId.make(projectId) },
-  }) as ThreadListV2ListItem;
+  }) as ThreadListRowItem;
 
 const chronoKeys = (rows: ReturnType<typeof drawerProjectItems>) =>
   rows.flatMap((row) => (row.type === "drawer-chrono-thread" ? [row.item.key] : []));
@@ -208,7 +208,7 @@ describe("drawer project groups", () => {
       ...project("scratch", ["scratch"]),
       representative: { isScratch: true },
     } as HomeProjectScope;
-    const done = thread("done", "a") as ThreadListV2ThreadListItem;
+    const done = thread("done", "a") as ThreadListThreadRow;
     const historyRow = { ...done, item: { ...done.item, variant: "slim" as const } };
     const items = [thread("project-chat", "a"), thread("standalone-chat", "scratch"), historyRow];
     const history = {
@@ -271,10 +271,8 @@ describe("drawer project groups", () => {
         assistantMessageId: null,
       },
     });
-    const makeRow = (
-      entry: ReturnType<typeof makeThreadShellFixture>,
-    ): ThreadListV2ThreadListItem => {
-      const base = thread(entry.id, "a") as ThreadListV2ThreadListItem;
+    const makeRow = (entry: ReturnType<typeof makeThreadShellFixture>): ThreadListThreadRow => {
+      const base = thread(entry.id, "a") as ThreadListThreadRow;
       return { ...base, item: { ...base.item, thread: entry } };
     };
     const needsInput = makeRow(
@@ -284,7 +282,7 @@ describe("drawer project groups", () => {
       makeThreadShellFixture({ id: ThreadId.make("working"), remoteWorking: true }),
     );
     const idle = thread("idle", "b", today);
-    const keys = (resultRow: ThreadListV2ThreadListItem, collapsed?: ReadonlySet<string>) =>
+    const keys = (resultRow: ThreadListThreadRow, collapsed?: ReadonlySet<string>) =>
       chronologicalDrawerItems([idle, working, resultRow, needsInput], now, true, collapsed).map(
         (row) => row.key,
       );
@@ -318,10 +316,8 @@ describe("drawer project groups", () => {
     const now = new Date(2026, 11, 9, 8, 30);
     const yesterday = new Date(2026, 11, 8, 20, 51).toISOString();
     const today = new Date(2026, 11, 9, 8, 0).toISOString();
-    const makeRow = (
-      entry: ReturnType<typeof makeThreadShellFixture>,
-    ): ThreadListV2ThreadListItem => {
-      const base = thread(entry.id, "a") as ThreadListV2ThreadListItem;
+    const makeRow = (entry: ReturnType<typeof makeThreadShellFixture>): ThreadListThreadRow => {
+      const base = thread(entry.id, "a") as ThreadListThreadRow;
       return { ...base, item: { ...base.item, thread: entry } };
     };
     const defaultWithOldPlan = makeRow(
@@ -451,7 +447,7 @@ describe("drawer project groups", () => {
     ).toEqual(["drawer-section:pinned", "drawer-date:today", "drawer-chrono:new"]);
     const unpinned = {
       ...pinnedChat,
-      item: { ...(pinnedChat as ThreadListV2ThreadListItem).item, pinned: false },
+      item: { ...(pinnedChat as ThreadListThreadRow).item, pinned: false },
     };
     expect(chronologicalDrawerItems([items[0]!, unpinned], now).map((row) => row.key)).toEqual([
       "drawer-date:today",
@@ -624,7 +620,7 @@ describe("drawer project groups", () => {
     expect(drawerDateBucket(1e16, now)).toEqual({ kind: "older" });
 
     const createdOnly = {
-      type: "v2-thread",
+      type: "list-thread",
       key: "created-only",
       item: {
         thread: {
@@ -634,9 +630,9 @@ describe("drawer project groups", () => {
           createdAt: new Date(2026, 11, 5, 10, 0).toISOString(),
         },
       },
-    } as ThreadListV2ListItem;
+    } as ThreadListRowItem;
     const undated = {
-      type: "v2-thread",
+      type: "list-thread",
       key: "undated",
       item: {
         thread: {
@@ -646,7 +642,7 @@ describe("drawer project groups", () => {
           createdAt: "also-invalid",
         },
       },
-    } as ThreadListV2ListItem;
+    } as ThreadListRowItem;
 
     const rows = chronologicalDrawerItems([undated, createdOnly], now);
     expect(rows.map((row) => row.key)).toEqual([

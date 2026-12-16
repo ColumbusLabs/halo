@@ -6,7 +6,7 @@ import {
 import type { HomeProjectScope } from "../home/homeThreadList";
 import type { ResolvedHomeListOptions } from "../home/home-list-options";
 import { scopedProjectKey } from "../../lib/scopedEntities";
-import type { ThreadListV2ListItem } from "./threadListV2";
+import type { ThreadListRowItem } from "./threadList";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   hasUnseenCompletion,
@@ -22,8 +22,8 @@ export function drawerListOptions(
 }
 
 export type ProjectThread = Extract<
-  ThreadListV2ListItem,
-  { readonly type: "v2-thread" | "v2-pending" }
+  ThreadListRowItem,
+  { readonly type: "list-thread" | "list-pending" }
 >;
 
 export type DrawerDateBucket =
@@ -81,15 +81,15 @@ export function showDrawerProjectGroups(enabled: boolean, searchQuery: string): 
   return enabled && searchQuery.trim().length === 0;
 }
 
-function threadOf(item: ThreadListV2ListItem) {
-  return item.type === "v2-thread"
+function threadOf(item: ThreadListRowItem) {
+  return item.type === "list-thread"
     ? item.item.thread
-    : item.type === "v2-pending"
+    : item.type === "list-pending"
       ? item.pendingTask
       : null;
 }
 
-function threadActivityTimestamp(item: Extract<ProjectThread, { readonly type: "v2-thread" }>) {
+function threadActivityTimestamp(item: Extract<ProjectThread, { readonly type: "list-thread" }>) {
   return (
     toSortableTimestamp(resolveThreadActivityTimestamp(item.item.thread) ?? undefined) ??
     toSortableTimestamp(item.item.thread.createdAt) ??
@@ -97,8 +97,8 @@ function threadActivityTimestamp(item: Extract<ProjectThread, { readonly type: "
   );
 }
 
-export function isDrawerHistoryThread(item: ThreadListV2ListItem): boolean {
-  return item.type === "v2-thread" && item.item.variant === "slim" && !item.item.snoozed;
+export function isDrawerHistoryThread(item: ThreadListRowItem): boolean {
+  return item.type === "list-thread" && item.item.variant === "slim" && !item.item.snoozed;
 }
 
 export interface DrawerHistory {
@@ -109,8 +109,8 @@ export interface DrawerHistory {
 }
 
 /** A pinned chat leaves its project and date for the drawer's Pinned section until unpinned. */
-function isPinnedChat(item: ThreadListV2ListItem): boolean {
-  return item.type === "v2-thread" && item.item.pinned;
+function isPinnedChat(item: ThreadListRowItem): boolean {
+  return item.type === "list-thread" && item.item.pinned;
 }
 
 function chronoRow(item: ProjectThread): DrawerProjectItem {
@@ -124,7 +124,7 @@ function sortProjectThreads(items: ReadonlyArray<ProjectThread>): ProjectThread[
     [];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]!;
-    if (item.type === "v2-pending") {
+    if (item.type === "list-pending") {
       pending.push(item);
       continue;
     }
@@ -173,7 +173,7 @@ function sectionChatRows(
 /** Project copies are separate list rows so even expanded projects remain virtualized. */
 export function drawerProjectItems(
   scopes: ReadonlyArray<HomeProjectScope>,
-  listItems: ReadonlyArray<ThreadListV2ListItem>,
+  listItems: ReadonlyArray<ThreadListRowItem>,
   expanded: ReadonlySet<string>,
   showAll: ReadonlySet<string> = new Set(),
   keepVisible: (item: ProjectThread) => boolean = () => false,
@@ -323,7 +323,7 @@ function bucketKey(bucket: DrawerDateBucket) {
 }
 
 function drawerAttentionRank(
-  item: Extract<ProjectThread, { readonly type: "v2-thread" }>,
+  item: Extract<ProjectThread, { readonly type: "list-thread" }>,
 ): number | null {
   const thread = item.item.thread;
   const status = resolveThreadListRowStatus(thread);
@@ -343,7 +343,7 @@ function drawerAttentionRank(
 }
 
 export function chronologicalDrawerItems(
-  listItems: ReadonlyArray<ThreadListV2ListItem>,
+  listItems: ReadonlyArray<ThreadListRowItem>,
   now: Date,
   prioritize = false,
   collapsed: ReadonlySet<string> = new Set(),
@@ -356,11 +356,11 @@ export function chronologicalDrawerItems(
     [];
   const dated: { readonly item: ProjectThread; readonly at: number }[] = [];
   for (const item of listItems) {
-    if (item.type === "v2-pending") {
+    if (item.type === "list-pending") {
       if (prioritize) priority.push({ item, rank: 3, at: 0 });
       else pending.push(item);
     }
-    if (item.type !== "v2-thread") continue;
+    if (item.type !== "list-thread") continue;
     if (isPinnedChat(item)) {
       pinned.push(item);
       continue;

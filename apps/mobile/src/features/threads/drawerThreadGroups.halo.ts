@@ -6,7 +6,7 @@ import {
 import type { ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
-import { buildThreadListV2Items, type ThreadListV2Item } from "./threadListV2";
+import { buildThreadListItems, type ThreadListItem } from "./threadList";
 
 const SECTIONS: readonly ThreadListSection[] = [
   "pinned",
@@ -30,7 +30,7 @@ export function expandedThreadGroupKeys(
   return toggled;
 }
 
-function ungrouped(item: ThreadListV2Item): ThreadListV2Item {
+function ungrouped(item: ThreadListItem): ThreadListItem {
   if (item.outline === undefined && !item.groupEnd && !item.groupActive) return item;
   return { ...item, outline: undefined, groupEnd: false, groupActive: false };
 }
@@ -40,11 +40,11 @@ function ungrouped(item: ThreadListV2Item): ThreadListV2Item {
  * heading has no place, so there no group hides its chats and each chat is its own row.
  */
 export function buildDrawerThreadListV2Items(
-  input: Parameters<typeof buildThreadListV2Items>[0] & { readonly flatThreadGroups?: boolean },
+  input: Parameters<typeof buildThreadListItems>[0] & { readonly flatThreadGroups?: boolean },
 ) {
   const { flatThreadGroups, ...layoutInput } = input;
-  if (!flatThreadGroups) return buildThreadListV2Items(layoutInput);
-  const layout = buildThreadListV2Items({
+  if (!flatThreadGroups) return buildThreadListItems(layoutInput);
+  const layout = buildThreadListItems({
     ...layoutInput,
     toggledGroupKeys: expandedThreadGroupKeys(layoutInput.threads),
   });

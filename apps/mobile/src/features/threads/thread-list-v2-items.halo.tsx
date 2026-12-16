@@ -1,4 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { SidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout";
 import {
   DEFAULT_THREAD_SWIPES,
   hasDefaultThreadSwipes,
@@ -16,13 +17,41 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { LiveActivityDots } from "./live-activity-dots";
 import { modelAccentColor } from "./model-preset-switcher";
 import { QueuedMessageIcon } from "./queued-message-icon";
-import { selectedThreadRowColors } from "./thread-list-v2-row-appearance";
+import { selectedThreadRowColors } from "./thread-list-row-appearance";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
 
 type Gt = ReturnType<typeof useGT>;
 
 /** Draft and queued rows match thread rows, which carry no project favicon. */
-export const HALO_PENDING_ROW_SHOWS_PROJECT_ICON: boolean = false;
+const HALO_PENDING_ROW_SHOWS_PROJECT_ICON: boolean = false;
+
+/** Drops the project icon from a pending row's layout, so its lines don't indent for it either. */
+export function haloPendingRowLayout(layout: SidebarRowLayout): SidebarRowLayout {
+  if (HALO_PENDING_ROW_SHOWS_PROJECT_ICON) return layout;
+  const withoutIcon = (tokens: SidebarRowLayout["top"]) =>
+    tokens.filter((token) => token.id !== "projectIcon");
+  return {
+    ...layout,
+    top: withoutIcon(layout.top),
+    middle: withoutIcon(layout.middle),
+    bottom: withoutIcon(layout.bottom),
+  };
+}
+
+/** The phone drawer's date list names a pending row's project under its lines. */
+export function HaloPendingRowContext(props: {
+  readonly context: string;
+  readonly tone: { readonly icon: string; readonly text: string };
+}) {
+  return (
+    <View className="mt-1 flex-row items-center gap-1">
+      <SymbolView name="folder" size={12} tintColorClassName={props.tone.icon} />
+      <Text className={cn("shrink text-xs", props.tone.text)} numberOfLines={1}>
+        {props.context}
+      </Text>
+    </View>
+  );
+}
 
 const HALO_PHONE_DRAWER_SWIPES: ThreadSwipePreferences = {
   full: "settle",
