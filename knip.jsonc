@@ -216,12 +216,7 @@
     },
     "packages/shared": {
       "includeEntryExports": true,
-      // Halo's mobile Usage tab keeps its own cards; upstream's mobile ledger reads the ledger copy.
-      "ignoreIssues": {
-        "src/mobileTheme.ts": ["exports"],
-        "src/usageLimitLedger.ts": ["exports"],
-        "src/usageLimitsCopy.ts": ["exports"],
-      },
+      "ignoreIssues": { "src/mobileTheme.ts": ["exports"] },
     },
   },
 }
