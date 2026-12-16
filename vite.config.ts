@@ -928,7 +928,7 @@ export default defineConfig({
           "apps/mobile/src/features/threads/ThreadFeed.tsx",
           "apps/mobile/src/features/threads/ThreadQueueControl.tsx",
           "apps/mobile/src/features/review/ReviewCommentCard.tsx",
-          "apps/mobile/src/features/threads/thread-list-v2-items.tsx",
+          "apps/mobile/src/features/threads/thread-list-items.tsx",
           // Model colors arrive as runtime hex values, adjusted per theme for contrast.
           "apps/mobile/src/features/threads/live-activity-dots.tsx",
           "apps/mobile/src/components/ComposerModelControl.tsx",

@@ -13,11 +13,11 @@ import {
 import type { HomeProjectScope } from "../home/homeThreadList";
 import { isDrawerHistoryThread, type DrawerHistory } from "./drawer-project-items";
 import {
-  THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
-  THREAD_LIST_V2_SETTLED_PAGE_COUNT,
-  type ThreadListV2ListItem,
-  type ThreadListV2ThreadListItem,
-} from "./threadListV2";
+  THREAD_LIST_SETTLED_INITIAL_COUNT,
+  THREAD_LIST_SETTLED_PAGE_COUNT,
+  type ThreadListRowItem,
+  type ThreadListThreadRow,
+} from "./threadList";
 
 export function useDrawerHistory(input: {
   readonly visible: boolean;
@@ -25,7 +25,7 @@ export function useDrawerHistory(input: {
   readonly expandedProjects: ReadonlySet<string>;
   readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly threads: readonly EnvironmentThreadShell[];
-  readonly items: readonly ThreadListV2ListItem[];
+  readonly items: readonly ThreadListRowItem[];
   readonly catalog: ReturnType<typeof useOlderSettledShelf>["environments"];
 }) {
   const [open, setOpen] = useState<{ readonly key: string; readonly limit: number } | null>(null);
@@ -51,10 +51,10 @@ export function useDrawerHistory(input: {
       ),
     ),
   );
-  const localRows = new Map<string, ThreadListV2ThreadListItem[]>();
+  const localRows = new Map<string, ThreadListThreadRow[]>();
   const threadsByScope = new Map<string, EnvironmentThreadShell[]>();
   for (const item of input.items) {
-    if (item.type !== "v2-thread" || !isDrawerHistoryThread(item)) continue;
+    if (item.type !== "list-thread" || !isDrawerHistoryThread(item)) continue;
     const { environmentId, projectId } = item.item.thread;
     const key = scopeByProject.get(scopedProjectKey(environmentId, projectId));
     if (key === undefined) continue;
@@ -97,7 +97,7 @@ export function useDrawerHistory(input: {
     history,
     toggle: (key: string) =>
       setOpen((current) =>
-        current?.key === key ? null : { key, limit: THREAD_LIST_V2_SETTLED_INITIAL_COUNT },
+        current?.key === key ? null : { key, limit: THREAD_LIST_SETTLED_INITIAL_COUNT },
       ),
     close: (key: string) => setOpen((current) => (current?.key === key ? null : current)),
     showMore: () =>
@@ -106,7 +106,7 @@ export function useDrawerHistory(input: {
           (current) =>
             current && {
               ...current,
-              limit: current.limit + THREAD_LIST_V2_SETTLED_PAGE_COUNT,
+              limit: current.limit + THREAD_LIST_SETTLED_PAGE_COUNT,
             },
         ),
       ),

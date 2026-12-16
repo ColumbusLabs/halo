@@ -38,13 +38,13 @@ import {
   withLiveAgentRows,
   type LiveAgentListItem,
 } from "./liveAgentRows.halo";
-import { ThreadListV2ShowMoreRow } from "./thread-list-v2-items";
+import { ThreadListShowMoreRow } from "./thread-list-items";
 import type { SidebarListItem } from "./ThreadNavigationSidebar";
 import {
-  isThreadListV2ListItem,
-  threadListV2ListItemsAreEqual,
-  type ThreadListV2ListItem,
-} from "./threadListV2";
+  isThreadListRowItem,
+  threadListRowsAreEqual,
+  type ThreadListRowItem,
+} from "./threadList";
 import { useDrawerHistory } from "./use-drawer-history";
 
 export interface HaloThreadNavigationSidebarProps {
@@ -200,7 +200,7 @@ function drawerItemsAreEqual(previous: HaloSidebarListItem, item: HaloSidebarLis
     (previous.type === "drawer-project-thread" && item.type === "drawer-project-thread") ||
     (previous.type === "drawer-chrono-thread" && item.type === "drawer-chrono-thread")
   ) {
-    return previous.key === item.key && threadListV2ListItemsAreEqual(previous.item, item.item);
+    return previous.key === item.key && threadListRowsAreEqual(previous.item, item.item);
   }
   if (
     (previous.type === "drawer-section-label" && item.type === "drawer-section-label") ||
@@ -239,7 +239,7 @@ function drawerItemsAreEqual(previous: HaloSidebarListItem, item: HaloSidebarLis
 export function useHaloThreadNavigationDrawer(input: {
   readonly props: HaloSidebarHostProps;
   readonly listItems: readonly SidebarListItem[];
-  readonly threadListV2Items: readonly ThreadListV2ListItem[];
+  readonly threadListItems: readonly ThreadListRowItem[];
   readonly maintainVisibleContentPosition: {
     readonly data: true;
     readonly size: true;
@@ -261,7 +261,7 @@ export function useHaloThreadNavigationDrawer(input: {
   readonly projectTitleByProjectKey: ReadonlyMap<string, string>;
   readonly environmentLabelsById: ReadonlyMap<EnvironmentId, string>;
 }) {
-  const { props, listItems, threadListV2Items, maintainVisibleContentPosition, now } = input;
+  const { props, listItems, threadListItems, maintainVisibleContentPosition, now } = input;
   const gt = useGT();
   const locale = useLocale();
   const navigation = useNavigation();
@@ -308,19 +308,19 @@ export function useHaloThreadNavigationDrawer(input: {
     expandedProjects,
     settlementEnvironmentIds: input.settlementEnvironmentIds,
     threads: input.launchingThreads,
-    items: threadListV2Items,
+    items: threadListItems,
     catalog: input.olderSettledCatalog,
   });
 
-  const isSelectedChat = (item: ThreadListV2ListItem) =>
-    item.type === "v2-thread" &&
+  const isSelectedChat = (item: ThreadListRowItem) =>
+    item.type === "list-thread" &&
     scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) ===
       input.selectedThreadKey;
   let items: readonly HaloSidebarListItem[] = listItems;
   if (showProjects) {
     items = drawerProjectItems(
       drawerScopes,
-      threadListV2Items,
+      threadListItems,
       expandedProjects,
       showAll,
       isSelectedChat,
@@ -329,16 +329,16 @@ export function useHaloThreadNavigationDrawer(input: {
   } else if (browseDrawer) {
     items = [
       ...chronologicalDrawerItems(
-        threadListV2Items,
+        threadListItems,
         new Date(now),
         organization === "priority",
         collapsedDrawerSections,
         showAll,
         isSelectedChat,
       ),
-      ...threadListV2Items.filter(
+      ...threadListItems.filter(
         (item) =>
-          item.type === "v2-snoozed-shelf" || (item.type === "v2-thread" && item.item.snoozed),
+          item.type === "list-snoozed-shelf" || (item.type === "list-thread" && item.item.snoozed),
       ),
     ];
   }
@@ -346,10 +346,10 @@ export function useHaloThreadNavigationDrawer(input: {
   const liveAgents = useLiveAgentRows(props.visible && phoneDrawer && browseDrawer);
   items = withLiveAgentRows(items, liveAgents, (item) => {
     const thread =
-      item.type === "v2-thread"
+      item.type === "list-thread"
         ? item
         : (item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread") &&
-            item.item.type === "v2-thread"
+            item.item.type === "list-thread"
           ? item.item
           : null;
     if (thread === null) return null;
@@ -364,11 +364,11 @@ export function useHaloThreadNavigationDrawer(input: {
     ? items.flatMap((item) =>
         item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread"
           ? [item.item]
-          : isThreadListV2ListItem(item)
+          : isThreadListRowItem(item)
             ? [item]
             : [],
       )
-    : threadListV2Items;
+    : threadListItems;
 
   const { canPin, togglePin } = useProjectPin();
   const dateBucketLabel = (bucket: DrawerDateBucket) => {
@@ -663,7 +663,7 @@ export function useHaloThreadNavigationDrawer(input: {
       case "drawer-history-more":
         return (
           <View className="pl-7">
-            <ThreadListV2ShowMoreRow
+            <ThreadListShowMoreRow
               pane="sidebar"
               phoneDrawer={phoneDrawer}
               hiddenCount={item.hiddenCount}

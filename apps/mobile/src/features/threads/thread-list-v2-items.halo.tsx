@@ -17,13 +17,13 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { LiveActivityDots } from "./live-activity-dots";
 import { modelAccentColor } from "./model-preset-switcher";
 import { QueuedMessageIcon } from "./queued-message-icon";
-import { selectedThreadRowColors } from "./thread-list-v2-row-appearance";
+import { selectedThreadRowColors } from "./thread-list-row-appearance";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
 
 type Gt = ReturnType<typeof useGT>;
 
 /** Draft and queued rows match thread rows, which carry no project favicon. */
-export const HALO_PENDING_ROW_SHOWS_PROJECT_ICON: boolean = false;
+const HALO_PENDING_ROW_SHOWS_PROJECT_ICON: boolean = false;
 
 /** Drops the project icon from a pending row's layout, so its lines don't indent for it either. */
 export function haloPendingRowLayout(layout: SidebarRowLayout): SidebarRowLayout {

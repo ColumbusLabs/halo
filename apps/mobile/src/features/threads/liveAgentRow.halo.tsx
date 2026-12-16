@@ -16,7 +16,7 @@ import {
   type LiveAgentListItem,
 } from "./liveAgentRows.halo";
 import { modelAccentColor } from "./model-preset-switcher";
-import { threadRowStatusLabel } from "./thread-list-v2-items";
+import { threadRowStatusLabel } from "./thread-list-items";
 import { ThreadRowStatusIcon } from "./thread-list-v2-items.halo";
 
 const NO_LIVE_AGENTS_ATOM = Atom.make(NO_LIVE_AGENTS);
