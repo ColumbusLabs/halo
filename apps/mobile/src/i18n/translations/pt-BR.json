@@ -4103,7 +4103,6 @@
     ]
   ],
   "864a3c4e018e6a72": "Baixa",
-  "864a3c4e018e6a72": "Baixa",
   "4c2cd9cc5b2f23ed": "Nova tarefa",
   "bf1eaad21319e24e": "Equipe",
   "a7fa3bb3284419c4": "Sem responsável",
@@ -13068,7 +13067,10 @@
     ]
   ],
   "459009ee894ad8b1": "Arraste para reordenar, fixar ou marcar como concluída. As alterações são salvas ao soltar.",
-  "f23bdd9e60895d3b": ["Abrir subagente ", ["label"]],
+  "9a471246c0b75e69": "Subagentes",
+  "9aea90dd2673afd1": "Ajustar a altura da saída do comando",
+  "a97a2bca7216d622": "Abrir aprovação",
+  "820ab9da43259b4a": "Abrir pergunta",
   "c3ae82e703d6e80b": "Nada em execução em segundo plano.",
   "6937624a3afa6ea8": "Árvore de trabalho",
   "2651557f52f7101f": "Alterações do turno",

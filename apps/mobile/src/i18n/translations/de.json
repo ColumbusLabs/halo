@@ -4086,7 +4086,6 @@
     ]
   ],
   "864a3c4e018e6a72": "Niedrig",
-  "864a3c4e018e6a72": "Niedrig",
   "4c2cd9cc5b2f23ed": "Neues Ticket",
   "bf1eaad21319e24e": "Team",
   "a7fa3bb3284419c4": "Nicht zugewiesen",
@@ -13100,7 +13099,10 @@
     ]
   ],
   "459009ee894ad8b1": "Zum Sortieren, Anheften oder Markieren als erledigt ziehen. Änderungen werden beim Loslassen gespeichert.",
-  "f23bdd9e60895d3b": ["Subagent ", ["label"], " öffnen"],
+  "9a471246c0b75e69": "Subagenten",
+  "9aea90dd2673afd1": "Höhe der Befehlsausgabe ändern",
+  "a97a2bca7216d622": "Genehmigung öffnen",
+  "820ab9da43259b4a": "Frage öffnen",
   "c3ae82e703d6e80b": "Im Hintergrund läuft nichts.",
   "6937624a3afa6ea8": "Arbeitsverzeichnis",
   "2651557f52f7101f": "Änderungen der Runde",

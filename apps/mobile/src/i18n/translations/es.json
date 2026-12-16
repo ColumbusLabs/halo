@@ -4109,7 +4109,6 @@
     ]
   ],
   "864a3c4e018e6a72": "Baja",
-  "864a3c4e018e6a72": "Baja",
   "4c2cd9cc5b2f23ed": "Nueva incidencia",
   "bf1eaad21319e24e": "Equipo",
   "a7fa3bb3284419c4": "Sin asignar",
@@ -13067,7 +13066,10 @@
     ]
   ],
   "459009ee894ad8b1": "Arrastra para reordenar, fijar o marcar como finalizada. Los cambios se guardan al soltar.",
-  "f23bdd9e60895d3b": ["Abrir el subagente ", ["label"]],
+  "9a471246c0b75e69": "Subagentes",
+  "9aea90dd2673afd1": "Ajustar la altura de la salida del comando",
+  "a97a2bca7216d622": "Abrir aprobación",
+  "820ab9da43259b4a": "Abrir pregunta",
   "c3ae82e703d6e80b": "No hay nada ejecutándose en segundo plano.",
   "6937624a3afa6ea8": "Árbol de trabajo",
   "2651557f52f7101f": "Cambios del turno",

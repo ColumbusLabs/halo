@@ -12853,7 +12853,10 @@
     ]
   ],
   "459009ee894ad8b1": "Drag to reorder, pin, or mark done. Changes save when you drop.",
-  "f23bdd9e60895d3b": ["Open subagent ", ["label"]],
+  "9a471246c0b75e69": "Subagents",
+  "9aea90dd2673afd1": "Resize command output",
+  "a97a2bca7216d622": "Open approval",
+  "820ab9da43259b4a": "Open question",
   "c3ae82e703d6e80b": "Nothing running in the background.",
   "6937624a3afa6ea8": "Working tree",
   "2651557f52f7101f": "Turn changes",
