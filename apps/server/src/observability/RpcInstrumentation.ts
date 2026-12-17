@@ -122,6 +122,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.haloMacAgentGetConfig]: "server",
   [WS_METHODS.haloMacAgentGetStatus]: "server",
   [WS_METHODS.haloMacAgentAction]: "server",
+  [WS_METHODS.haloPushRegisterDevice]: "server",
   [WS_METHODS.serverGetProcessResourceHistory]: "server",
   [WS_METHODS.serverGetResourceTelemetryHistory]: "server",
   [WS_METHODS.serverRetryResourceTelemetry]: "server",

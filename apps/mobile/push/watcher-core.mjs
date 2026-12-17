@@ -5,6 +5,11 @@ const MAX_CATCHUP_THREADS = 5000;
 const MAX_PENDING_SENDS = 500;
 const EVENT_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 25_000;
+const DEVICE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_PUSH_DEVICES = 10;
+const MAX_RESPONSE_BYTES = 16 * 1024;
+const DEVICE_TOKEN_PATTERN = /^[0-9a-fA-F]{64,200}$/;
+const DEVICE_TOPIC_PATTERN = /^com\.columbuslabs\.halo(\.preview|\.dev)?$/;
 const APPROVALS = new Set(["command", "file-read", "file-change", "mcp-elicitation", "permission"]);
 const actionable = (event) => event.kind === "approval" || event.kind === "input";
 const fresh = (at) => at != null && at + EVENT_TTL_MS > Date.now();
@@ -275,6 +280,107 @@ export function wireEvent(event, previews) {
   return { ...wire, ...(title ? { title } : {}), ...(preview ? { preview } : {}) };
 }
 
+/** Selects up to 10 fresh, valid Halo APNs device targets, newest first. */
+export function selectPushDevices(file, now = Date.now()) {
+  if (!file || typeof file !== "object" || Array.isArray(file) || !Array.isArray(file.devices)) {
+    return [];
+  }
+  const cutoff = now - DEVICE_MAX_AGE_MS;
+  const candidates = [];
+  for (const entry of file.devices) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    if (
+      typeof entry.updatedAt !== "number" ||
+      !Number.isFinite(entry.updatedAt) ||
+      entry.updatedAt < cutoff
+    ) {
+      continue;
+    }
+    if (typeof entry.token !== "string" || !DEVICE_TOKEN_PATTERN.test(entry.token)) continue;
+    if (entry.apsEnvironment !== "sandbox" && entry.apsEnvironment !== "production") continue;
+    if (typeof entry.bundleId !== "string" || !DEVICE_TOPIC_PATTERN.test(entry.bundleId)) continue;
+    candidates.push({
+      token: entry.token.toLowerCase(),
+      environment: entry.apsEnvironment,
+      topic: entry.bundleId,
+      updatedAt: entry.updatedAt,
+    });
+  }
+  candidates.sort((left, right) => right.updatedAt - left.updatedAt);
+  const selected = [];
+  const seenTokens = new Set();
+  for (const candidate of candidates) {
+    if (seenTokens.has(candidate.token)) continue;
+    seenTokens.add(candidate.token);
+    selected.push({
+      token: candidate.token,
+      environment: candidate.environment,
+      topic: candidate.topic,
+    });
+    if (selected.length >= MAX_PUSH_DEVICES) break;
+  }
+  return selected;
+}
+
+async function readInvalidTokens(response) {
+  if (response.status !== 200 && response.status !== 422 && response.status !== 503) {
+    await response.body?.cancel?.().catch(() => {});
+    return [];
+  }
+  let text = "";
+  if (typeof response.body?.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    let exceeded = false;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > MAX_RESPONSE_BYTES) {
+          exceeded = true;
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        chunks.push(value);
+      }
+    } catch {
+      await reader.cancel().catch(() => {});
+      return [];
+    } finally {
+      reader.releaseLock();
+    }
+    if (exceeded || total === 0) return [];
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder().decode(merged);
+  } else if (typeof response.text === "function") {
+    try {
+      text = await response.text();
+    } catch {
+      await response.body?.cancel?.().catch(() => {});
+      return [];
+    }
+    if (!text || text.length > MAX_RESPONSE_BYTES) return [];
+  } else {
+    await response.body?.cancel?.().catch(() => {});
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed?.invalidTokens)) return [];
+    return parsed.invalidTokens.filter((token) => typeof token === "string" && token.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 async function withTimeout(start, ms) {
   let timer;
   try {
@@ -293,11 +399,19 @@ async function withTimeout(start, ms) {
 
 export class Publisher {
   /** `describe` reads a run's final reply; a slow or failed read sends the alert without it. */
-  constructor(config, fetchImpl = fetch, acknowledge = () => {}, describe = async () => null) {
+  constructor(
+    config,
+    fetchImpl = fetch,
+    acknowledge = () => {},
+    describe = async () => null,
+    { readDevices = () => [], pruneDevices = async () => {} } = {},
+  ) {
     this.config = config;
     this.fetch = fetchImpl;
     this.acknowledge = acknowledge;
     this.describe = describe;
+    this.readDevices = readDevices;
+    this.pruneDevices = pruneDevices;
     this.previews = config.previews !== false;
     this.queue = new Map();
     this.running = false;
@@ -375,7 +489,15 @@ export class Publisher {
       entry.reply = notificationText(text, PREVIEW_LIMIT);
       if (this.queue.get(id) !== entry) return;
     }
-    const body = wireEvent(entry.reply ? { ...event, preview: entry.reply } : event, this.previews);
+    let devices = [];
+    try {
+      const loaded = this.readDevices();
+      const resolved = loaded && typeof loaded.then === "function" ? await loaded : loaded;
+      if (Array.isArray(resolved)) devices = resolved;
+    } catch {}
+    if (this.queue.get(id) !== entry || (this.requestsPaused && actionable(event))) return;
+    const base = wireEvent(entry.reply ? { ...event, preview: entry.reply } : event, this.previews);
+    const body = devices.length > 0 ? { ...base, devices } : base;
     let response;
     this.currentId = id;
     this.currentRequest = actionable(event);
@@ -403,7 +525,14 @@ export class Publisher {
     const retryable =
       !response || response.status === 409 || response.status === 429 || response.status >= 500;
     const retryAfter = response && retryable ? retryAfterMs(response, Date.now()) : 0;
-    await response?.body?.cancel?.().catch(() => {});
+    if (response) {
+      const invalidTokens = await readInvalidTokens(response);
+      if (invalidTokens.length > 0) {
+        try {
+          await this.pruneDevices(invalidTokens);
+        } catch {}
+      }
+    }
     if (this.queue.get(id) !== entry) return;
     if (retryable) {
       const now = Date.now();

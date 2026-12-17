@@ -373,3 +373,171 @@ test("names the thread and quotes the reply, keeping generic text for older watc
     { title: "Turn complete", body: "A Halo turn has completed." },
   ]);
 });
+
+test("delivers to multiple devices, routes sandbox host, and isolates per-device receipts", async () => {
+  const { env } = setup();
+  const prodToken = "11".repeat(32);
+  const sandboxToken = "22".repeat(32);
+  const devices = [
+    { token: prodToken, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: sandboxToken, environment: "sandbox", topic: "com.columbuslabs.halo.dev" },
+  ];
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({
+      url,
+      topic: opts.headers["apns-topic"],
+      collapseId: opts.headers["apns-collapse-id"],
+    });
+    return new Response(null, { status: 200 });
+  };
+
+  const response = await worker.fetch(req({ ...event, eventId: "multi-1", devices }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "sent" });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, `https://api.push.apple.com/3/device/${prodToken}`);
+  assert.equal(calls[0].topic, "com.columbuslabs.halo");
+  assert.equal(calls[1].url, `https://api.sandbox.push.apple.com/3/device/${sandboxToken}`);
+  assert.equal(calls[1].topic, "com.columbuslabs.halo.dev");
+  assert.notEqual(calls[0].collapseId, calls[1].collapseId);
+
+  const duplicate = await worker.fetch(req({ ...event, eventId: "multi-1", devices }), env);
+  assert.equal(duplicate.status, 200);
+  assert.deepEqual(await duplicate.json(), { status: "duplicate" });
+  assert.equal(calls.length, 2);
+});
+
+test("retries only the device that transiently failed while skipping already-sent receipts", async () => {
+  const { env } = setup();
+  const firstToken = "33".repeat(32);
+  const secondToken = "44".repeat(32);
+  const devices = [
+    { token: firstToken, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: secondToken, environment: "production", topic: "com.columbuslabs.halo.preview" },
+  ];
+  const sentUrls = [];
+  let failSecond = true;
+  globalThis.fetch = async (url) => {
+    sentUrls.push(url);
+    if (url.endsWith(secondToken) && failSecond) {
+      failSecond = false;
+      return new Response(null, { status: 503, headers: { "retry-after": "15" } });
+    }
+    return new Response(null, { status: 200 });
+  };
+
+  const firstAttempt = await worker.fetch(
+    req({ ...event, eventId: "partial-retry", devices }),
+    env,
+  );
+  assert.equal(firstAttempt.status, 503);
+  assert.equal(firstAttempt.headers.get("retry-after"), "15");
+  assert.deepEqual(await firstAttempt.json(), { error: "delivery_retry" });
+  assert.deepEqual(sentUrls, [
+    `https://api.push.apple.com/3/device/${firstToken}`,
+    `https://api.push.apple.com/3/device/${secondToken}`,
+  ]);
+
+  const retryAttempt = await worker.fetch(
+    req({ ...event, eventId: "partial-retry", devices }),
+    env,
+  );
+  assert.equal(retryAttempt.status, 200);
+  assert.deepEqual(await retryAttempt.json(), { status: "sent" });
+  assert.deepEqual(sentUrls, [
+    `https://api.push.apple.com/3/device/${firstToken}`,
+    `https://api.push.apple.com/3/device/${secondToken}`,
+    `https://api.push.apple.com/3/device/${secondToken}`,
+  ]);
+});
+
+test("reports invalidTokens for unregistered or bad non-legacy device tokens", async () => {
+  const { env } = setup();
+  const goodToken = "55".repeat(32);
+  const deadToken = "66".repeat(32);
+  const wrongTopicToken = "77".repeat(32);
+  globalThis.fetch = async (url) => {
+    if (url.endsWith(deadToken)) {
+      return new Response(JSON.stringify({ reason: "Unregistered" }), { status: 410 });
+    }
+    if (url.endsWith(wrongTopicToken)) {
+      return new Response(JSON.stringify({ reason: "DeviceTokenNotForTopic" }), { status: 400 });
+    }
+    return new Response(null, { status: 200 });
+  };
+
+  const mixed = await worker.fetch(
+    req({
+      ...event,
+      eventId: "mixed-invalid",
+      devices: [
+        { token: goodToken, environment: "production", topic: "com.columbuslabs.halo" },
+        { token: deadToken, environment: "production", topic: "com.columbuslabs.halo" },
+      ],
+    }),
+    env,
+  );
+  assert.equal(mixed.status, 200);
+  assert.deepEqual(await mixed.json(), { status: "sent", invalidTokens: [deadToken] });
+
+  const allPermanent = await worker.fetch(
+    req({
+      ...event,
+      eventId: "all-invalid",
+      devices: [
+        { token: wrongTopicToken, environment: "production", topic: "com.columbuslabs.halo" },
+      ],
+    }),
+    env,
+  );
+  assert.equal(allPermanent.status, 422);
+  assert.deepEqual(await allPermanent.json(), {
+    error: "permanent_failure",
+    reason: "DeviceTokenNotForTopic",
+    invalidTokens: [wrongTopicToken],
+  });
+
+  // Legacy secret target never emits invalidTokens.
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ reason: "BadDeviceToken" }), { status: 400 });
+  const legacyBad = await worker.fetch(req({ ...event, eventId: "legacy-invalid" }), env);
+  assert.equal(legacyBad.status, 422);
+  assert.deepEqual(await legacyBad.json(), {
+    error: "permanent_failure",
+    reason: "BadDeviceToken",
+  });
+});
+
+test("validates devices array strictly and allows omitting HALO_DEVICE_TOKEN when devices are supplied", async () => {
+  const { env } = setup();
+  const token = "88".repeat(32);
+  const validDevice = { token, environment: "production", topic: "com.columbuslabs.halo" };
+  for (const devices of [
+    [],
+    Array.from({ length: 11 }, (_, i) => ({
+      ...validDevice,
+      token: i.toString(16).padStart(2, "0").repeat(32),
+    })),
+    [null],
+    [{ ...validDevice, extra: 1 }],
+    [{ token, environment: "production" }],
+    [{ ...validDevice, token: "not-hex" }],
+    [{ ...validDevice, environment: "staging" }],
+    [{ ...validDevice, topic: "com.example.other" }],
+    [validDevice, { ...validDevice, token: token.toUpperCase() }],
+  ]) {
+    assert.equal((await worker.fetch(req({ ...event, devices }), env)).status, 400);
+  }
+
+  const noSecretEnv = { ...env, HALO_DEVICE_TOKEN: undefined };
+  assert.equal((await worker.fetch(req(event), noSecretEnv)).status, 503);
+
+  globalThis.fetch = async () => new Response(null, { status: 200 });
+  const ok = await worker.fetch(
+    req({ ...event, eventId: "no-secret-devices", devices: [validDevice] }),
+    noSecretEnv,
+  );
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { status: "sent" });
+});

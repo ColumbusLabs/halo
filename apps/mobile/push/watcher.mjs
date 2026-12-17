@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { ORCHESTRATION_PROTOCOL_VERSION, WsRpcGroup } from "@t3tools/contracts";
@@ -17,6 +18,7 @@ import {
   WatchState,
   WatcherError,
   DESCRIBE_TIMEOUT_MS,
+  selectPushDevices,
   validateConfig,
   acceptShellItem,
   hasReadOnlyScope,
@@ -96,6 +98,61 @@ export function createFailureLog({
 export async function loadWatcherConfig(configPath, fs = NodeFSP) {
   if (!configPath) throw new Error("HALO_PUSH_CONFIG is required");
   return validateConfig(JSON.parse(await fs.readFile(configPath, "utf8")));
+}
+
+export function resolveDevicesPath(env = process.env) {
+  const userHome = env.HOME?.trim() || NodeOS.homedir();
+  const customHome = env.T3CODE_HOME?.trim();
+  const home = customHome ? NodePath.resolve(customHome) : NodePath.join(userHome, ".t3");
+  return NodePath.join(home, "halo-push", "devices.json");
+}
+
+export async function readRegisteredDevices(devicesPath, fs = NodeFSP, now = Date.now) {
+  try {
+    const parsed = JSON.parse(await fs.readFile(devicesPath, "utf8"));
+    return selectPushDevices(parsed, now());
+  } catch {
+    return [];
+  }
+}
+
+export async function pruneRegisteredDevices(devicesPath, tokens, fs = NodeFSP) {
+  const drop = new Set(
+    (Array.isArray(tokens) ? tokens : [])
+      .filter((token) => typeof token === "string" && token.length > 0)
+      .map((token) => token.toLowerCase()),
+  );
+  if (drop.size === 0) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(await fs.readFile(devicesPath, "utf8"));
+  } catch {
+    return;
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    parsed.version !== 1 ||
+    !Array.isArray(parsed.devices)
+  ) {
+    return;
+  }
+  const remaining = parsed.devices.filter(
+    (entry) => typeof entry?.token !== "string" || !drop.has(entry.token.toLowerCase()),
+  );
+  if (remaining.length === parsed.devices.length) return;
+  const temporary = `${devicesPath}.${NodeCrypto.randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(
+      temporary,
+      `${JSON.stringify({ ...parsed, devices: remaining }, null, 2)}\n`,
+      { mode: 0o600, flag: "wx" },
+    );
+    await fs.rename(temporary, devicesPath);
+  } finally {
+    await fs.rm(temporary, { force: true }).catch(() => {});
+  }
 }
 
 // The checkpoint holds only timestamps and opaque event IDs, never credentials or content.
@@ -311,6 +368,7 @@ export async function main() {
   }
   const checkpointStore = createCheckpointStore(statePath, loaded.checkpoint, loaded.isFresh);
   const failureLog = createFailureLog({ logger });
+  const devicesPath = resolveDevicesPath();
   let liveClient;
   const describe = (reply) => (liveClient ? readFinalReply(liveClient, reply) : null);
   const publisher = new Publisher(
@@ -325,6 +383,10 @@ export async function main() {
       }
     },
     describe,
+    {
+      readDevices: () => readRegisteredDevices(devicesPath),
+      pruneDevices: (tokens) => pruneRegisteredDevices(devicesPath, tokens),
+    },
   );
   publisher.setRequestsPaused(true);
   const state = new WatchState(

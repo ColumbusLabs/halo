@@ -144,6 +144,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.haloMacAgentGetConfig]: AuthEnvironmentMaintainScope,
   [WS_METHODS.haloMacAgentGetStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.haloMacAgentAction]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.haloPushRegisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,

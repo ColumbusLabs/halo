@@ -2693,5 +2693,9 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:halo-mac-agent:action",
       tag: WS_METHODS.haloMacAgentAction,
     }),
+    registerHaloPushDevice: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:halo-push:register-device",
+      tag: WS_METHODS.haloPushRegisterDevice,
+    }),
   };
 }

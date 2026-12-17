@@ -24,6 +24,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.codexCloudArchive]: AuthOrchestrationOperateScope,
   [WS_METHODS.haloMacAgentGetConfig]: AuthEnvironmentMaintainScope,
   [WS_METHODS.haloMacAgentAction]: AuthEnvironmentMaintainScope,
+  [WS_METHODS.haloPushRegisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,

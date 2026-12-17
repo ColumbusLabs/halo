@@ -312,6 +312,7 @@ import {
   readHaloMacStatusFromHost,
   runHaloMacAppActionOnHost,
 } from "./haloMacAgent.halo.ts";
+import { registerHaloPushDevice } from "./haloPushDevices.halo.ts";
 import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
@@ -4352,6 +4353,8 @@ const layerWsRpc = (
             readHaloMacStatusFromHost(hostResources.read),
           [WS_METHODS.haloMacAgentAction]: (input) =>
             runHaloMacAppActionOnHost(input, hostResources.read),
+          [WS_METHODS.haloPushRegisterDevice]: (input) =>
+            registerHaloPushDevice(config.baseDir, input).pipe(Effect.as({})),
           [WS_METHODS.serverGetProcessResourceHistory]: (input) =>
             processResourceMonitor.readHistory(input),
           [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),

@@ -14,15 +14,27 @@ preview pass through the Worker and Apple's push service; D1 never stores them.
 Set `"previews": false` in the watcher configuration to send only generic alert
 text and the encoded Halo thread route.
 
-The pilot sends to one production iPhone installation and one T3 environment.
-Use the device token copied from Halo’s internal push-test build. The Worker
-stores only event receipts in D1. The phone token, Apple key, environment
-identifier, and publisher secret are Worker secrets. Rotating or replacing the
-device token currently requires updating that secret. A watcher reconnect
-uses the shell's resume cursor where available and holds queued approvals and
-input until it confirms which requests still need attention. A process restart
-reconciles the latest shell state within the five-minute alert lifetime, so a
-newer turn can supersede an event missed while the process was stopped.
+Paired iPhones with iOS notification permission automatically register their
+APNs device token, APNs environment (`production` or `sandbox`), and Halo
+bundle ID (`com.columbuslabs.halo`, `.preview`, or `.dev`) with every connected
+Halo server over the `halo.push.registerDevice` RPC. The server persists up to
+10 registered devices in `~/.t3/halo-push/devices.json` (or
+`$T3CODE_HOME/halo-push/devices.json`), and the watcher reads fresh entries
+(updated within the last 30 days) on each publish attempt. When `devices.json`
+has no active devices, the watcher omits `devices` and the Worker falls back to
+the legacy `HALO_DEVICE_TOKEN` secret. If APNs reports an invalid device token
+(`Unregistered`, `BadDeviceToken`, or `DeviceTokenNotForTopic`), the Worker
+returns `invalidTokens` and the watcher prunes those tokens from
+`devices.json`.
+
+The Worker stores only event receipts in D1 (per device when `devices` are
+sent, or the original event receipt key for the legacy secret fallback). The
+Apple key, environment identifier, publisher secret, and optional fallback
+device token are Worker secrets. A watcher reconnect uses the shell's resume
+cursor where available and holds queued approvals and input until it confirms
+which requests still need attention. A process restart reconciles the latest
+shell state within the five-minute alert lifetime, so a newer turn can
+supersede an event missed while the process was stopped.
 
 ## Deploy the Worker
 
@@ -32,20 +44,28 @@ with Wrangler, then deploy `worker.mjs`. Use a Columbus Labs production APNs
 key scoped to `com.columbuslabs.halo`.
 
 Set `PUBLISH_TOKEN` to a random shared secret. Set `HALO_ENVIRONMENT_ID` to
-the stock T3 environment ID, `HALO_DEVICE_TOKEN` to the test iPhone's APNs
-token, and `APNS_KEY_ID` and `APNS_PRIVATE_KEY` to the scoped Apple key.
-Use Wrangler's secret input to pass these values. The Worker exposes
-`GET /health` and the authenticated `POST /v1/events`. A worker health
-response verifies the route is up. An accepted push and an alert on the
-phone verify production delivery.
+the stock T3 environment ID, `APNS_KEY_ID` and `APNS_PRIVATE_KEY` to the scoped
+Apple key, and optionally `HALO_DEVICE_TOKEN` as a single-device fallback when
+no phones have registered in `devices.json` yet. Use Wrangler's secret input to
+pass these values. The Worker exposes `GET /health` and the authenticated
+`POST /v1/events`. A worker health response verifies the route is up. An
+accepted push and an alert on the phone verify production delivery.
 
-For an upgrade, apply the receipt retention migration and deploy the Worker
-before restarting the watcher. The Worker accepts both watcher versions, with
-or without the title and preview fields. The
-hourly trigger prunes up to 1,000 receipts older than seven days per run and
-skips active leases. Keep the trigger from the example in the deployment config.
-For a rollback, restore the previous watcher before the previous Worker so
-queued subagent alerts use the supported payload.
+For an upgrade to multi-device delivery, no new D1 migration is required.
+Follow this order:
+
+1. Deploy the updated Worker first (it accepts both legacy single-device events
+   and multi-device `devices` arrays).
+2. Reinstall the Mac watcher (`pnpm halo:push:install` /
+   `vp run halo:push:install`) so it reads `~/.t3/halo-push/devices.json` and
+   prunes `invalidTokens`.
+3. Install the updated Halo iOS app build so paired iPhones automatically
+   register their APNs tokens with the server.
+
+The hourly trigger prunes up to 1,000 receipts older than seven days per run
+and skips active leases. Keep the trigger from the example in the deployment
+config. For a rollback, restore the previous watcher before the previous Worker
+so queued events only use fields the older Worker accepts.
 
 ## Run the watcher
 

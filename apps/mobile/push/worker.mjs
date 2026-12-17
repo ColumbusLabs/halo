@@ -1,10 +1,16 @@
 const TOPIC = "com.columbuslabs.halo";
 const TEAM_ID = "78PXX669LQ";
+const APNS_PRODUCTION_HOST = "https://api.push.apple.com";
+const APNS_SANDBOX_HOST = "https://api.sandbox.push.apple.com";
+const DEVICE_TOKEN_PATTERN = /^[0-9a-fA-F]{64,200}$/;
+const TOPIC_PATTERN = /^com\.columbuslabs\.halo(\.preview|\.dev)?$/;
+const MAX_DEVICES = 10;
 const LEASE_MS = 60_000;
 const TTL_SECONDS = 300;
 const RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const RECEIPT_CLEANUP_LIMIT = 1_000;
 const JWT_CACHE_MS = 45 * 60_000;
+const INVALID_TOKEN_REASONS = new Set(["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic"]);
 const SAFE_APNS_REASONS = new Set([
   "ExpiredProviderToken",
   "InvalidProviderToken",
@@ -132,17 +138,38 @@ async function signToken(env, now) {
   }
 }
 
+function validateDevices(devices) {
+  if (!Array.isArray(devices) || devices.length === 0 || devices.length > MAX_DEVICES) {
+    return false;
+  }
+  const seen = new Set();
+  for (const device of devices) {
+    if (!device || typeof device !== "object" || Array.isArray(device)) return false;
+    if (Object.keys(device).sort().join(",") !== "environment,token,topic") return false;
+    if (typeof device.token !== "string" || !DEVICE_TOKEN_PATTERN.test(device.token)) return false;
+    if (device.environment !== "sandbox" && device.environment !== "production") return false;
+    if (typeof device.topic !== "string" || !TOPIC_PATTERN.test(device.topic)) return false;
+    const normalized = device.token.toLowerCase();
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+  }
+  return true;
+}
+
 function validate(value, environment) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const hasTarget = Object.hasOwn(value, "targetThreadId");
+  const hasDevices = Object.hasOwn(value, "devices");
   const keys = Object.keys(value)
     .filter((key) => !Object.hasOwn(TEXT_FIELDS, key))
     .sort()
     .join(",");
-  const expectedKeys = hasTarget
-    ? "environmentId,eventId,kind,occurredAt,targetThreadId,threadId"
-    : "environmentId,eventId,kind,occurredAt,threadId";
-  if (keys !== expectedKeys) return false;
+  const expected = ["environmentId", "eventId", "kind", "occurredAt", "threadId"];
+  if (hasDevices) expected.push("devices");
+  if (hasTarget) expected.push("targetThreadId");
+  expected.sort();
+  if (keys !== expected.join(",")) return false;
+  if (hasDevices && !validateDevices(value.devices)) return false;
   for (const [key, limit] of Object.entries(TEXT_FIELDS)) {
     if (!Object.hasOwn(value, key)) continue;
     const text = value[key];
@@ -172,6 +199,119 @@ async function hashKey(parts) {
   return b64url(await sha256(JSON.stringify(parts)));
 }
 
+function maxRetryAfter(results) {
+  let max;
+  for (const result of results) {
+    if (result.retryAfter !== undefined) {
+      max = max === undefined ? result.retryAfter : Math.max(max, result.retryAfter);
+    }
+  }
+  return max;
+}
+
+async function deliverToTarget(env, event, target, payload, expiration, now) {
+  let key, lease;
+  try {
+    // Preserve the original receipt identity across navigation-only changes.
+    key = target.legacy
+      ? await hashKey([event.environmentId, event.threadId, event.eventId])
+      : await hashKey([
+          event.environmentId,
+          event.threadId,
+          event.eventId,
+          target.token.toLowerCase(),
+        ]);
+    lease = crypto.randomUUID();
+    const claimed =
+      await env.DB.prepare(`INSERT INTO notification_events (event_key, status, lease_id, lease_until, updated_at)
+        VALUES (?, 'sending', ?, ?, ?)
+        ON CONFLICT(event_key) DO UPDATE SET status='sending', lease_id=excluded.lease_id, lease_until=excluded.lease_until, updated_at=excluded.updated_at
+        WHERE notification_events.status='sending' AND notification_events.lease_until <= ?
+        RETURNING event_key`)
+        .bind(key, lease, now + LEASE_MS, now, now)
+        .first();
+    if (!claimed) {
+      const existing = await env.DB.prepare(
+        "SELECT status, lease_until FROM notification_events WHERE event_key = ?",
+      )
+        .bind(key)
+        .first();
+      if (existing?.status === "sent") return { status: "duplicate" };
+      if (existing?.status === "permanent_failure") return { status: "permanent" };
+      const retryAfter = Math.max(1, Math.ceil(((existing?.lease_until ?? now) - now) / 1000));
+      return { status: "in_progress", retryAfter };
+    }
+  } catch {
+    return { status: "unavailable" };
+  }
+
+  let outcome = "retry";
+  let reason;
+  let retryAfter;
+  const host = target.environment === "sandbox" ? APNS_SANDBOX_HOST : APNS_PRODUCTION_HOST;
+  try {
+    const jwt = await signToken(env, Date.now());
+    if (expiration <= Math.floor(Date.now() / 1000)) {
+      await env.DB.prepare(
+        "UPDATE notification_events SET status = 'sent', lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
+      )
+        .bind(Date.now(), key, lease)
+        .run();
+      return { status: "stale" };
+    }
+    const response = await fetch(`${host}/3/device/${target.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-topic": target.topic,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+        "apns-expiration": String(expiration),
+        "apns-collapse-id": key,
+        "content-type": "application/json",
+      },
+      body: payload,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      try {
+        const value = (await response.json())?.reason;
+        if (SAFE_APNS_REASONS.has(value)) reason = value;
+      } catch {}
+    }
+    const expiredProviderToken = response.status === 403 && reason === "ExpiredProviderToken";
+    if (expiredProviderToken && cachedToken?.token === jwt) cachedToken = undefined;
+    if (response.status === 429 || response.status >= 500)
+      retryAfter = retryAfterSeconds(response.headers.get("retry-after"), Date.now());
+    outcome = response.ok
+      ? "sent"
+      : response.status === 429 || response.status >= 500 || expiredProviderToken
+        ? "retry"
+        : "permanent_failure";
+  } catch {
+    outcome = "retry";
+  }
+  try {
+    if (outcome === "retry") {
+      await env.DB.prepare(
+        "UPDATE notification_events SET lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
+      )
+        .bind(Date.now(), key, lease)
+        .run();
+      return { status: "retry", retryAfter, reason };
+    }
+    const result = await env.DB.prepare(
+      "UPDATE notification_events SET status = ?, lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
+    )
+      .bind(outcome, Date.now(), key, lease)
+      .run();
+    if (result.meta?.changes !== 1) return { status: "unavailable" };
+    return outcome === "sent" ? { status: "sent" } : { status: "permanent", reason };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 export default {
   async scheduled(_controller, env) {
     const now = Date.now();
@@ -190,14 +330,7 @@ export default {
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
     if (!(await authorized(request.headers.get("authorization"), env.PUBLISH_TOKEN)))
       return json(401, { error: "unauthorized" });
-    if (
-      !env.DB ||
-      !env.HALO_ENVIRONMENT_ID ||
-      !env.HALO_DEVICE_TOKEN ||
-      !env.APNS_KEY_ID ||
-      !env.APNS_PRIVATE_KEY ||
-      !/^[a-fA-F0-9]{64}$/.test(env.HALO_DEVICE_TOKEN)
-    )
+    if (!env.DB || !env.HALO_ENVIRONMENT_ID || !env.APNS_KEY_ID || !env.APNS_PRIVATE_KEY)
       return json(503, { error: "unavailable" });
     let event;
     try {
@@ -208,6 +341,11 @@ export default {
       return json(400, { error: "invalid_event" });
     }
     if (!validate(event, env.HALO_ENVIRONMENT_ID)) return json(400, { error: "invalid_event" });
+    if (
+      !event.devices &&
+      (!env.HALO_DEVICE_TOKEN || !/^[a-fA-F0-9]{64}$/.test(env.HALO_DEVICE_TOKEN))
+    )
+      return json(503, { error: "unavailable" });
     const now = Date.now();
     if (event.occurredAt > now + TTL_SECONDS * 1000) return json(400, { error: "invalid_event" });
     const expiration = Math.floor((event.occurredAt + TTL_SECONDS * 1000) / 1000);
@@ -225,100 +363,54 @@ export default {
       },
     });
     if (encoder.encode(payload).length > 4096) return json(400, { error: "invalid_event" });
-    let key, lease;
-    try {
-      // Preserve the original receipt identity across navigation-only changes.
-      key = await hashKey([event.environmentId, event.threadId, event.eventId]);
-      lease = crypto.randomUUID();
-      const claimed =
-        await env.DB.prepare(`INSERT INTO notification_events (event_key, status, lease_id, lease_until, updated_at)
-        VALUES (?, 'sending', ?, ?, ?)
-        ON CONFLICT(event_key) DO UPDATE SET status='sending', lease_id=excluded.lease_id, lease_until=excluded.lease_until, updated_at=excluded.updated_at
-        WHERE notification_events.status='sending' AND notification_events.lease_until <= ?
-        RETURNING event_key`)
-          .bind(key, lease, now + LEASE_MS, now, now)
-          .first();
-      if (!claimed) {
-        const existing = await env.DB.prepare(
-          "SELECT status, lease_until FROM notification_events WHERE event_key = ?",
-        )
-          .bind(key)
-          .first();
-        if (existing?.status === "sent") return json(200, { status: "duplicate" });
-        if (existing?.status === "permanent_failure")
-          return json(422, { error: "permanent_failure" });
-        const retryAfter = Math.max(1, Math.ceil(((existing?.lease_until ?? now) - now) / 1000));
-        return json(409, { error: "in_progress" }, retryAfter);
-      }
-    } catch {
-      return json(503, { error: "unavailable" });
-    }
+    const targets = event.devices
+      ? event.devices.map((device) => ({
+          token: device.token,
+          environment: device.environment,
+          topic: device.topic,
+          legacy: false,
+        }))
+      : [{ token: env.HALO_DEVICE_TOKEN, environment: "production", topic: TOPIC, legacy: true }];
 
-    let outcome = "retry";
-    let reason;
-    let retryAfter;
-    try {
-      const jwt = await signToken(env, Date.now());
-      if (expiration <= Math.floor(Date.now() / 1000)) {
-        await env.DB.prepare(
-          "UPDATE notification_events SET status = 'sent', lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
-        )
-          .bind(Date.now(), key, lease)
-          .run();
-        return json(200, { status: "stale" });
+    const results = [];
+    const invalidTokens = [];
+    for (const target of targets) {
+      const result = await deliverToTarget(env, event, target, payload, expiration, Date.now());
+      results.push(result);
+      if (!target.legacy && result.reason && INVALID_TOKEN_REASONS.has(result.reason)) {
+        invalidTokens.push(target.token);
       }
-      const response = await fetch(`https://api.push.apple.com/3/device/${env.HALO_DEVICE_TOKEN}`, {
-        method: "POST",
-        headers: {
-          authorization: `bearer ${jwt}`,
-          "apns-topic": TOPIC,
-          "apns-push-type": "alert",
-          "apns-priority": "10",
-          "apns-expiration": String(expiration),
-          "apns-collapse-id": key,
-          "content-type": "application/json",
-        },
-        body: payload,
-        signal: AbortSignal.timeout(15_000),
+    }
+    const extra = invalidTokens.length > 0 ? { invalidTokens } : {};
+    if (results.some((result) => result.status === "unavailable")) {
+      return json(503, { error: "unavailable", ...extra });
+    }
+    const retries = results.filter((result) => result.status === "retry");
+    if (retries.length > 0) {
+      const reason = retries.find((result) => result.reason)?.reason;
+      return json(
+        503,
+        { error: "delivery_retry", ...(reason ? { reason } : {}), ...extra },
+        maxRetryAfter(retries),
+      );
+    }
+    const inProgress = results.filter((result) => result.status === "in_progress");
+    if (inProgress.length > 0) {
+      return json(409, { error: "in_progress", ...extra }, maxRetryAfter(inProgress));
+    }
+    if (results.every((result) => result.status === "permanent")) {
+      const reason = results.find((result) => result.reason)?.reason;
+      return json(422, {
+        error: "permanent_failure",
+        ...(reason ? { reason } : {}),
+        ...extra,
       });
-      if (!response.ok) {
-        try {
-          const value = (await response.json())?.reason;
-          if (SAFE_APNS_REASONS.has(value)) reason = value;
-        } catch {}
-      }
-      const expiredProviderToken = response.status === 403 && reason === "ExpiredProviderToken";
-      if (expiredProviderToken && cachedToken?.token === jwt) cachedToken = undefined;
-      if (response.status === 429 || response.status >= 500)
-        retryAfter = retryAfterSeconds(response.headers.get("retry-after"), Date.now());
-      outcome = response.ok
-        ? "sent"
-        : response.status === 429 || response.status >= 500 || expiredProviderToken
-          ? "retry"
-          : "permanent_failure";
-    } catch {
-      outcome = "retry";
     }
-    try {
-      if (outcome === "retry") {
-        await env.DB.prepare(
-          "UPDATE notification_events SET lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
-        )
-          .bind(Date.now(), key, lease)
-          .run();
-        return json(503, { error: "delivery_retry", ...(reason ? { reason } : {}) }, retryAfter);
-      }
-      const result = await env.DB.prepare(
-        "UPDATE notification_events SET status = ?, lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
-      )
-        .bind(outcome, Date.now(), key, lease)
-        .run();
-      if (result.meta?.changes !== 1) return json(503, { error: "unavailable" });
-      return outcome === "sent"
-        ? json(200, { status: "sent" })
-        : json(422, { error: "permanent_failure", ...(reason ? { reason } : {}) });
-    } catch {
-      return json(503, { error: "unavailable" });
-    }
+    const status = results.some((result) => result.status === "sent")
+      ? "sent"
+      : results.some((result) => result.status === "duplicate")
+        ? "duplicate"
+        : "stale";
+    return json(200, { status, ...extra });
   },
 };

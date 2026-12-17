@@ -31,6 +31,7 @@ export * from "./server.ts";
 export * from "./settings.ts";
 export * from "./codexCloud.halo.ts";
 export * from "./haloMacAgent.halo.ts";
+export * from "./haloPush.halo.ts";
 export * from "./haloModelPresets.halo.ts";
 export * from "./haloLatestReply.halo.ts";
 export * from "./managedPolicy.ts";

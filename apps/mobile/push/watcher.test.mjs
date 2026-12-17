@@ -17,7 +17,10 @@ import {
   handleShellItem,
   loadCheckpoint,
   loadWatcherConfig,
+  pruneRegisteredDevices,
   readAuthResponse,
+  readRegisteredDevices,
+  resolveDevicesPath,
   runWatcherLoop,
   runWatcherStep,
 } from "./watcher.mjs";
@@ -516,4 +519,58 @@ test("readFinalReply gives up on a stalled lookup and closes its subscription", 
   };
   NodeAssert.equal(await readFinalReply(client, { threadId: "t", runId: "r" }, 10), null);
   NodeAssert.equal(closed, true);
+});
+
+test("resolveDevicesPath, readRegisteredDevices, and pruneRegisteredDevices manage devices.json atomically", async () => {
+  NodeAssert.equal(
+    resolveDevicesPath({ HOME: "/Users/example" }),
+    NodePath.join("/Users/example", ".t3", "halo-push", "devices.json"),
+  );
+  NodeAssert.equal(
+    resolveDevicesPath({ HOME: "/Users/example", T3CODE_HOME: "/tmp/custom-t3" }),
+    NodePath.join(NodePath.resolve("/tmp/custom-t3"), "halo-push", "devices.json"),
+  );
+
+  const dir = await makeTempDir();
+  const devicesPath = NodePath.join(dir, "devices.json");
+  NodeAssert.deepEqual(await readRegisteredDevices(devicesPath), []);
+
+  const tokenA = "aa".repeat(32);
+  const tokenB = "bb".repeat(32);
+  await NodeFSP.writeFile(
+    devicesPath,
+    JSON.stringify({
+      version: 1,
+      devices: [
+        {
+          deviceId: "iphone-1",
+          token: tokenA,
+          apsEnvironment: "production",
+          bundleId: "com.columbuslabs.halo",
+          updatedAt: now - 1_000,
+        },
+        {
+          deviceId: "iphone-2",
+          token: tokenB,
+          apsEnvironment: "sandbox",
+          bundleId: "com.columbuslabs.halo.dev",
+          updatedAt: now,
+        },
+      ],
+    }),
+    { mode: 0o600 },
+  );
+
+  NodeAssert.deepEqual(await readRegisteredDevices(devicesPath, NodeFSP, () => now), [
+    { token: tokenB, environment: "sandbox", topic: "com.columbuslabs.halo.dev" },
+    { token: tokenA, environment: "production", topic: "com.columbuslabs.halo" },
+  ]);
+
+  await pruneRegisteredDevices(devicesPath, [tokenB.toUpperCase()]);
+  const stat = await NodeFSP.stat(devicesPath);
+  NodeAssert.equal(stat.mode & 0o777, 0o600);
+  NodeAssert.deepEqual(await readRegisteredDevices(devicesPath, NodeFSP, () => now), [
+    { token: tokenA, environment: "production", topic: "com.columbuslabs.halo" },
+  ]);
+  NodeAssert.deepEqual(await NodeFSP.readdir(dir), ["devices.json"]);
 });

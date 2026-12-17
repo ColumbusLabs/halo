@@ -63,6 +63,7 @@ import {
   HaloMacAppActionResult,
   HaloMacStatus,
 } from "./haloMacAgent.halo.ts";
+import { HaloPushDeviceRegistration } from "./haloPush.halo.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
@@ -666,6 +667,7 @@ export const WS_METHODS = {
   haloMacAgentGetConfig: "halo.macAgent.getConfig",
   haloMacAgentGetStatus: "halo.macAgent.getStatus",
   haloMacAgentAction: "halo.macAgent.action",
+  haloPushRegisterDevice: "halo.push.registerDevice",
   peerLinksList: "peerLinks.list",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
@@ -1354,6 +1356,12 @@ const WsHaloMacAgentGetStatusRpc = Rpc.make(WS_METHODS.haloMacAgentGetStatus, {
 const WsHaloMacAgentActionRpc = Rpc.make(WS_METHODS.haloMacAgentAction, {
   payload: HaloMacAppActionInput,
   success: HaloMacAppActionResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHaloPushRegisterDeviceRpc = Rpc.make(WS_METHODS.haloPushRegisterDevice, {
+  payload: HaloPushDeviceRegistration,
+  success: Schema.Struct({}),
   error: EnvironmentAuthorizationError,
 });
 
@@ -2876,6 +2884,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHaloMacAgentGetConfigRpc,
   WsHaloMacAgentGetStatusRpc,
   WsHaloMacAgentActionRpc,
+  WsHaloPushRegisterDeviceRpc,
   WsServerGetProcessResourceHistoryRpc,
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,

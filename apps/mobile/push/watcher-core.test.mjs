@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test, vi } from "vitest";
 import {
   WatchState,
   Publisher,
+  selectPushDevices,
   validateConfig,
   acceptShellItem,
   hasReadOnlyScope,
@@ -859,9 +860,98 @@ test("previews setting must be a boolean", () => {
     origin: "http://127.0.0.1:3773",
     t3Token: "t",
     publishToken: "p",
-    pushUrl: "https://example.com/v1/events",
+    pushUrl: "https://worker.example/v1/events",
     environmentId: "env",
   };
   NodeAssert.doesNotThrow(() => validateConfig({ ...base, previews: false }));
   NodeAssert.throws(() => validateConfig({ ...base, previews: "no" }), /previews/);
+});
+
+test("selectPushDevices filters stale or foreign entries, sorts newest first, and caps at 10", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const devices = [
+    {
+      deviceId: "stale",
+      token: "ff".repeat(32),
+      apsEnvironment: "production",
+      bundleId: "com.columbuslabs.halo",
+      updatedAt: now - 30 * day - 1,
+    },
+    {
+      deviceId: "foreign-topic",
+      token: "ee".repeat(32),
+      apsEnvironment: "production",
+      bundleId: "com.other.app",
+      updatedAt: now,
+    },
+    ...Array.from({ length: 12 }, (_, index) => ({
+      deviceId: `dev-${index}`,
+      token: index.toString(16).padStart(2, "0").repeat(32).toUpperCase(),
+      apsEnvironment: index % 2 === 0 ? "production" : "sandbox",
+      bundleId:
+        index % 3 === 0
+          ? "com.columbuslabs.halo"
+          : index % 3 === 1
+            ? "com.columbuslabs.halo.preview"
+            : "com.columbuslabs.halo.dev",
+      updatedAt: now - (12 - index) * 1_000,
+    })),
+  ];
+
+  const selected = selectPushDevices({ version: 1, devices }, now);
+  NodeAssert.equal(selected.length, 10);
+  NodeAssert.deepEqual(selected[0], {
+    token: "0b".repeat(32),
+    environment: "sandbox",
+    topic: "com.columbuslabs.halo.dev",
+  });
+  NodeAssert.equal(selected[9].token, "02".repeat(32));
+  NodeAssert.deepEqual(selectPushDevices(null, now), []);
+});
+
+test("publisher attaches devices only when non-empty and prunes invalidTokens from responses", async () => {
+  const sentBodies = [];
+  const pruned = [];
+  const token1 = "aa".repeat(32);
+  const token2 = "bb".repeat(32);
+  let currentDevices = [
+    { token: token1, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: token2, environment: "sandbox", topic: "com.columbuslabs.halo.dev" },
+  ];
+  const acknowledged = [];
+
+  const publisher = new Publisher(
+    publisherConfig,
+    async (_url, options) => {
+      sentBodies.push(JSON.parse(options.body));
+      if (sentBodies.length === 1) {
+        return new Response(JSON.stringify({ status: "sent", invalidTokens: [token2] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ status: "sent" }), { status: 200 });
+    },
+    (id) => acknowledged.push(id),
+    async () => null,
+    {
+      readDevices: async () => currentDevices,
+      pruneDevices: async (tokens) => {
+        pruned.push(tokens);
+        currentDevices = [];
+      },
+    },
+  );
+
+  publisher.enqueue(publishEvent("first"));
+  await settlePublisher();
+  publisher.enqueue(publishEvent("second"));
+  await settlePublisher();
+
+  NodeAssert.deepEqual(sentBodies[0].devices, [
+    { token: token1, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: token2, environment: "sandbox", topic: "com.columbuslabs.halo.dev" },
+  ]);
+  NodeAssert.equal(Object.hasOwn(sentBodies[1], "devices"), false);
+  NodeAssert.deepEqual(pruned, [[token2]]);
+  NodeAssert.deepEqual(acknowledged, ["first", "second"]);
 });
