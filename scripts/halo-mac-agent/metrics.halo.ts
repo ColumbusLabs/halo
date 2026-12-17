@@ -87,7 +87,7 @@ async function readDarwinAvailableMemory(): Promise<number> {
   }
 }
 
-async function readDarwinMemoryPressure(): Promise<HaloMacMemoryPressure> {
+export async function readDarwinMemoryPressure(): Promise<HaloMacMemoryPressure> {
   try {
     const { stdout } = await execFile(
       "/usr/sbin/sysctl",

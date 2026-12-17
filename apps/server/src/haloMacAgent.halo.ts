@@ -1,9 +1,7 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Runs macOS tools (open, osascript) directly and waits between app-control polls.
-import * as NodeChildProcess from "node:child_process";
+// oxlint-disable effecttsgo/node-builtin-import -- Reads agent config and host OS metadata with synchronous Node APIs.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeUtil from "node:util";
 import {
   HALO_MAC_APPS,
   type HaloMacAgentConfig,
@@ -11,15 +9,13 @@ import {
   type HaloMacAppActionResult,
   type HaloMacAppId,
   type HaloMacAppSpec,
-  type HaloMacAppStatus,
-  type HaloMacMemoryPressure,
   type HaloMacStatus,
   type HostResourcesSnapshot,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
-
-const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
+import { inspectMacApps, runMacAppAction } from "../../../scripts/halo-mac-agent/apps.halo.ts";
+import { readDarwinMemoryPressure } from "../../../scripts/halo-mac-agent/metrics.halo.ts";
 
 const APP_BY_ID = new Map<HaloMacAppId, HaloMacAppSpec>(HALO_MAC_APPS.map((app) => [app.id, app]));
 
@@ -80,70 +76,6 @@ export const readHaloMacAgentConfig = Effect.fn("HaloMacAgent.readConfig")(funct
   return readStoredHaloMacAgentConfigSync(baseDir);
 });
 
-async function queryRunningPidsByBundleId(
-  bundleIds: readonly string[],
-): Promise<ReadonlyMap<string, readonly number[]>> {
-  const script = [
-    'ObjC.import("AppKit");',
-    `const ids = ${JSON.stringify(bundleIds)};`,
-    "const out = {};",
-    "for (const id of ids) {",
-    "  const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(id);",
-    "  const pids = [];",
-    "  for (let i = 0; i < apps.count; i++) {",
-    "    const app = apps.objectAtIndex(i);",
-    "    if (!app.terminated) { pids.push(Number(app.processIdentifier)); }",
-    "  }",
-    "  out[id] = pids;",
-    "}",
-    "JSON.stringify(out);",
-  ].join("\n");
-  const { stdout } = await execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], {
-    timeout: 5_000,
-  });
-  const parsed = JSON.parse(stdout) as Record<string, unknown>;
-  const map = new Map<string, readonly number[]>();
-  for (const [bundleId, value] of Object.entries(parsed)) {
-    if (!Array.isArray(value)) continue;
-    map.set(
-      bundleId,
-      value.filter(
-        (pid): pid is number => typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0,
-      ),
-    );
-  }
-  return map;
-}
-
-async function inspectApps(): Promise<readonly HaloMacAppStatus[]> {
-  const pidsByBundle = await queryRunningPidsByBundleId(
-    HALO_MAC_APPS.map((app) => app.bundleId),
-  ).catch(() => new Map<string, readonly number[]>());
-  return HALO_MAC_APPS.map((app) => ({
-    id: app.id,
-    name: app.name,
-    installed: NodeFS.existsSync(app.appPath),
-    running: (pidsByBundle.get(app.bundleId)?.length ?? 0) > 0,
-  }));
-}
-
-async function readMemoryPressure(): Promise<HaloMacMemoryPressure> {
-  try {
-    const { stdout } = await execFile(
-      "/usr/sbin/sysctl",
-      ["-n", "kern.memorystatus_vm_pressure_level"],
-      { timeout: 3_000 },
-    );
-    const level = Number(stdout.trim());
-    if (level === 1) return "normal";
-    if (level === 2) return "warning";
-    if (level >= 4) return "critical";
-    return "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
 export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(function* (
   readHostResources: Effect.Effect<HostResourcesSnapshot>,
   platform?: NodeJS.Platform,
@@ -154,7 +86,7 @@ export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(fu
   }
   const snapshot = yield* readHostResources;
   const [memoryPressure, apps] = yield* Effect.promise(() =>
-    Promise.all([readMemoryPressure(), inspectApps()]),
+    Promise.all([readDarwinMemoryPressure(), inspectMacApps()]),
   );
   const available = Math.min(snapshot.totalMemoryBytes, Math.max(0, snapshot.availableMemoryBytes));
   const used = Math.max(0, snapshot.totalMemoryBytes - available);
@@ -173,30 +105,6 @@ export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(fu
     apps: [...apps],
   };
 });
-
-async function forceTerminateByBundleId(bundleId: string): Promise<readonly number[]> {
-  const script = [
-    'ObjC.import("AppKit");',
-    `const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(${JSON.stringify(bundleId)});`,
-    "const pids = [];",
-    "for (let i = 0; i < apps.count; i++) {",
-    "  const app = apps.objectAtIndex(i);",
-    "  pids.push(Number(app.processIdentifier));",
-    "  // In JXA, zero-argument ObjC methods invoke via property access; calling () throws.",
-    "  app.forceTerminate;",
-    "}",
-    "JSON.stringify(pids);",
-  ].join("\n");
-  const { stdout } = await execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], {
-    timeout: 5_000,
-  });
-  const parsed = JSON.parse(stdout) as unknown;
-  return Array.isArray(parsed)
-    ? parsed.filter(
-        (pid): pid is number => typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0,
-      )
-    : [];
-}
 
 export const runHaloMacAppActionOnHost = Effect.fn("HaloMacAgent.runAppAction")(function* (
   input: { readonly appId: HaloMacAppId; readonly action: HaloMacAppAction },
@@ -237,67 +145,7 @@ export const runHaloMacAppActionOnHost = Effect.fn("HaloMacAgent.runAppAction")(
     };
   }
 
-  const outcome = yield* Effect.promise(
-    async (): Promise<Omit<HaloMacAppActionResult, "status">> => {
-      if (input.action === "open") {
-        try {
-          if (NodeFS.existsSync(app.appPath)) {
-            await execFile("/usr/bin/open", [app.appPath], { timeout: 10_000 });
-          } else {
-            await execFile("/usr/bin/open", ["-b", app.bundleId], { timeout: 10_000 });
-          }
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          const pids = (await queryRunningPidsByBundleId([app.bundleId])).get(app.bundleId) ?? [];
-          return { ok: true, appId: input.appId, action: input.action, running: pids.length > 0 };
-        } catch (error) {
-          return {
-            ok: false,
-            appId: input.appId,
-            action: input.action,
-            running: false,
-            message: error instanceof Error ? error.message : `Failed to open ${app.name}.`,
-          };
-        }
-      }
-
-      try {
-        const targetedPids = await forceTerminateByBundleId(app.bundleId);
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        const remaining =
-          (await queryRunningPidsByBundleId([app.bundleId])).get(app.bundleId) ?? [];
-        for (const pid of remaining) {
-          if (pid === process.pid) continue;
-          if (targetedPids.length > 0 && !targetedPids.includes(pid)) continue;
-          try {
-            process.kill(pid, "SIGKILL");
-          } catch {
-            // Already exited.
-          }
-        }
-        if (remaining.length > 0) {
-          await new Promise((resolve) => setTimeout(resolve, 250));
-        }
-        const finalPids =
-          (await queryRunningPidsByBundleId([app.bundleId])).get(app.bundleId) ?? [];
-        const stillRunning = finalPids.length > 0;
-        return {
-          ok: !stillRunning,
-          appId: input.appId,
-          action: input.action,
-          running: stillRunning,
-          ...(stillRunning ? { message: `${app.name} is still running.` } : {}),
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          appId: input.appId,
-          action: input.action,
-          running: true,
-          message: error instanceof Error ? error.message : `Failed to force close ${app.name}.`,
-        };
-      }
-    },
-  );
+  const outcome = yield* Effect.promise(() => runMacAppAction(input.appId, input.action));
 
   const status = yield* readHaloMacStatusFromHost(readHostResources, resolvedPlatform);
   return {
