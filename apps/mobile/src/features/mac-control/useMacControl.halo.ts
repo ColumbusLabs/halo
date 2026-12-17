@@ -352,11 +352,14 @@ export function useMacControl() {
   const inFlightRef = useRef(false);
   const pendingManualRefreshRef = useRef(false);
   const busyActionRef = useRef<MacControlBusyAction | null>(null);
+  const mountedRef = useRef(true);
   const reconnectTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clears pending Halo reconnect timers when the screen unmounts.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const timer of reconnectTimersRef.current) {
         clearTimeout(timer);
       }
@@ -433,6 +436,7 @@ export function useMacControl() {
 
       const outcome = await requestMacAppAction(credentials, connectedEnvironmentId, appId, action);
       busyActionRef.current = null;
+      if (!mountedRef.current) return;
       setBusyAction(null);
       if (!outcome.completed) {
         setActionError(outcome.error);
@@ -444,8 +448,8 @@ export function useMacControl() {
         setStatus(response.status);
         setSource(outcome.source);
       }
-      if (!response.ok && response.message) {
-        setActionError(response.message);
+      if (!response.ok) {
+        setActionError(response.message || m(msg("Could not run Mac app action.")));
       } else if (appId === "halo" && action === "open" && !connectedEnvironmentId) {
         setActionNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
         const targetEnvIds = credentials?.environmentId
