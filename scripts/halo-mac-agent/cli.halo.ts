@@ -30,6 +30,7 @@ const AGENT_SOURCE_FILES = [
   "config.halo.ts",
   "metrics.halo.ts",
   "server.halo.ts",
+  "services.halo.ts",
 ] as const;
 
 const TAILSCALE_BINARIES = [

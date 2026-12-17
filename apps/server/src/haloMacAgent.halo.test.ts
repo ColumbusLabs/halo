@@ -113,4 +113,24 @@ describe("haloMacAgent server helpers", () => {
     expect(parseStoredHaloMacAgentConfig("{bad")).toBeNull();
     expect(parseStoredHaloMacAgentConfig(JSON.stringify({ token: "short" }))).toBeNull();
   });
+
+  it.effect("includes pushWatcher services without agentVersion on darwin host status", () =>
+    Effect.gen(function* () {
+      const status = yield* readHaloMacStatusFromHost(
+        Effect.succeed({
+          sampledAt: 1_700_000_000_000,
+          cpuUtilization: 0.25,
+          cpuCount: 8,
+          availableMemoryBytes: 4 * 1024 ** 3,
+          totalMemoryBytes: 16 * 1024 ** 3,
+        }),
+        "darwin",
+      );
+      expect(status).not.toBeNull();
+      expect(status?.services).toBeDefined();
+      expect(status?.services).not.toHaveProperty("agentVersion");
+      expect(typeof status?.services?.pushWatcher.installed).toBe("boolean");
+      expect(typeof status?.services?.pushWatcher.running).toBe("boolean");
+    }),
+  );
 });

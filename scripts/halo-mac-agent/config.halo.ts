@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-export const HALO_MAC_AGENT_VERSION = 2;
+export const HALO_MAC_AGENT_VERSION = 3;
 export const HALO_MAC_AGENT_DEFAULT_PORT = 3779;
 export const HALO_MAC_AGENT_MOUNT_PATH = "/_halo-mac";
 export const HALO_MAC_AGENT_LAUNCHD_LABEL = "com.columbuslabs.halo.mac-agent";

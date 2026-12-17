@@ -21,6 +21,7 @@ import { cn } from "../../lib/cn";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { MacBackgroundServicesSection } from "./MacBackgroundServicesSection.halo";
 import { formatUptime, parseMacAgentPairingInput } from "./macAgentApi.halo";
 import {
   useMacControl,
@@ -386,6 +387,11 @@ export function SettingsMacControlRouteScreen() {
               </View>
             ))}
           </SettingsSection>
+        ) : null}
+
+        {/* Background services */}
+        {mac.status?.services ? (
+          <MacBackgroundServicesSection services={mac.status.services} />
         ) : null}
 
         {/* Tailscale Agent Setup & Offline Pairing */}

@@ -54,6 +54,24 @@ export const HaloMacAppStatus = Schema.Struct({
 });
 export type HaloMacAppStatus = typeof HaloMacAppStatus.Type;
 
+export const HaloMacPushWatcherStatus = Schema.Struct({
+  installed: Schema.Boolean,
+  running: Schema.Boolean,
+  pid: Schema.NullOr(NonNegativeInt),
+  lastExitCode: Schema.NullOr(Schema.Int),
+  lastSynchronizedAt: Schema.NullOr(NonNegativeInt),
+  lastLogLine: Schema.NullOr(Schema.String),
+  lastLogAt: Schema.NullOr(NonNegativeInt),
+  bundleCommit: Schema.NullOr(Schema.String),
+});
+export type HaloMacPushWatcherStatus = typeof HaloMacPushWatcherStatus.Type;
+
+export const HaloMacServices = Schema.Struct({
+  agentVersion: Schema.optionalKey(NonNegativeInt),
+  pushWatcher: HaloMacPushWatcherStatus,
+});
+export type HaloMacServices = typeof HaloMacServices.Type;
+
 export const HaloMacStatus = Schema.Struct({
   hostname: Schema.String,
   sampledAt: NonNegativeInt,
@@ -67,10 +85,11 @@ export const HaloMacStatus = Schema.Struct({
   diskFreeBytes: Schema.NullOr(NonNegativeInt),
   diskTotalBytes: Schema.NullOr(NonNegativeInt),
   apps: Schema.Array(HaloMacAppStatus),
+  services: Schema.optionalKey(HaloMacServices),
 });
 export type HaloMacStatus = typeof HaloMacStatus.Type;
 
-export const HALO_MAC_AGENT_VERSION = 2;
+export const HALO_MAC_AGENT_VERSION = 3;
 
 export const HaloMacAgentConfig = Schema.Struct({
   supported: Schema.Boolean,

@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodeUtil from "node:util";
 
 import { inspectMacApps, type HaloMacAppStatus } from "./apps.halo.ts";
+import type { HaloMacServices } from "./services.halo.ts";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -23,6 +24,7 @@ export interface HaloMacStatus {
   readonly diskFreeBytes: number | null;
   readonly diskTotalBytes: number | null;
   readonly apps: readonly HaloMacAppStatus[];
+  readonly services?: HaloMacServices;
 }
 
 export interface CpuTotals {
@@ -118,7 +120,11 @@ async function readRootDisk(): Promise<{
   }
 }
 
-export function createMacMetricsSampler() {
+export interface CreateMacMetricsSamplerOptions {
+  readonly services?: () => Promise<HaloMacServices>;
+}
+
+export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions) {
   let previousCpu: CpuTotals | null = null;
 
   return async function sampleMacStatus(labelOverride?: string): Promise<HaloMacStatus> {
@@ -134,11 +140,12 @@ export function createMacMetricsSampler() {
     }
     previousCpu = cpuAfter;
 
-    const [availableMemoryBytes, memoryPressure, disk, apps] = await Promise.all([
+    const [availableMemoryBytes, memoryPressure, disk, apps, services] = await Promise.all([
       readDarwinAvailableMemory(),
       readDarwinMemoryPressure(),
       readRootDisk(),
       inspectMacApps(),
+      options?.services ? options.services() : Promise.resolve(undefined),
     ]);
 
     const totalMemoryBytes = NodeOS.totalmem();
@@ -158,6 +165,7 @@ export function createMacMetricsSampler() {
       diskFreeBytes: disk.freeBytes,
       diskTotalBytes: disk.totalBytes,
       apps,
+      ...(services !== undefined ? { services } : {}),
     };
   };
 }

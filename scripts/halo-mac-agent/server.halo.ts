@@ -15,6 +15,7 @@ import {
   verifyBearerToken,
 } from "./config.halo.ts";
 import { createMacMetricsSampler, type HaloMacStatus } from "./metrics.halo.ts";
+import { createServicesSampler } from "./services.halo.ts";
 
 const MAX_BODY_BYTES = 4 * 1024;
 
@@ -76,7 +77,9 @@ async function readJsonBody(req: NodeHttp.IncomingMessage): Promise<unknown> {
 
 export function createMacAgentServer(options: MacAgentServerOptions): NodeHttp.Server {
   const mountPath = options.mountPath ?? HALO_MAC_AGENT_MOUNT_PATH;
-  const defaultSampler = createMacMetricsSampler();
+  const defaultSampler = createMacMetricsSampler({
+    services: createServicesSampler({ agentVersion: HALO_MAC_AGENT_VERSION }),
+  });
   const sampleStatus = options.sampleStatus ?? (() => defaultSampler(options.label));
   const executeAppAction = options.executeAppAction ?? runMacAppAction;
 

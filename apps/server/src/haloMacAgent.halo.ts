@@ -17,8 +17,10 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import { inspectMacApps, runMacAppAction } from "../../../scripts/halo-mac-agent/apps.halo.ts";
 import { readDarwinMemoryPressure } from "../../../scripts/halo-mac-agent/metrics.halo.ts";
+import { createServicesSampler } from "../../../scripts/halo-mac-agent/services.halo.ts";
 
 const APP_BY_ID = new Map<HaloMacAppId, HaloMacAppSpec>(HALO_MAC_APPS.map((app) => [app.id, app]));
+const sampleHostServices = createServicesSampler();
 
 export function parseStoredHaloMacAgentConfig(raw: string): HaloMacAgentConfig | null {
   try {
@@ -94,8 +96,8 @@ export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(fu
     return null;
   }
   const snapshot = yield* readHostResources;
-  const [memoryPressure, apps] = yield* Effect.promise(() =>
-    Promise.all([readDarwinMemoryPressure(), inspectMacApps()]),
+  const [memoryPressure, apps, services] = yield* Effect.promise(() =>
+    Promise.all([readDarwinMemoryPressure(), inspectMacApps(), sampleHostServices()]),
   );
   const available = Math.min(snapshot.totalMemoryBytes, Math.max(0, snapshot.availableMemoryBytes));
   const used = Math.max(0, snapshot.totalMemoryBytes - available);
@@ -112,6 +114,7 @@ export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(fu
     diskFreeBytes: snapshot.diskFreeBytes ?? null,
     diskTotalBytes: snapshot.diskTotalBytes ?? null,
     apps: [...apps],
+    services,
   };
 });
 

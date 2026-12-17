@@ -4,6 +4,7 @@ import {
   type HaloMacAppAction,
   type HaloMacAppActionResult,
   type HaloMacAppId,
+  type HaloMacServices,
   type HaloMacStatus,
 } from "@t3tools/contracts";
 
@@ -91,6 +92,70 @@ export function parseMacAgentPairingInput(
   const token = (rawToken ?? "").trim();
   if (!baseUrl || token.length < 16) return null;
   return { baseUrl, token };
+}
+
+function isInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return isInt(value) && value >= 0;
+}
+
+export function parseHaloMacServices(value: unknown): HaloMacServices | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+
+  let agentVersion: number | undefined;
+  if ("agentVersion" in record && record.agentVersion !== undefined) {
+    if (!isNonNegativeInt(record.agentVersion)) {
+      return undefined;
+    }
+    agentVersion = record.agentVersion;
+  }
+
+  const rawWatcher = record.pushWatcher;
+  if (typeof rawWatcher !== "object" || rawWatcher === null || Array.isArray(rawWatcher)) {
+    return undefined;
+  }
+  const pw = rawWatcher as Record<string, unknown>;
+  if (
+    typeof pw.installed !== "boolean" ||
+    typeof pw.running !== "boolean" ||
+    (pw.pid !== null && !isNonNegativeInt(pw.pid)) ||
+    (pw.lastExitCode !== null && !isInt(pw.lastExitCode)) ||
+    (pw.lastSynchronizedAt !== null && !isNonNegativeInt(pw.lastSynchronizedAt)) ||
+    (pw.lastLogLine !== null && typeof pw.lastLogLine !== "string") ||
+    (pw.lastLogAt !== null && !isNonNegativeInt(pw.lastLogAt)) ||
+    (pw.bundleCommit !== null && typeof pw.bundleCommit !== "string")
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(agentVersion !== undefined ? { agentVersion } : {}),
+    pushWatcher: {
+      installed: pw.installed,
+      running: pw.running,
+      pid: pw.pid,
+      lastExitCode: pw.lastExitCode,
+      lastSynchronizedAt: pw.lastSynchronizedAt,
+      lastLogLine: pw.lastLogLine,
+      lastLogAt: pw.lastLogAt,
+      bundleCommit: pw.bundleCommit,
+    },
+  };
+}
+
+function normalizeStatus(status: HaloMacStatus): HaloMacStatus {
+  const services = parseHaloMacServices((status as { readonly services?: unknown }).services);
+  if (services !== undefined) {
+    return { ...status, services };
+  }
+  const { services: _ignored, ...rest } = status;
+  return rest;
 }
 
 function isValidStatus(value: unknown): value is HaloMacStatus {
@@ -196,7 +261,7 @@ export async function fetchMacAgentStatus(
       message: "Mac agent returned an unexpected status payload.",
     });
   }
-  return body;
+  return normalizeStatus(body);
 }
 
 export async function runMacAgentAppAction(
@@ -241,7 +306,7 @@ export async function runMacAgentAppAction(
       statusCode: response.status,
     });
   }
-  const status = isValidStatus(body.status) ? body.status : undefined;
+  const status = isValidStatus(body.status) ? normalizeStatus(body.status) : undefined;
   return {
     ok: body.ok === true,
     appId,
