@@ -5,6 +5,7 @@ import {
   AuthEnvironmentMaintainScope,
   type EnvironmentId,
   type HaloMacAppAction,
+  type HaloMacAppActionResult,
   type HaloMacAppId,
   type HaloMacStatus,
 } from "@t3tools/contracts";
@@ -160,6 +161,126 @@ export interface MacControlBusyAction {
   readonly action: HaloMacAppAction;
 }
 
+interface MacStatusReading {
+  /** Null keeps the last status on screen. */
+  readonly status: HaloMacStatus | null;
+  readonly source: MacConnectionSource;
+  readonly error: string | null;
+}
+
+async function readHaloServerStatus(environmentId: EnvironmentId): Promise<HaloMacStatus | null> {
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.getHaloMacStatus,
+    { environmentId, input: {} },
+    { reportFailure: false },
+  );
+  return AsyncResult.isSuccess(result) ? result.value : null;
+}
+
+// The requests live outside the hook because React Compiler skips hooks with `finally`, or
+// with `throw` or `??` inside `try`. None of these reject, so the hook can always clear its busy state.
+async function readMacStatus(
+  credentials: SavedMacAgentCredentials | null,
+  environmentId: EnvironmentId | null,
+): Promise<MacStatusReading> {
+  try {
+    if (!credentials) {
+      const status = environmentId ? await readHaloServerStatus(environmentId) : null;
+      return { status, source: status ? "halo-server" : "unconfigured", error: null };
+    }
+    try {
+      const status = await fetchMacAgentStatus(credentials);
+      return { status, source: "tailscale-agent", error: null };
+    } catch (agentError) {
+      // Only fall back to the exact bound Halo environment (never a different Mac).
+      const status = environmentId ? await readHaloServerStatus(environmentId) : null;
+      if (!status) {
+        return { status, source: "offline", error: describeMacAgentError(agentError) };
+      }
+      return {
+        status,
+        source: "halo-server",
+        error:
+          isMacAgentRequestError(agentError) && agentError.kind === "unauthorized"
+            ? m(msg("Tailscale Mac agent token was rejected. Showing live data via Halo."))
+            : m(msg("Tailscale Mac agent unreachable. Showing live data via Halo.")),
+      };
+    }
+  } catch (error) {
+    return { status: null, source: "offline", error: describeMacAgentError(error) };
+  }
+}
+
+type MacAppActionOutcome =
+  | {
+      readonly completed: true;
+      readonly response: HaloMacAppActionResult;
+      readonly source: MacConnectionSource;
+    }
+  | { readonly completed: false; readonly error: string };
+
+async function requestMacAppAction(
+  credentials: SavedMacAgentCredentials | null,
+  environmentId: EnvironmentId | null,
+  appId: HaloMacAppId,
+  action: HaloMacAppAction,
+): Promise<MacAppActionOutcome> {
+  try {
+    if (credentials) {
+      // Never silently replay a failed or timed-out Tailscale action against another transport.
+      const response = await runMacAgentAppAction(credentials, appId, action);
+      return { completed: true, response, source: "tailscale-agent" };
+    }
+    if (!environmentId) {
+      return {
+        completed: false,
+        error: m(msg("Pair the Tailscale Mac agent first to control apps while Halo is closed.")),
+      };
+    }
+    const rpc = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.runHaloMacAppAction,
+      { environmentId, input: { appId, action } },
+      { reportFailure: false },
+    );
+    return AsyncResult.isSuccess(rpc)
+      ? { completed: true, response: rpc.value, source: "halo-server" }
+      : {
+          completed: false,
+          error: m(msg("Could not reach Halo server to control Mac apps.")),
+        };
+  } catch (error) {
+    return {
+      completed: false,
+      error: isMacAgentRequestError(error)
+        ? describeMacAgentError(error)
+        : error instanceof Error
+          ? error.message
+          : m(msg("Could not run Mac app action.")),
+    };
+  }
+}
+
+async function verifyAndSavePairing(
+  next: SavedMacAgentCredentials,
+): Promise<
+  | { readonly ok: true; readonly status: HaloMacStatus }
+  | { readonly ok: false; readonly error: string }
+> {
+  try {
+    const status = await fetchMacAgentStatus(next);
+    await saveMacAgentCredentials({
+      ...next,
+      label: next.label ?? status.hostname,
+      source: "manual",
+    });
+    return { ok: true, status };
+  } catch (error) {
+    return { ok: false, error: describeMacAgentError(error) };
+  }
+}
+
 export function useMacControl() {
   const isFocused = useIsFocused();
   const [syncEpoch, setSyncEpoch] = useState(0);
@@ -264,74 +385,21 @@ export function useMacControl() {
       inFlightRef.current = true;
       if (manualRun) setRefreshing(true);
 
-      try {
-        while (true) {
-          if (currentCreds) {
-            try {
-              const nextStatus = await fetchMacAgentStatus(currentCreds);
-              setStatus(nextStatus);
-              setSource("tailscale-agent");
-              setError(null);
-            } catch (agentError) {
-              // Only fall back to the exact bound Halo environment (never a different Mac).
-              if (connectedEnvironmentId) {
-                const fallback = await runAtomCommand(
-                  appAtomRegistry,
-                  serverEnvironment.getHaloMacStatus,
-                  { environmentId: connectedEnvironmentId, input: {} },
-                  { reportFailure: false },
-                );
-                if (AsyncResult.isSuccess(fallback) && fallback.value) {
-                  setStatus(fallback.value);
-                  setSource("halo-server");
-                  setError(
-                    isMacAgentRequestError(agentError) && agentError.kind === "unauthorized"
-                      ? m(
-                          msg(
-                            "Tailscale Mac agent token was rejected. Showing live data via Halo.",
-                          ),
-                        )
-                      : m(msg("Tailscale Mac agent unreachable. Showing live data via Halo.")),
-                  );
-                } else {
-                  setSource("offline");
-                  setError(describeMacAgentError(agentError));
-                }
-              } else {
-                setSource("offline");
-                setError(describeMacAgentError(agentError));
-              }
-            }
-          } else if (connectedEnvironmentId) {
-            const fallback = await runAtomCommand(
-              appAtomRegistry,
-              serverEnvironment.getHaloMacStatus,
-              { environmentId: connectedEnvironmentId, input: {} },
-              { reportFailure: false },
-            );
-            if (AsyncResult.isSuccess(fallback) && fallback.value) {
-              setStatus(fallback.value);
-              setSource("halo-server");
-              setError(null);
-            } else {
-              setSource("unconfigured");
-              setError(null);
-            }
-          } else {
-            setSource("unconfigured");
-            setError(null);
-          }
+      while (true) {
+        const reading = await readMacStatus(currentCreds, connectedEnvironmentId);
+        if (reading.status) setStatus(reading.status);
+        setSource(reading.source);
+        setError(reading.error);
 
-          if (!pendingManualRefreshRef.current) break;
-          pendingManualRefreshRef.current = false;
-          manualRun = true;
-          currentCreds = credentials;
-        }
-      } finally {
-        inFlightRef.current = false;
-        setLoading(false);
-        if (manualRun) setRefreshing(false);
+        if (!pendingManualRefreshRef.current) break;
+        pendingManualRefreshRef.current = false;
+        manualRun = true;
+        currentCreds = credentials;
       }
+
+      inFlightRef.current = false;
+      setLoading(false);
+      if (manualRun) setRefreshing(false);
     },
     [connectedEnvironmentId, credentials, credentialsLoaded],
   );
@@ -360,64 +428,30 @@ export function useMacControl() {
       setActionNotice(null);
       setError(null);
 
-      try {
-        let resultOk = false;
-        let resultMessage: string | undefined;
-
-        if (credentials) {
-          // Never silently replay a failed or timed-out Tailscale action against another transport.
-          const response = await runMacAgentAppAction(credentials, appId, action);
-          resultOk = response.ok;
-          resultMessage = response.message;
-          if (response.status) {
-            setStatus(response.status);
-            setSource("tailscale-agent");
-          }
-        } else if (connectedEnvironmentId) {
-          const rpc = await runAtomCommand(
-            appAtomRegistry,
-            serverEnvironment.runHaloMacAppAction,
-            { environmentId: connectedEnvironmentId, input: { appId, action } },
-            { reportFailure: false },
-          );
-          if (!AsyncResult.isSuccess(rpc)) {
-            throw new Error(m(msg("Could not reach Halo server to control Mac apps.")));
-          }
-          resultOk = rpc.value.ok;
-          resultMessage = rpc.value.message;
-          if (rpc.value.status) {
-            setStatus(rpc.value.status);
-            setSource("halo-server");
-          }
-        } else {
-          throw new Error(
-            m(msg("Pair the Tailscale Mac agent first to control apps while Halo is closed.")),
-          );
-        }
-
-        if (!resultOk && resultMessage) {
-          setError(resultMessage);
-        } else if (appId === "halo" && action === "open" && !connectedEnvironmentId) {
-          setActionNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
-          const targetEnvIds = credentials?.environmentId
-            ? [credentials.environmentId as EnvironmentId]
-            : connections.connectedEnvironments.map((env) => env.environmentId);
-          scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
-        }
-
-        void pollOnce();
-      } catch (actionError) {
-        setError(
-          isMacAgentRequestError(actionError)
-            ? describeMacAgentError(actionError)
-            : actionError instanceof Error
-              ? actionError.message
-              : m(msg("Could not run Mac app action.")),
-        );
-      } finally {
-        busyActionRef.current = null;
-        setBusyAction(null);
+      const outcome = await requestMacAppAction(credentials, connectedEnvironmentId, appId, action);
+      busyActionRef.current = null;
+      setBusyAction(null);
+      if (!outcome.completed) {
+        setError(outcome.error);
+        return;
       }
+
+      const { response } = outcome;
+      if (response.status) {
+        setStatus(response.status);
+        setSource(outcome.source);
+      }
+      if (!response.ok && response.message) {
+        setError(response.message);
+      } else if (appId === "halo" && action === "open" && !connectedEnvironmentId) {
+        setActionNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
+        const targetEnvIds = credentials?.environmentId
+          ? [credentials.environmentId as EnvironmentId]
+          : connections.connectedEnvironments.map((env) => env.environmentId);
+        scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
+      }
+
+      void pollOnce();
     },
     [
       connectedEnvironmentId,
@@ -432,23 +466,12 @@ export function useMacControl() {
     async (
       next: SavedMacAgentCredentials,
     ): Promise<{ readonly ok: boolean; readonly error?: string }> => {
-      try {
-        const verifiedStatus = await fetchMacAgentStatus(next);
-        await saveMacAgentCredentials({
-          ...next,
-          label: next.label ?? verifiedStatus.hostname,
-          source: "manual",
-        });
-        setStatus(verifiedStatus);
-        setSource("tailscale-agent");
-        setError(null);
-        return { ok: true };
-      } catch (verifyError) {
-        return {
-          ok: false,
-          error: describeMacAgentError(verifyError),
-        };
-      }
+      const result = await verifyAndSavePairing(next);
+      if (!result.ok) return result;
+      setStatus(result.status);
+      setSource("tailscale-agent");
+      setError(null);
+      return { ok: true };
     },
     [],
   );

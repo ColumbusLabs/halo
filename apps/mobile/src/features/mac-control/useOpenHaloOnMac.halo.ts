@@ -74,27 +74,23 @@ export function useOpenHaloOnMac(
     setNotice(null);
     setError(null);
 
-    try {
-      const response = await runMacAgentAppAction(credentials, "halo", "open");
-      if (!mountedRef.current) return;
-      if (response.ok) {
-        setNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
-        const targetEnvIds = environmentId
-          ? [environmentId]
-          : connections.connectedEnvironments.map((env) => env.environmentId);
-        scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
-      } else {
-        setError(response.message || m(msg("Could not open Halo on your Mac.")));
-      }
-    } catch (actionError) {
-      if (!mountedRef.current) return;
-      setError(describeMacAgentError(actionError));
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current) {
-        setBusy(false);
-      }
+    const failure = await runMacAgentAppAction(credentials, "halo", "open").then(
+      (response) =>
+        response.ok ? null : response.message || m(msg("Could not open Halo on your Mac.")),
+      describeMacAgentError,
+    );
+    busyRef.current = false;
+    if (!mountedRef.current) return;
+    setBusy(false);
+    if (failure !== null) {
+      setError(failure);
+      return;
     }
+    setNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
+    const targetEnvIds = environmentId
+      ? [environmentId]
+      : connections.connectedEnvironments.map((env) => env.environmentId);
+    scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
   }, [available, connections.connectedEnvironments, credentials, environmentId, retryEnvironment]);
 
   return { available, busy, notice, error, open };
