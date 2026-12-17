@@ -4,6 +4,8 @@ export const haloSkippedUpstreamTests = ["scripts/build-desktop-artifact.test.ts
 
 // Halo tests that used vi.mock before upstream banned mocks in new tests; new Halo tests follow the ban.
 export const haloMockSoupAllowlist = [
+  // A copy of an upstream test that upstream keeps on its legacy allowlist.
+  "apps/web/src/components/ChatView.halo.browser.test.tsx",
   "apps/desktop/src/app/DesktopPreReadyPlatform.halo.test.ts",
   "apps/mobile-nitro/src/features/newChat/cloudDraft.halo.test.ts",
   "apps/mobile-nitro/src/state/composerAttachments.halo.test.ts",

@@ -39,8 +39,8 @@ import {
   type LiveAgentListItem,
 } from "./liveAgentRows.halo";
 import { ThreadListShowMoreRow } from "./thread-list-items";
-import type { SidebarListItem } from "./ThreadNavigationSidebar";
 import { isThreadListRowItem, threadListRowsAreEqual, type ThreadListRowItem } from "./threadList";
+import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 import { useDrawerHistory } from "./use-drawer-history";
 
 export interface HaloThreadNavigationSidebarProps {
@@ -65,6 +65,17 @@ interface HaloSidebarHostProps extends HaloThreadNavigationSidebarProps {
 }
 
 /** Halo's iPhone chat list adds project, date, and history rows to upstream's sidebar list. */
+// Mirrors ThreadNavigationSidebar's row union; importing it from there would cycle with this module.
+type SidebarListItem =
+  | ThreadListRowItem
+  | ThreadListShelfSpacerItem
+  | {
+      readonly type: "list-show-more";
+      readonly key: string;
+      readonly hiddenCount: number;
+      readonly state?: "loading" | "failed";
+    };
+
 type HaloSidebarListItem = SidebarListItem | DrawerProjectItem | LiveAgentListItem;
 
 /** A thread row the iPhone chat list shows inside a project folder is indented under it. */

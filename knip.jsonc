@@ -59,7 +59,6 @@
         "smoke-desktop-app.ts",
         "verify-windows-desktop-artifact.ts",
       ],
-      "ignoreDependencies": ["esbuild"],
       // The `t3` npm package's files: copied into the package, never imported.
       "ignore": ["npm-launcher/**"],
     },
@@ -178,13 +177,24 @@
         "src/preload.mjs",
       ],
     },
+    "infra/state-key": {
+      "entry": ["alchemy.run.ts!"],
+    },
     "infra/relay": {
       // Alchemy loads src/worker.ts as the Worker entry and reads its default export.
       "entry": ["alchemy.run.ts!", "src/persistence/schema.ts!", "src/worker.ts!"],
+      "vitest": { "entry": ["{src,stories}/**/*.{test,story}.ts"] },
     },
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    "packages/shared": {
+      "includeEntryExports": true,
+      // The HTML render generator bundles these entries by path.
+      "entry": ["src/htmlRender/{bootstrap,escape,filePreviewScroll,nativeOpenImage}.js!"],
+      // Halo's mobile app keeps its own theme; upstream's mobile app uses this shared copy.
+      "ignoreIssues": { "src/mobileTheme.ts": ["exports"] },
     },
     "packages/effect-acp": {
       "includeEntryExports": true,
@@ -207,7 +217,7 @@
       "entry": ["graphql.config.ts", "scripts/measure-pr-preview.ts"],
       "ignoreIssues": { "**/*.graphql.ts": ["exports", "types", "namespaceMembers"] },
     },
-    // Halo's mobile app keeps its own thread feed, provider-instance resolver and theme; upstream's
+    // Halo's mobile app keeps its own thread feed and provider-instance resolver; upstream's
     // mobile app uses these shared copies.
     "packages/client-runtime": {
       "includeEntryExports": true,
@@ -215,10 +225,6 @@
         "src/work-log/threadFeed.ts": ["exports"],
         "src/state/threadProviderInstance.ts": ["exports"],
       },
-    },
-    "packages/shared": {
-      "includeEntryExports": true,
-      "ignoreIssues": { "src/mobileTheme.ts": ["exports"] },
     },
   },
 }

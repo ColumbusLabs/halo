@@ -31,7 +31,7 @@ export function ComposerAttachmentButton(props: {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
-  const { camera, takePhoto } = useComposerCamera();
+  const { camera, captureMedia } = useComposerCamera();
   const feedback = useHaloComposerButtonFeedback("attach");
   const label = props.children ? gt`Add image` : gt`Add attachment`;
   const supportsFiles = props.supportsFiles === true && props.onPickFiles !== undefined;
@@ -56,9 +56,9 @@ export function ComposerAttachmentButton(props: {
           actions={[
             {
               id: "camera",
-              title: gt`Take Photo`,
+              title: props.supportsFiles ? gt`Take Photo or Video` : gt`Take Photo`,
               icon: "camera",
-              pick: () => props.onPickMedia({ takePhoto }),
+              pick: () => props.onPickMedia({ captureMedia }),
             },
             {
               id: "photos",
@@ -108,10 +108,17 @@ export function ComposerAttachmentButton(props: {
           accessible
           accessibilityLabel={label}
           accessibilityRole="button"
-          actions={actions.map((action) => ({ ...action, title: m(action.title) }))}
+          actions={actions.map((action) => ({
+            ...action,
+            title: m(
+              action.id === "camera" && props.supportsFiles
+                ? msg("Take Photo or Video")
+                : action.title,
+            ),
+          }))}
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === "camera") {
-              void props.onPickMedia({ takePhoto });
+              void props.onPickMedia({ captureMedia });
             } else if (nativeEvent.event === "photos") {
               void props.onPickMedia("library");
             } else if (nativeEvent.event === "files") {

@@ -67,7 +67,7 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       yield* service.setKey(provider === "openai" ? "xai" : "openai", Redacted.make("other"));
       expect((yield* Effect.flip(transcribe()))._tag).toBe("CloudSpeechError");
       yield* service.setKey(provider, Redacted.make("chosen"));
-      expect(yield* service.configured).toEqual({
+      expect(yield* service.configured()).toEqual({
         openai: true,
         xai: provider !== "elevenlabs",
         openrouter: false,
@@ -113,11 +113,11 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       );
       expect(yield* Effect.flip(transcribe())).toMatchObject({ provider, reason: "rejected-key" });
       yield* service.setKey(provider, null);
-      expect((yield* service.configured)[provider]).toBe(false);
+      expect((yield* service.configured())[provider]).toBe(false);
       yield* Effect.flip(transcribe());
       expect(upstream).toHaveBeenCalledTimes(2);
       yield* service.setKey(provider, reference);
-      expect((yield* service.configured)[provider]).toBe(true);
+      expect((yield* service.configured())[provider]).toBe(true);
       expect(read).not.toHaveBeenCalled();
       resolved = "resolved-fixture";
       expect(yield* transcribe()).toBe("hello");
