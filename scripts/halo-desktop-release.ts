@@ -420,6 +420,11 @@ const release = Command.make(
       });
     }
     yield* verifyMacApp(path.join(output, dmg), yield* fs.makeTempDirectoryScoped(), home);
+    yield* runOrFail(
+      "node",
+      ["scripts/halo-web-boot-check.ts", "--client-dir", "apps/server/dist/client"],
+      { cwd: worktree },
+    );
 
     yield* runOrFail(
       "gh",
