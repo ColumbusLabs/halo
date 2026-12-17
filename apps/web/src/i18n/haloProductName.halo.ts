@@ -1,5 +1,11 @@
 import { haloProductName } from "@t3tools/shared/haloProductName";
-import { getI18nCache, getI18nConfig, hashContent, type CreateGTParams } from "gt-i18n/internal";
+import {
+  createGlobalSingleton,
+  getI18nConfig,
+  hashContent,
+  type CreateGTParams,
+  type I18nCache,
+} from "gt-i18n/internal";
 import { keepBareKeys, wording } from "virtual:halo-english-wording";
 
 import { rewriteHaloCatalogEntry, type HaloCatalog } from "./haloCatalogRewrite.halo";
@@ -21,6 +27,19 @@ export function isHaloApp(): boolean {
 }
 
 const keepBare = new Set(keepBareKeys);
+
+// GT's own singletons, under the names gt-i18n and @generaltranslation/react-core register them.
+const notInitialized = () => "GT is not initialized";
+const i18nCache = createGlobalSingleton<I18nCache>({
+  namespace: "i18n",
+  key: "i18nCache",
+  notInitialized,
+});
+const translationsSnapshot = createGlobalSingleton<Record<string, Record<string, unknown>>>({
+  namespace: "reactCore",
+  key: "translationsSnapshot",
+  notInitialized,
+});
 
 type LookupTranslation = CreateGTParams["lookupTranslation"];
 
@@ -57,7 +76,19 @@ export function installHaloProductName(): void {
   config.requiresTranslation = (options) =>
     options?.locale === DEFAULT_LOCALE || requiresTranslation(options);
 
-  const cache = getI18nCache();
+  if (!i18nCache.isInitialized()) {
+    // Production builds keep no I18nCache: components read a global snapshot that never loads
+    // English, so Halo's English goes straight into it.
+    const snapshot = translationsSnapshot.get();
+    snapshot[DEFAULT_LOCALE] = Object.assign(
+      Object.create(null),
+      snapshot[DEFAULT_LOCALE],
+      wording,
+    );
+    return;
+  }
+
+  const cache = i18nCache.get();
   const loadTranslations = cache.loadTranslations.bind(cache);
   const getLoadedTranslations = cache.getLoadedTranslations.bind(cache);
   cache.loadTranslations = (locale) =>
