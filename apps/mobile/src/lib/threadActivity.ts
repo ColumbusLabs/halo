@@ -316,7 +316,7 @@ type ThreadFeedEntryContent =
       readonly quiet?: boolean;
       /** The agents this fold hides, counted beside it while it is collapsed. */
       readonly agents?: ThreadFeedAgentCounts;
-      /** The thread's agents button when no fold counts them. */
+      /** Upstream's agents button row. Halo never adds it; the pill and the chat menu open the sheet. */
       readonly agentsOnly?: boolean;
       readonly id: string;
       readonly createdAt: string;
@@ -2279,7 +2279,7 @@ export function runningPlanStep(
 let cachedPlanStep: ThreadFeedPlanStep | null = null;
 
 export interface ThreadFeedDisplay {
-  /** The thread has agents, so folds count theirs and the Agents sheet has an entry point. */
+  /** The thread has agents, so folds count theirs. */
   readonly hasSubagents?: boolean;
   readonly environmentId?: EnvironmentId;
   /** Child threads waiting on the user; their agents stay out of folds. */
@@ -2647,23 +2647,6 @@ export function deriveThreadFeedPresentation(
       ),
     );
   }
-  // Agents can run outside every fold, so the sheet keeps an entry point at the end.
-  if (display.hasSubagents && !result.some((row) => row.type === "run-fold" && row.agents)) {
-    const createdAt = result.at(-1)?.createdAt ?? latestRun?.startedAt ?? "";
-    const label = resolve(msg("Agents"));
-    if (cachedAgentsOnlyRow?.label !== label || cachedAgentsOnlyRow.createdAt !== createdAt) {
-      cachedAgentsOnlyRow = {
-        type: "run-fold",
-        id: "thread-agents",
-        createdAt,
-        runId: RunId.make("runless:agents"),
-        agentsOnly: true,
-        label,
-        expanded: false,
-      };
-    }
-    result.push(cachedAgentsOnlyRow);
-  }
   // Reused rows are final: the user message after them never continues a work log.
   for (let index = tailStart; index < result.length; index += 1) {
     const row = result[index]!;
@@ -2758,7 +2741,6 @@ function runningSubagentsAtRunTail(feed: ReadonlyArray<ThreadFeedEntry>, runId: 
 }
 
 let cachedLiveRunFoldRow: Extract<ThreadFeedEntry, { readonly type: "run-fold" }> | null = null;
-let cachedAgentsOnlyRow: Extract<ThreadFeedEntry, { readonly type: "run-fold" }> | null = null;
 
 function liveRunFoldRow(
   foldId: RunId,

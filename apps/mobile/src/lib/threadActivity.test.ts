@@ -1626,8 +1626,9 @@ describe("buildThreadFeed", () => {
           : [],
       ),
     ).toEqual(["review", "tests"]);
-    // Nothing folds the agents now, so the sheet is reached from the end of the feed.
-    expect(asking.at(-1)).toMatchObject({ type: "run-fold", agentsOnly: true, label: "Agents" });
+    // Nothing folds the agents now; the feed still adds no row of its own for them.
+    expect(asking.filter((entry) => entry.type === "run-fold" && entry.agentsOnly)).toEqual([]);
+    expect(asking.at(-1)?.type).toBe("message");
   });
 
   it("folds each run of a provider-native subagent thread like a normal turn", () => {
