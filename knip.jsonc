@@ -42,6 +42,8 @@
         "fixtures/*/*.js",
         // The upstream sync workflow runs this from its trusted copy of the default branch.
         "halo-upstream-merge-catalog.mjs",
+        // halo-desktop-release.ts runs this by path before publishing.
+        "halo-web-boot-check.ts",
         "knip-schemas.ts",
         "linux-after-pack.ts",
         "mobile-behavior/fake-fx.ts",
