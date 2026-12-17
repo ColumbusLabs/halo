@@ -93,6 +93,7 @@ export default defineConfig({
             ...haloSkippedUpstreamTests,
           ],
           setupFiles: [
+            "./src/i18n/testing.ts",
             "../../packages/shared/src/testing/longTempDir.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
             "../../packages/shared/src/testing/gitEnv.ts",
@@ -146,6 +147,7 @@ export default defineConfig({
           // Native components mock React Native and render through react-dom in these tests.
           environment: "jsdom",
           setupFiles: [
+            "./src/i18n/testing.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
             "../../packages/shared/src/testing/gitEnv.ts",
           ],

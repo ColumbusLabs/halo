@@ -8,6 +8,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     exclude: haloSkippedUpstreamTests,
     setupFiles: [
+      "../shared/src/testing/i18n.ts",
       "../shared/src/testing/longTempDir.ts",
       "../shared/src/testing/providerEnv.ts",
       "../shared/src/testing/gitEnv.ts",

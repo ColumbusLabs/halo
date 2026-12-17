@@ -98,7 +98,8 @@ import {
 import * as DateTime from "effect/DateTime";
 import { msg, plural, part, type Msg } from "gt-react-native";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
-import { m, type MessageResolver } from "../i18n/messages";
+import { m } from "../i18n/haloMessages.halo";
+import type { MessageResolver } from "../i18n/messages";
 import {
   IDLE_COMPACTION_TITLES,
   IDLE_COMPACTING_LABELS,

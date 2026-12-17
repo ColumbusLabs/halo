@@ -1,5 +1,5 @@
 import { CLOUD_SPEECH_PROVIDER_NAMES, type CloudSpeechProvider } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { geminiSpeechDisclosure } from "./speechCopy.halo.ts";
 
@@ -7,7 +7,7 @@ import { geminiSpeechDisclosure } from "./speechCopy.halo.ts";
 export function cloudSpeechDisclosure(
   provider: CloudSpeechProvider,
   environment: string,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   if (provider === "gemini") return geminiSpeechDisclosure(environment, resolve);
   return provider === "openrouter"

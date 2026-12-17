@@ -45,7 +45,7 @@ vi.mock("../platform/native.ts", () => ({
   }),
 }));
 vi.mock("../ui/uikit.ts", () => ({ showAlert: async () => {} }));
-vi.mock("../i18n/messages.ts", async () => ({ m: (await import("gt-i18n")).mFallback }));
+vi.mock("../i18n/messages.ts", async () => ({ m: (await import("gt-i18n")).mSource }));
 vi.mock("../connection/runtime.ts", () => ({ connectionAtomRuntime: {} }));
 vi.mock("./assets.ts", () => ({ assetEnvironment: {} }));
 vi.mock("./registry.ts", () => ({ appAtomRegistry: registry }));

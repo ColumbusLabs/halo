@@ -1,8 +1,6 @@
 import * as ThreadOrder from "@t3tools/client-runtime/state/thread-order";
 
-import { msg } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
+import { mSource, msg } from "gt-react-native";
 
 export {
   applyPendingThreadOrder,
@@ -22,7 +20,7 @@ export {
 export function threadDragAction(
   source: ThreadOrder.ThreadDragSection,
   destination: ThreadOrder.ThreadDragSection,
-  resolve = m,
+  resolve = mSource,
 ) {
   // Halo labels settling as "Mark done" and unsettling as "Reopen".
   if (destination === "settled" && source !== "settled")

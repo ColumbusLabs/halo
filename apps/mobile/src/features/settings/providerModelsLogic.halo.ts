@@ -30,7 +30,8 @@ import {
 import { resolveModelFavoriteSlug, resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { msg, type Msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import { m } from "../../i18n/haloMessages.halo";
+import type { MessageResolver } from "../../i18n/messages";
 import type { ModelOption } from "../../lib/modelOptions";
 import { describeModelPresetEffort } from "../../lib/modelPresets";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";

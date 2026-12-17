@@ -1,7 +1,7 @@
 import { msg } from "gt-react-native";
 import * as Schema from "effect/Schema";
 
-import { m } from "../../i18n/messages";
+import { m } from "../../i18n/haloMessages.halo";
 import {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,

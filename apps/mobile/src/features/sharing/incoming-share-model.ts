@@ -11,9 +11,7 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
-import { msg, plural, part } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
+import { type M, mSource, getMessages, msg, plural, part } from "gt-react-native";
 
 import { DraftComposerAttachmentSchema } from "../../lib/composer-image-schema";
 import { fitComposerImage } from "../../lib/composerImageFit";
@@ -128,11 +126,14 @@ export interface IncomingShareFileReader {
   readonly readSize?: (uri: string) => Promise<number | null>;
 }
 
-export function selectIncomingShareAttachments(input: {
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly maxFileAttachmentBytes: number | null;
-  readonly directRoute?: boolean;
-}): {
+export function selectIncomingShareAttachments(
+  input: {
+    readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+    readonly maxFileAttachmentBytes: number | null;
+    readonly directRoute?: boolean;
+  },
+  m: M = mSource,
+): {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly warnings: ReadonlyArray<string>;
 } {
@@ -166,17 +167,20 @@ export function selectIncomingShareAttachments(input: {
   return { attachments, warnings };
 }
 
-export function selectIncomingShareAttachmentsForServer(input: {
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly directRoute?: boolean;
-  readonly serverConfig: {
-    readonly environment: {
-      readonly capabilities: {
-        readonly fileAttachments?: { readonly maxUploadBytes: number };
+export function selectIncomingShareAttachmentsForServer(
+  input: {
+    readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+    readonly directRoute?: boolean;
+    readonly serverConfig: {
+      readonly environment: {
+        readonly capabilities: {
+          readonly fileAttachments?: { readonly maxUploadBytes: number };
+        };
       };
-    };
-  } | null;
-}):
+    } | null;
+  },
+  m: M = mSource,
+):
   | { readonly status: "pending" }
   | {
       readonly status: "ready";
@@ -191,11 +195,14 @@ export function selectIncomingShareAttachmentsForServer(input: {
   const maxFileAttachmentBytes = capabilities?.fileAttachments?.maxUploadBytes ?? null;
   return {
     status: "ready",
-    ...selectIncomingShareAttachments({
-      attachments: input.attachments,
-      maxFileAttachmentBytes,
-      directRoute: input.directRoute === true,
-    }),
+    ...selectIncomingShareAttachments(
+      {
+        attachments: input.attachments,
+        maxFileAttachmentBytes,
+        directRoute: input.directRoute === true,
+      },
+      m,
+    ),
   };
 }
 
@@ -282,6 +289,7 @@ export async function buildIncomingShareDraft(input: {
   readonly createdAt: string;
   readonly resizeImages?: boolean;
 }): Promise<IncomingShareDraft> {
+  const m = await getMessages();
   const attachments: DraftComposerAttachment[] = [];
   const warnings: string[] = [];
   const consumedResolvedPayloadIndexes = new Set<number>();

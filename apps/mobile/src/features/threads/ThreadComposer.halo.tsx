@@ -423,6 +423,7 @@ export function useModelPresetRail(
   },
 ) {
   const gt = useGT();
+  const messages = useMessages();
   const currentModelSelection = props.selectedThread.modelSelection;
   const { currentModelOption, selectedProviderStatus, modelOptions, openSettings } = composer;
   const composerServerConfig = serverConfigForCwd(props.serverConfig, props.projectCwd);
@@ -527,6 +528,7 @@ export function useModelPresetRail(
           draftKey: composer.draftKey,
         },
         preset.selection,
+        messages,
       );
     }
   };

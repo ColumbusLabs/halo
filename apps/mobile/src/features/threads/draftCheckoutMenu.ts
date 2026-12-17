@@ -1,5 +1,6 @@
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { m } from "../../i18n/haloMessages.halo";
+import type { MessageResolver } from "../../i18n/messages";
 import { resolveNewTaskWorkspaceLabel } from "./new-task-context-presentation";
 
 export function buildDraftCheckoutMenuItems(

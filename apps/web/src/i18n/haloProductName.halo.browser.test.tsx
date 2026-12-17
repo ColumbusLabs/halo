@@ -1,12 +1,22 @@
-import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react";
+import {
+  getGT,
+  getMessages,
+  msg,
+  plural,
+  part,
+  setLocale,
+  T,
+  useGT,
+  useMessages,
+  Var,
+} from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import { haloAppText } from "./haloProductName.halo";
 import { I18nProvider } from "./I18nProvider";
-import { m } from "./messages";
-import { getI18nSnapshot, startI18n, whenLocaleReady } from "./runtime";
+import { startI18n, whenLocaleReady } from "./runtime";
 
 // Messages upstream wrote, so their translations are the ones the app ships.
 const SPAWN = msg("Leave blank to let T3 Code spawn the server when needed.");
@@ -82,10 +92,13 @@ it("covers messages resolved outside React under the app's provider", async () =
     { locale: false },
   );
 
-  expect(getI18nSnapshot().locale).toBe("en");
-  // The provider hands its catalog to code outside React once it has mounted.
+  // The previous case leaves GT on German.
+  await setLocale("en");
+  const m = await getMessages();
   await vi.waitFor(() =>
     expect(m(SPAWN)).toBe("Leave blank to let Halo spawn the server when needed."),
   );
+  const t = await getGT();
+  expect(t`T3 Code home`).toBe("Halo home");
   expect(haloAppText("T3 Code Desktop")).toBe("Halo Desktop");
 });
