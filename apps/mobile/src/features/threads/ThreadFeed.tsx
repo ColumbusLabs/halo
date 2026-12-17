@@ -466,7 +466,7 @@ const TURN_FOLD_HEIGHT = 42;
 const REFLOW_ANCHOR_TTL_MS = 1_000;
 const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
-const USER_BUBBLE_HORIZONTAL_PADDING = 4 * 3.5;
+const USER_BUBBLE_HORIZONTAL_PADDING = 16;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
@@ -1977,7 +1977,7 @@ function ThreadAutomationMessageRow(props: {
   return (
     <View className="mb-2 items-end">
       <View
-        className="min-w-0 rounded-[20px]"
+        className="min-w-0 rounded-[22px]"
         style={{
           backgroundColor: props.bubbleColor,
           maxWidth: props.bubbleMaxWidth,
@@ -2439,7 +2439,7 @@ function renderFeedEntry(
           <Text
             key={props.workRowSizing.textSizeKey}
             numberOfLines={1}
-            className="shrink text-sm text-foreground-muted"
+            className="shrink text-md text-foreground-muted"
           >
             {props.activityPauseLabel ?? entry.label}
           </Text>
@@ -2484,7 +2484,7 @@ function renderFeedEntry(
             onPress={props.onOpenAgents}
             className="min-h-[44px] max-w-[52%] flex-row items-center gap-1 pl-2 active:opacity-70"
           >
-            <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground-muted">
+            <Text numberOfLines={1} className="shrink font-t3-medium text-md text-foreground-muted">
               {agentsLabel}
             </Text>
             <SymbolView name="chevron.right" size={12} tintColor={iconSubtleColor} />
@@ -2907,7 +2907,7 @@ function renderFeedEntry(
               accessibilityState={{ expanded: showsUserMeta }}
               accessibilityHint={m(msg("Tap to show the time and copy button"))}
               onPress={() => props.onToggleWorkRow(metaRowId, entry.id)}
-              className="min-w-0 rounded-[20px]"
+              className="min-w-0 rounded-[22px]"
               style={{
                 backgroundColor: voiceOnly ? undefined : userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
@@ -2940,7 +2940,9 @@ function renderFeedEntry(
               {bubbleBodyVisible ? (
                 <View
                   className={
-                    voiceOnly ? "gap-2" : cn("gap-2 px-4 pb-3", foldRowId === null && "pt-3")
+                    voiceOnly
+                      ? "gap-2"
+                      : cn("gap-2 px-[16px] pb-[12px]", foldRowId === null && "pt-[12px]")
                   }
                 >
                   {pendingBubbleAttachments.map((attachment) =>
@@ -3801,7 +3803,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     fileShareSourceIdentifier,
     () => showToast(gt`Saved to Photos`),
   );
-  const horizontalPadding = splitLayout ? 20 : 16;
+  const horizontalPadding = splitLayout ? 20 : 13;
   const contentLeftInset = props.contentSideInsets?.left ?? 0;
   const contentRightInset = props.contentSideInsets?.right ?? 0;
   const usableViewportWidth = Math.max(0, viewportWidth - contentLeftInset - contentRightInset);

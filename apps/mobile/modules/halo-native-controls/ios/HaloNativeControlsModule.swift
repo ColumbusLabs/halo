@@ -29,6 +29,16 @@ public final class HaloNativeControlsModule: Module {
         view.timeConstantMs = timeConstantMs
       }
     }
+
+    View(HaloLiveDotsView.self) {
+      ViewName("LiveDots")
+      Prop("color") { (view: HaloLiveDotsView, color: UIColor?) in
+        view.color = color ?? .systemBlue
+      }
+      Prop("animating") { (view: HaloLiveDotsView, animating: Bool) in
+        view.animating = animating
+      }
+    }
   }
 }
 

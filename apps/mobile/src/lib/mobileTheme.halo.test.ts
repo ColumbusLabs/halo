@@ -146,7 +146,7 @@ describe("mobile themes", () => {
     expect(variables["--color-screen"]).toBe("#191919");
     expect(variables["--color-sheet-solid"]).toBe("#191919");
     expect(variables["--color-foreground"]).toBe("#ececec");
-    expect(variables["--color-user-bubble"]).toBe("#222b38");
+    expect(variables["--color-user-bubble"]).toBe("#18202b");
     expect(variables["--color-composer-surface"]).toBe("rgba(38, 38, 38, 0.9)");
   });
 

@@ -273,7 +273,7 @@ function ShimmerWorkContent(props: {
       <Text
         className={cn(
           "min-w-0 shrink",
-          props.compact ? "text-xs" : "text-sm",
+          props.compact ? "text-xs" : "text-md",
           props.highlighted ? "text-foreground" : "text-foreground-muted",
           props.textClassName,
         )}
@@ -1442,22 +1442,22 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         </WorkLogIconSlot>
         {commandNotice ? (
           <View className="min-w-0 flex-1 flex-row items-baseline">
-            <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+            <Text numberOfLines={1} className="shrink text-md text-foreground-muted">
               {commandNotice.label}
             </Text>
-            <Text numberOfLines={1} className="text-sm text-foreground-muted">
+            <Text numberOfLines={1} className="text-md text-foreground-muted">
               {commandNotice.suffix}
             </Text>
           </View>
         ) : answerPreview ? (
           <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
-            <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+            <Text numberOfLines={1} className="shrink text-md text-foreground-muted">
               {displayText}
             </Text>
             <Text
               numberOfLines={1}
               className={cn(
-                "max-w-[50%] text-sm",
+                "max-w-[50%] text-md",
                 expanded ? "text-foreground-muted" : "text-foreground",
               )}
             >
@@ -1478,7 +1478,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           ) : mcpSignInTarget !== null ? (
             <Text
               className={cn(
-                "pr-1 font-t3-medium text-sm",
+                "pr-1 font-t3-medium text-md",
                 mcpSignedIn
                   ? "text-adaptive-emerald-600-400"
                   : mcpTurnedOff

@@ -23,7 +23,6 @@ import { AppBar } from "../../components/ui/AppBar";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
-import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { codexCloudDraftParams, isGptModelSelection } from "./codexCloudDraft.halo";
 import { DraftKeyboardDismissSurface } from "./DraftKeyboardDismissSurface";
@@ -328,7 +327,6 @@ export function NewTaskNoModelScreen(props: {
                 placeholder={props.placeholder}
                 autoFocus={props.autoFocus}
                 multiline
-                textStyle={{ fontFamily: SYSTEM_FONT_FAMILY }}
                 style={{ minHeight: 44 }}
               />
             </ComposerSurface>

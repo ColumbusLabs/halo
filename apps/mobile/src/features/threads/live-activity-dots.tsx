@@ -12,6 +12,7 @@ import {
   LIVE_DOTS_STEP_MS,
   createSharedTicker,
 } from "./live-activity-dots-steps";
+import { HaloLiveDotsView, haloLiveDotsAvailable } from "./liveDotsView.halo";
 import { readableModelAccent } from "./model-preset-switcher";
 
 /** The working model's color; live indicators fall back to the app accent without one. */
@@ -46,7 +47,11 @@ const liveDots = [0, 1, 2].map((dot) => {
   };
 });
 
-export function LiveActivityDots(props: { readonly animate?: boolean; readonly color?: string }) {
+export function LiveActivityDots(props: {
+  readonly animate?: boolean;
+  readonly color?: string;
+  readonly size?: number;
+}) {
   const appIsActive = useAppActive();
   const reducedMotion = useReduceMotionEnabled();
   const screenIsFocused = useIsFocused();
@@ -57,18 +62,38 @@ export function LiveActivityDots(props: { readonly animate?: boolean; readonly c
   const color = modelColor === undefined ? undefined : readableModelAccent(modelColor, theme, 3);
   const animate =
     props.animate !== false && visible && !reducedMotion && appIsActive && screenIsFocused;
+  const size = props.size ?? 18;
+  const native = haloLiveDotsAvailable();
 
   // Discrete hops on one shared native value: one coarse timer for every indicator, idle when hidden.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the shared dot ticker only while this indicator is visible and animating
-  useEffect(() => (animate ? liveDotsTicker.retain() : undefined), [animate]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the shared dot ticker only while this fallback indicator is visible and animating
+  useEffect(() => (animate && !native ? liveDotsTicker.retain() : undefined), [animate, native]);
 
   return (
     <View
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: LIVE_DOTS_BOX, height: LIVE_DOTS_BOX }}
+      className="items-center justify-center"
+      style={{ width: size, height: size }}
     >
+      {native ? (
+        <HaloLiveDotsView
+          animating={animate}
+          style={{ width: size, height: size }}
+          {...(color === undefined ? { colorClassName: "accent-adaptive-sky-600-400" } : { color })}
+        />
+      ) : (
+        <HoppingDots animate={animate} color={color} />
+      )}
+    </View>
+  );
+}
+
+function HoppingDots(props: { readonly animate: boolean; readonly color: string | undefined }) {
+  const { animate, color } = props;
+  return (
+    <View style={{ width: LIVE_DOTS_BOX, height: LIVE_DOTS_BOX }}>
       {liveDots.map((dot) => (
         <NativeAnimated.View
           key={dot.id}
@@ -88,14 +113,15 @@ export function LiveActivityDots(props: { readonly animate?: boolean; readonly c
   );
 }
 
-/** The live row's status line, in the working model's color like its dots. */
-export function LiveActivityLabel(props: { readonly label: string }) {
-  const color = useContext(LiveAccentColorContext);
+/** The live row's status line, in the working model's color like its dots unless `muted`. */
+export function LiveActivityLabel(props: { readonly label: string; readonly muted?: boolean }) {
+  const contextColor = useContext(LiveAccentColorContext);
+  const color = props.muted === true ? undefined : contextColor;
   const theme = useUniwindTheme();
   return (
     <Text
       numberOfLines={1}
-      className={cn("shrink text-sm", color === undefined && "text-foreground-muted")}
+      className={cn("shrink text-md", color === undefined && "text-foreground-muted")}
       style={color === undefined ? undefined : { color: readableModelAccent(color, theme) }}
     >
       {props.label}

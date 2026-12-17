@@ -27,7 +27,7 @@ describe("thread work-log text sizing", () => {
     { baseFontSize: 16, fontScale: 1.25, estimatedRowHeight: 28 },
     { baseFontSize: 21, fontScale: 1, estimatedRowHeight: 28 },
     { baseFontSize: 22, fontScale: 1, estimatedRowHeight: 28 },
-    { baseFontSize: 22, fontScale: 2, estimatedRowHeight: 52 },
+    { baseFontSize: 22, fontScale: 2, estimatedRowHeight: 56 },
   ])(
     "measures accessibility and large in-app text instead of locking it to the estimate: %j",
     ({ estimatedRowHeight, ...settings }) => {

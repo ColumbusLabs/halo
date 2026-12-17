@@ -169,6 +169,7 @@ const TEXT_SCALE_VARIABLE_ROLES = {
   "--text-2xs": MOBILE_TYPOGRAPHY.caption,
   "--text-xs": MOBILE_TYPOGRAPHY.label,
   "--text-sm": MOBILE_TYPOGRAPHY.footnote,
+  "--text-md": MOBILE_TYPOGRAPHY.callout,
   "--text-base": MOBILE_TYPOGRAPHY.body,
   "--text-lg": MOBILE_TYPOGRAPHY.headline,
   "--text-xl": MOBILE_TYPOGRAPHY.title,
@@ -228,7 +229,7 @@ export function resolveNativeMarkdownTypography(baseFontSize: number): NativeMar
   const fontSize = size(17);
   return {
     fontSize,
-    lineHeight: Math.max(fontSize + 4, Math.round(25 * scale)),
+    lineHeight: Math.max(fontSize + 4, Math.round(24 * scale)),
     headingFontSizes: [size(22), size(20), size(18), fontSize, fontSize, fontSize],
   };
 }

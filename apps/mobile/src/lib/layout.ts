@@ -40,7 +40,7 @@ export function deriveThreadWorkLogSizing(input: {
   readonly baseFontSize: number;
   readonly fontScale: number;
 }) {
-  const lineHeight = scaledTypographyLineHeight(MOBILE_TYPOGRAPHY.footnote, input.baseFontSize);
+  const lineHeight = scaledTypographyLineHeight(MOBILE_TYPOGRAPHY.callout, input.baseFontSize);
   return {
     textSizeKey: `${input.baseFontSize}:${input.fontScale}`,
     estimatedRowHeight: Math.max(

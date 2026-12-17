@@ -13,7 +13,6 @@ import Animated, { runOnJS, type SharedValue, useAnimatedReaction } from "react-
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import type { deriveThreadWorkLogSizing } from "../../lib/layout";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
@@ -98,7 +97,7 @@ export function ThreadWorkGroupToggle(props: {
       >
         <View className="max-w-full flex-row items-center gap-1.5">
           {/* An expected non-zero exit is routine work; the failed step shows red when expanded. */}
-          <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+          <Text numberOfLines={1} className="shrink text-md text-foreground-muted">
             {props.summary}
           </Text>
           <ThreadDisclosureChevron
@@ -156,7 +155,7 @@ export function ThreadThinkingRow(props: {
       style={{ minHeight: props.rowSizing.estimatedRowHeight }}
     >
       {props.pausedLabel ? (
-        <Text numberOfLines={1} className="text-sm text-foreground-muted">
+        <Text numberOfLines={1} className="text-md text-foreground-muted">
           {label}
         </Text>
       ) : (
@@ -168,7 +167,10 @@ export function ThreadThinkingRow(props: {
               <ProviderIcon provider={driver} size={14} />
             </View>
           )}
-          <LiveActivityLabel label={label} />
+          <LiveActivityLabel
+            label={label}
+            muted={props.providerStartingLabel === undefined && props.label !== undefined}
+          />
         </>
       )}
     </View>
@@ -184,16 +186,10 @@ function haloNativeTextStyle(
   overrides: Partial<NativeMarkdownTextStyle> = {},
 ): NativeMarkdownTextStyle {
   const { codeBackgroundColor: _codeBackgroundColor, ...rest } = style;
-  return {
-    ...rest,
-    fontFamily: SYSTEM_FONT_FAMILY,
-    headingFontFamily: SYSTEM_FONT_FAMILY,
-    boldFontFamily: SYSTEM_FONT_FAMILY,
-    ...overrides,
-  };
+  return { ...rest, ...overrides };
 }
 
-/** Halo sets chat markdown in the system font and quiets inline code in replies. */
+/** Halo quiets inline code in replies. */
 export function withHaloMarkdownStyles(
   theme: Readonly<Record<"--color-md-body" | "--color-thread-canvas", string>>,
   styles: { readonly user: HaloMarkdownStyleSet; readonly assistant: HaloMarkdownStyleSet },
@@ -204,7 +200,7 @@ export function withHaloMarkdownStyles(
       nativeTextStyle: haloNativeTextStyle(styles.assistant.nativeTextStyle, {
         // A step quieter than the prose, so identifiers don't outweigh the sentence around them.
         inlineCodeColor: flattenThemeColor(
-          themeColorWithAlpha(theme["--color-md-body"], 0.78),
+          themeColorWithAlpha(theme["--color-md-body"], 0.92),
           theme["--color-thread-canvas"],
         ),
       }),
@@ -236,7 +232,7 @@ function RunFoldWorking({
   const duration = seconds > 0 ? formatDuration(seconds * 1_000, messages) : gt`${{ seconds: 0 }}s`;
   if (pausedLabel !== null) {
     return (
-      <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+      <Text numberOfLines={1} className="shrink text-md text-foreground-muted">
         {pausedLabel}
       </Text>
     );
@@ -252,8 +248,11 @@ function RunFoldWorking({
   return (
     <View className="min-w-0 shrink flex-row items-center gap-2">
       <LiveActivityDots animate={visible} />
-      <LiveActivityLabel label={currentOperation ?? gt`Working`} />
-      <Text numberOfLines={1} className="shrink-0 text-sm tabular-nums text-foreground-muted">
+      <LiveActivityLabel
+        label={currentOperation ?? gt`Working`}
+        muted={currentOperation !== undefined}
+      />
+      <Text numberOfLines={1} className="shrink-0 text-md tabular-nums text-foreground-muted">
         {duration}
       </Text>
     </View>
@@ -296,7 +295,7 @@ export function HaloRunFoldHeader({
         key={textSizeKey}
         numberOfLines={1}
         className={cn(
-          "shrink text-sm tabular-nums",
+          "shrink text-md tabular-nums",
           entry.failed ? "font-t3-medium text-danger-foreground" : "text-foreground-muted",
         )}
       >

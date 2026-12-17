@@ -26,6 +26,8 @@ interface FontChoice<Id extends string> {
 }
 
 const FONT_CHOICES: ReadonlyArray<FontChoice<MobileFontId>> = [
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- typeface names are not translated
+  { id: "instrument-sans", label: "Instrument Sans" },
   {
     id: "system",
     label: msg({ context: "font choice: the device's own system font" })`System`,

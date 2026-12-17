@@ -94,6 +94,16 @@ const dmSansFonts = {
   bold: "@expo-google-fonts/dm-sans/700Bold/DMSans_700Bold.ttf",
 } as const;
 
+const instrumentSansFonts = {
+  regular: "@expo-google-fonts/instrument-sans/400Regular/InstrumentSans_400Regular.ttf",
+  italic:
+    "@expo-google-fonts/instrument-sans/400Regular_Italic/InstrumentSans_400Regular_Italic.ttf",
+  medium: "@expo-google-fonts/instrument-sans/500Medium/InstrumentSans_500Medium.ttf",
+  semibold: "@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf",
+  semiboldItalic:
+    "@expo-google-fonts/instrument-sans/600SemiBold_Italic/InstrumentSans_600SemiBold_Italic.ttf",
+} as const;
+
 const mesloFonts = {
   regular: "./assets/fonts/MesloLGS-NF-Regular.ttf",
   bold: "./assets/fonts/MesloLGS-NF-Bold.ttf",
@@ -298,6 +308,11 @@ const config: ExpoConfig = {
             dmSansFonts.regular,
             dmSansFonts.medium,
             dmSansFonts.bold,
+            instrumentSansFonts.regular,
+            instrumentSansFonts.italic,
+            instrumentSansFonts.medium,
+            instrumentSansFonts.semibold,
+            instrumentSansFonts.semiboldItalic,
             mesloFonts.regular,
             mesloFonts.bold,
           ],
@@ -319,6 +334,26 @@ const config: ExpoConfig = {
               fontDefinitions: [
                 { path: dmSansFonts.bold, weight: 400 },
                 { path: dmSansFonts.bold, weight: 700 },
+              ],
+            },
+            {
+              fontFamily: "InstrumentSans-Regular",
+              fontDefinitions: [
+                { path: instrumentSansFonts.regular, weight: 400 },
+                { path: instrumentSansFonts.italic, weight: 400, style: "italic" },
+              ],
+            },
+            {
+              fontFamily: "InstrumentSans-Medium",
+              fontDefinitions: [{ path: instrumentSansFonts.medium, weight: 500 }],
+            },
+            {
+              fontFamily: "InstrumentSans-SemiBold",
+              fontDefinitions: [
+                { path: instrumentSansFonts.semibold, weight: 400 },
+                { path: instrumentSansFonts.semibold, weight: 700 },
+                { path: instrumentSansFonts.semiboldItalic, weight: 400, style: "italic" },
+                { path: instrumentSansFonts.semiboldItalic, weight: 700, style: "italic" },
               ],
             },
             {

@@ -96,7 +96,10 @@ export function ThreadRowStatusIcon(props: {
         className="items-center justify-center"
         style={{ width: props.size, height: props.size }}
       >
-        <LiveActivityDots {...(props.workingColor ? { color: props.workingColor } : {})} />
+        <LiveActivityDots
+          size={props.size}
+          {...(props.workingColor ? { color: props.workingColor } : {})}
+        />
       </View>
     );
   }

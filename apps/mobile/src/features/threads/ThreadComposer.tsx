@@ -59,7 +59,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
-import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
@@ -1307,7 +1306,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {...compactEditor.editorProps}
                   textStyle={{
                     ...bodyText,
-                    fontFamily: SYSTEM_FONT_FAMILY,
                     color: foregroundColor,
                   }}
                 />

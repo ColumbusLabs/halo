@@ -1,6 +1,12 @@
 import { Platform } from "react-native";
 
-export type MobileFontId = "system" | "dm-sans";
+import {
+  HALO_INSTRUMENT_SANS_FAMILIES,
+  haloDefaultMobileFontId,
+  isMobileFontId,
+} from "./fontFamilies.halo";
+
+export type MobileFontId = "system" | "dm-sans" | "instrument-sans";
 export type MobileMonoFontId = "system" | "meslo";
 
 export interface MobileFontFamilies {
@@ -13,7 +19,6 @@ export interface MobileFontFamilies {
 const SYSTEM_FAMILY = Platform.OS === "ios" ? "System" : "sans-serif";
 // Android drops weights below 700 for system families, so semibold needs Roboto's named medium face.
 const SYSTEM_SEMIBOLD_FAMILY = Platform.OS === "ios" ? "System" : "sans-serif-medium";
-export const SYSTEM_FONT_FAMILY = SYSTEM_FAMILY;
 const SYSTEM_MONO_FAMILY = Platform.OS === "ios" ? "ui-monospace" : "monospace";
 
 // A system family has one name for every weight, so text picks its weight with fontWeight;
@@ -31,6 +36,7 @@ export const MOBILE_FONT_FAMILIES: Readonly<Record<MobileFontId, MobileFontFamil
     semibold: "DMSans-Bold",
     bold: "DMSans-Bold",
   },
+  "instrument-sans": HALO_INSTRUMENT_SANS_FAMILIES,
 };
 
 export const MOBILE_MONO_FONT_FAMILIES: Readonly<Record<MobileMonoFontId, string>> = {
@@ -38,11 +44,11 @@ export const MOBILE_MONO_FONT_FAMILIES: Readonly<Record<MobileMonoFontId, string
   meslo: "MesloLGS-NF-Regular",
 };
 
-export const DEFAULT_MOBILE_FONT_ID: MobileFontId = Platform.OS === "ios" ? "system" : "dm-sans";
+export const DEFAULT_MOBILE_FONT_ID: MobileFontId = haloDefaultMobileFontId(Platform.OS);
 export const DEFAULT_MOBILE_MONO_FONT_ID: MobileMonoFontId = "system";
 
 export function resolveMobileFontId(value: unknown): MobileFontId {
-  return value === "system" || value === "dm-sans" ? value : DEFAULT_MOBILE_FONT_ID;
+  return isMobileFontId(value) ? value : DEFAULT_MOBILE_FONT_ID;
 }
 
 export function resolveMobileMonoFontId(value: unknown): MobileMonoFontId {
