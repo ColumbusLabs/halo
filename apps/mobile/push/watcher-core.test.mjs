@@ -955,3 +955,34 @@ test("publisher attaches devices only when non-empty and prunes invalidTokens fr
   NodeAssert.deepEqual(pruned, [[token2]]);
   NodeAssert.deepEqual(acknowledged, ["first", "second"]);
 });
+
+test("publisher resends without devices once when an older Worker rejects them", async () => {
+  const sentBodies = [];
+  const acknowledged = [];
+  const token = "cc".repeat(32);
+  const publisher = new Publisher(
+    publisherConfig,
+    async (_url, options) => {
+      const body = JSON.parse(options.body);
+      sentBodies.push(body);
+      return Object.hasOwn(body, "devices")
+        ? new Response(JSON.stringify({ error: "invalid_event" }), { status: 400 })
+        : new Response(JSON.stringify({ status: "sent" }), { status: 200 });
+    },
+    (id) => acknowledged.push(id),
+    async () => null,
+    {
+      readDevices: async () => [
+        { token, environment: "production", topic: "com.columbuslabs.halo" },
+      ],
+    },
+  );
+
+  publisher.enqueue(publishEvent("legacy"));
+  await settlePublisher();
+
+  NodeAssert.equal(sentBodies.length, 2);
+  NodeAssert.equal(Object.hasOwn(sentBodies[0], "devices"), true);
+  NodeAssert.equal(Object.hasOwn(sentBodies[1], "devices"), false);
+  NodeAssert.deepEqual(acknowledged, ["legacy"]);
+});

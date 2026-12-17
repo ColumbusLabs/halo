@@ -491,7 +491,9 @@ export class Publisher {
     }
     let devices = [];
     try {
-      const loaded = this.readDevices();
+      // A Worker that predates multi-device delivery rejects `devices`; such events go out
+      // once more through the Worker's single configured device instead of being dropped.
+      const loaded = entry.withoutDevices ? [] : this.readDevices();
       const resolved = loaded && typeof loaded.then === "function" ? await loaded : loaded;
       if (Array.isArray(resolved)) devices = resolved;
     } catch {}
@@ -534,6 +536,11 @@ export class Publisher {
       }
     }
     if (this.queue.get(id) !== entry) return;
+    if (response?.status === 400 && devices.length > 0 && !entry.withoutDevices) {
+      entry.withoutDevices = true;
+      entry.nextAttemptAt = Date.now();
+      return;
+    }
     if (retryable) {
       const now = Date.now();
       const backoff = Math.min(30_000, 1000 * 2 ** entry.attempts++);

@@ -62,6 +62,10 @@ Follow this order:
 3. Install the updated Halo iOS app build so paired iPhones automatically
    register their APNs tokens with the server.
 
+If the watcher is upgraded before the Worker, an older Worker rejects events that
+carry `devices`; the watcher then resends each such event once without them, so
+it still reaches the device in `HALO_DEVICE_TOKEN`.
+
 The hourly trigger prunes up to 1,000 receipts older than seven days per run
 and skips active leases. Keep the trigger from the example in the deployment
 config. For a rollback, restore the previous watcher before the previous Worker
