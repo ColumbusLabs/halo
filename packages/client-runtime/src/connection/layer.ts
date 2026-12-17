@@ -12,6 +12,7 @@ import { RelayConnectionTarget } from "./model.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import * as ConnectionDriver from "./driver.ts";
 import * as EnvironmentRegistry from "./registry.ts";
+import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionOnboarding from "./onboarding.ts";
 import { connectionRoutes, hasRelayRoute, isRelayLearnedRoute } from "./routes.ts";
 import * as PlatformConnectionSource from "../platform/source.ts";
@@ -192,6 +193,7 @@ const adoptDiscoveredEnvironments = Effect.fn("connection.adoptDiscoveredEnviron
 export type ConnectionLayerOptions = RpcSession.RpcSessionOptions &
   RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorizationOptions & {
     readonly routeOrder?: ConnectionDriver.RouteOrder;
+    readonly retryMaxDelayMs?: number;
   };
 
 export function layerWithOptions(options: ConnectionLayerOptions) {
@@ -204,7 +206,16 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
       ),
     ),
   );
-  const layerRegistry = EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver));
+  const layerRegistry = EnvironmentRegistry.layer.pipe(
+    Layer.provide(
+      options.retryMaxDelayMs === undefined
+        ? layerDriver
+        : Layer.merge(
+            layerDriver,
+            Layer.succeed(EnvironmentSupervisor.ConnectionRetryMaxDelayMs, options.retryMaxDelayMs),
+          ),
+    ),
+  );
   const layerOnboarding = ConnectionOnboarding.layer.pipe(Layer.provide(layerRegistry));
   const layerConnectionServices = Layer.mergeAll(
     layerRegistry,

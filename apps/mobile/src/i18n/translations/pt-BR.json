@@ -11314,6 +11314,7 @@
   "265d7c6d50686efc": "Organizar chats",
   "ee828acbb011e002": "Escolher um projeto para um novo chat",
   "3294fb42cc7adf03": ["Novo chat em ", ["project"]],
+  "552531b987680967": "Não conectado. Toque para tentar novamente",
   "bb42e5259b4a0da4": "Ajuda a equipe do T3 Code a corrigir problemas de conexão. Os traces incluem tempos, tipos de erro, um ID desta sessão do app e a versão do app, nunca suas conversas, prompts ou código. Você pode mudar isso em Configurações > Sobre o T3 Code > Diagnóstico.",
   "303f9e0e53a6ce33": ["Ações de ", ["environment"]],
   "380ac33a4ff9f22e": "Carregando ambientes",

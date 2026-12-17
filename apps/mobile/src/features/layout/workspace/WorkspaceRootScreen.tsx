@@ -55,6 +55,7 @@ import { LinearIssuesScreen } from "../../issues/LinearIssuesScreen.halo";
 import { useHaloWorkspaceBackHeaderItems } from "./useHaloWorkspaceBack";
 import { useHaloUsageLinkTab } from "./useHaloUsageLinkTab";
 import { HaloChatsScreen } from "../../chats/HaloChatsScreen";
+import { HaloConnectionTitle } from "../../chats/HaloConnectionTitle.halo";
 import { HALO_PHONE_TABS } from "./halo-phone-tabs-platform";
 import { haloTabBarHeight } from "./halo-phone-tabs";
 import { holdLaunchSplashForHomeRows } from "../../home/home-launch-splash";
@@ -65,6 +66,7 @@ const releaseLaunchSplash = holdLaunchSplashForHomeRows();
 
 function WorkspaceRootTitle(props: {
   readonly columnWidth: number;
+  readonly haloPhone: boolean;
   readonly onOpenEnvironments: () => void;
 }) {
   const gt = useGT();
@@ -77,6 +79,20 @@ function WorkspaceRootTitle(props: {
     : enabled.length
       ? m(TAB_TITLES[state.selectedTab])
       : gt({ context: "screen title when every navigation tab is hidden" })`Navigation`;
+  if (props.haloPhone) {
+    return (
+      <HaloConnectionTitle
+        brand={
+          <CompactBrandTitle
+            accessibilityLabel={gt`${{ product: "Halo" }}, ${{ title: tabTitle }}`}
+            fit
+          />
+        }
+        maxWidth={maxWidth}
+        onOpenEnvironments={props.onOpenEnvironments}
+      />
+    );
+  }
   return (
     <View style={{ width: maxWidth, minHeight: 32, justifyContent: "center" }}>
       <WorkspaceConnectionTitle
@@ -134,6 +150,7 @@ function WorkspaceRootContent() {
   const renderHeaderTitle = () => (
     <WorkspaceRootTitle
       columnWidth={width}
+      haloPhone={haloChatsTab && !settingsOpen && state.selectedTab === "threads"}
       onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
     />
   );

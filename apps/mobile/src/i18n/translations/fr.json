@@ -11377,6 +11377,7 @@
   "265d7c6d50686efc": "Organiser les discussions",
   "ee828acbb011e002": "Choisir un projet pour une nouvelle discussion",
   "3294fb42cc7adf03": ["Nouvelle discussion dans ", ["project"]],
+  "552531b987680967": "Non connecté. Touchez pour réessayer",
   "bb42e5259b4a0da4": "Aide l’équipe T3 Code à résoudre les problèmes de connexion. Les traces contiennent des durées, des types d’erreur, un identifiant de cette session de l’app et la version de l’app, jamais vos fils, prompts ni votre code. Modifiable dans Réglages > À propos de T3 Code > Diagnostic.",
   "303f9e0e53a6ce33": ["Actions pour ", ["environment"]],
   "380ac33a4ff9f22e": "Chargement des environnements",

@@ -11122,6 +11122,7 @@
   "265d7c6d50686efc": "Organize chats",
   "ee828acbb011e002": "Choose a project for a new chat",
   "3294fb42cc7adf03": ["New chat in ", ["project"]],
+  "552531b987680967": "Not connected. Tap to retry",
   "bb42e5259b4a0da4": "Helps the T3 Code team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About T3 Code > Diagnostics.",
   "303f9e0e53a6ce33": ["Actions for ", ["environment"]],
   "380ac33a4ff9f22e": "Loading environments",

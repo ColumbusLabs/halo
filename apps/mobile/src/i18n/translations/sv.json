@@ -11235,6 +11235,7 @@
   "265d7c6d50686efc": "Ordna chattar",
   "ee828acbb011e002": "Välj ett projekt för en ny chatt",
   "3294fb42cc7adf03": ["Ny chatt i ", ["project"]],
+  "552531b987680967": "Inte ansluten. Tryck för att försöka igen",
   "bb42e5259b4a0da4": "Hjälper T3 Code-teamet att åtgärda anslutningsproblem. Spårningar innehåller tider, feltyper, ett ID för den här appsessionen och appversionen, aldrig dina trådar, prompter eller din kod. Du kan ändra det under Inställningar > Om T3 Code > Diagnostik.",
   "303f9e0e53a6ce33": ["Åtgärder för ", ["environment"]],
   "380ac33a4ff9f22e": "Läser in miljöer",

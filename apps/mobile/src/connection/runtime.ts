@@ -59,6 +59,9 @@ const layerProvidedClientConnection = layerClientState.pipe(
   Layer.provideMerge(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
+      // Coming back into coverage on the same network sends no signal, so the default wait of up
+      // to 5 minutes leaves the app stuck. iOS stops the retries while the app is in the background.
+      ...(Platform.OS === "ios" ? { retryMaxDelayMs: 10_000 } : {}),
       ...serverConfigOptions,
       // Halves idle pings. The timeout is checked on ping ticks, after an unanswered ping
       // and 15 s with no frame: within 25 s of the last frame (20 s at the 5 s default),
