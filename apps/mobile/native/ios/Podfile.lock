@@ -2784,8 +2784,8 @@ DEPENDENCIES:
   - "ExpoAsset (from `../../../node_modules/.pnpm/expo-asset@58.0.21_a401faf132b2fb4e7c6444596cf5bc03/node_modules/expo-asset/ios`)"
   - "ExpoAudio (from `../../../node_modules/.pnpm/expo-audio@58.0.12_patch_hash=ba2ac6874680097b41e03051641696887cc84e875ca157075aa7aeb33_5de4ee9ceacc3c822088d2cb13e2d868/node_modules/expo-audio/ios`)"
   - "ExpoBlur (from `../../../node_modules/.pnpm/expo-blur@58.0.6_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-blur/ios`)"
-  - "ExpoCamera (from `../../../node_modules/.pnpm/expo-camera@58.0.14_85048d8e15786bf07b6a8d13bf858d59/node_modules/expo-camera/ios`)"
-  - "ExpoCameraBarcodeScanning (from `../../../node_modules/.pnpm/expo-camera@58.0.14_85048d8e15786bf07b6a8d13bf858d59/node_modules/expo-camera/ios`)"
+  - "ExpoCamera (from `../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios`)"
+  - "ExpoCameraBarcodeScanning (from `../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios`)"
   - "ExpoClipboard (from `../../../node_modules/.pnpm/expo-clipboard@58.0.4_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-clipboard/ios`)"
   - "ExpoCrypto (from `../../../node_modules/.pnpm/expo-crypto@58.0.8_861052346dfdd1a6f487b21362f64eab/node_modules/expo-crypto/ios`)"
   - "ExpoDevice (from `../../../node_modules/.pnpm/expo-device@58.0.5_861052346dfdd1a6f487b21362f64eab/node_modules/expo-device/ios`)"
@@ -2984,9 +2984,9 @@ EXTERNAL SOURCES:
   ExpoBlur:
     :path: "../../../node_modules/.pnpm/expo-blur@58.0.6_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-blur/ios"
   ExpoCamera:
-    :path: "../../../node_modules/.pnpm/expo-camera@58.0.14_85048d8e15786bf07b6a8d13bf858d59/node_modules/expo-camera/ios"
+    :path: "../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios"
   ExpoCameraBarcodeScanning:
-    :path: "../../../node_modules/.pnpm/expo-camera@58.0.14_85048d8e15786bf07b6a8d13bf858d59/node_modules/expo-camera/ios"
+    :path: "../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios"
   ExpoClipboard:
     :path: "../../../node_modules/.pnpm/expo-clipboard@58.0.4_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-clipboard/ios"
   ExpoCrypto:
