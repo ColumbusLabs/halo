@@ -33,8 +33,8 @@ export async function registerHaloApprovalCategory(): Promise<void> {
     return;
   }
   try {
-    const { Platform } = await import("react-native");
-    if (Platform.OS !== "ios") {
+    // Not `await import("react-native")`: that runs every getter, and PushNotificationIOS throws.
+    if (process.env.EXPO_OS !== "ios") {
       return;
     }
     await Notifications.setNotificationCategoryAsync(HALO_APPROVAL_CATEGORY, [
