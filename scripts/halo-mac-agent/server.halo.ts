@@ -9,7 +9,11 @@ import {
   type HaloMacAppActionResult,
   type HaloMacAppId,
 } from "./apps.halo.ts";
-import { HALO_MAC_AGENT_MOUNT_PATH, verifyBearerToken } from "./config.halo.ts";
+import {
+  HALO_MAC_AGENT_MOUNT_PATH,
+  HALO_MAC_AGENT_VERSION,
+  verifyBearerToken,
+} from "./config.halo.ts";
 import { createMacMetricsSampler, type HaloMacStatus } from "./metrics.halo.ts";
 
 const MAX_BODY_BYTES = 4 * 1024;
@@ -82,7 +86,11 @@ export function createMacAgentServer(options: MacAgentServerOptions): NodeHttp.S
       const route = normalizeAgentPathname(req.url, mountPath);
 
       if (method === "GET" && route === "/v1/health") {
-        writeJson(res, 200, { ok: true, service: "halo-mac-agent", version: 1 });
+        writeJson(res, 200, {
+          ok: true,
+          service: "halo-mac-agent",
+          version: HALO_MAC_AGENT_VERSION,
+        });
         return;
       }
 

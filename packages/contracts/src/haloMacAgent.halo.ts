@@ -70,6 +70,8 @@ export const HaloMacStatus = Schema.Struct({
 });
 export type HaloMacStatus = typeof HaloMacStatus.Type;
 
+export const HALO_MAC_AGENT_VERSION = 2;
+
 export const HaloMacAgentConfig = Schema.Struct({
   supported: Schema.Boolean,
   installed: Schema.Boolean,
@@ -77,6 +79,8 @@ export const HaloMacAgentConfig = Schema.Struct({
   token: Schema.optionalKey(Schema.String),
   label: Schema.optionalKey(Schema.String),
   mountPath: Schema.optionalKey(Schema.String),
+  agentVersion: Schema.optionalKey(Schema.Number),
+  latestAgentVersion: Schema.optionalKey(Schema.Number),
 });
 export type HaloMacAgentConfig = typeof HaloMacAgentConfig.Type;
 

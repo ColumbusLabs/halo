@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+export const HALO_MAC_AGENT_VERSION = 2;
 export const HALO_MAC_AGENT_DEFAULT_PORT = 3779;
 export const HALO_MAC_AGENT_MOUNT_PATH = "/_halo-mac";
 export const HALO_MAC_AGENT_LAUNCHD_LABEL = "com.columbuslabs.halo.mac-agent";
@@ -11,6 +12,7 @@ export const HALO_MAC_AGENT_PLIST_FILE = `${HALO_MAC_AGENT_LAUNCHD_LABEL}.plist`
 
 export interface HaloMacAgentStoredConfig {
   readonly version: 1;
+  readonly agentVersion?: number;
   readonly port: number;
   readonly token: string;
   readonly mountPath: string;
@@ -69,12 +71,19 @@ export function parseMacAgentConfig(raw: string): HaloMacAgentStoredConfig | nul
       typeof parsed.tailscaleUrl === "string" && parsed.tailscaleUrl.trim().length > 0
         ? parsed.tailscaleUrl.trim().replace(/\/+$/u, "")
         : undefined;
+    const agentVersion =
+      typeof parsed.agentVersion === "number" &&
+      Number.isInteger(parsed.agentVersion) &&
+      parsed.agentVersion > 0
+        ? parsed.agentVersion
+        : undefined;
     const label =
       typeof parsed.label === "string" && parsed.label.trim().length > 0
         ? parsed.label.trim()
         : undefined;
     return {
       version: 1,
+      ...(agentVersion !== undefined ? { agentVersion } : {}),
       port: parsed.port,
       token: parsed.token.trim(),
       mountPath,

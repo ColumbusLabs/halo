@@ -1,6 +1,9 @@
 // oxlint-disable effecttsgo/global-fetch -- Drives the real agent server over HTTP.
 import type * as NodeNet from "node:net";
-import { HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS } from "@t3tools/contracts";
+import {
+  HALO_MAC_AGENT_VERSION as CONTRACT_HALO_MAC_AGENT_VERSION,
+  HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS,
+} from "@t3tools/contracts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -11,7 +14,7 @@ import {
   parseRunningAppPidsMap,
 } from "./apps.halo.ts";
 import { buildLaunchAgentPlist, extractPlistNodePath, resolveStableNodePath } from "./cli.halo.ts";
-import { parseMacAgentConfig, verifyBearerToken } from "./config.halo.ts";
+import { HALO_MAC_AGENT_VERSION, parseMacAgentConfig, verifyBearerToken } from "./config.halo.ts";
 import {
   computeCpuUtilization,
   parseDarwinMemoryPressure,
@@ -43,6 +46,26 @@ describe("halo-mac-agent config & auth", () => {
     expect(parseMacAgentConfig(JSON.stringify({ port: 80, token: "short" }))).toBeNull();
   });
 
+  it("keeps a valid positive integer agentVersion and drops invalid values", () => {
+    const base = {
+      version: 1,
+      port: 3779,
+      token: "0123456789abcdef0123456789abcdef",
+      mountPath: "/_halo-mac",
+    };
+
+    expect(parseMacAgentConfig(JSON.stringify({ ...base, agentVersion: 2 }))).toEqual({
+      ...base,
+      agentVersion: 2,
+    });
+
+    for (const invalid of [0, -1, 1.5, "2", null, true]) {
+      const parsed = parseMacAgentConfig(JSON.stringify({ ...base, agentVersion: invalid }));
+      expect(parsed).toEqual(base);
+      expect(parsed).not.toHaveProperty("agentVersion");
+    }
+  });
+
   it("verifies bearer tokens with constant-time equality", () => {
     const token = "super-secret-token-value-123456";
     expect(verifyBearerToken(`Bearer ${token}`, token)).toBe(true);
@@ -54,8 +77,9 @@ describe("halo-mac-agent config & auth", () => {
 });
 
 describe("halo-mac-agent apps & metrics", () => {
-  it("keeps the standalone app allowlist identical to packages/contracts", () => {
+  it("keeps the standalone app allowlist and helper version identical to packages/contracts", () => {
     expect(HALO_MAC_APPS).toEqual(CONTRACT_HALO_MAC_APPS);
+    expect(HALO_MAC_AGENT_VERSION).toBe(CONTRACT_HALO_MAC_AGENT_VERSION);
   });
 
   it("parses NSRunningApplication PID maps and inspects app state", async () => {
@@ -195,6 +219,11 @@ describe("halo-mac-agent HTTP server", () => {
 
     const health = await fetch(`${base}/_halo-mac/v1/health`);
     expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({
+      ok: true,
+      service: "halo-mac-agent",
+      version: HALO_MAC_AGENT_VERSION,
+    });
 
     const unauthorized = await fetch(`${base}/_halo-mac/v1/status`);
     expect(unauthorized.status).toBe(401);

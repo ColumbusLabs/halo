@@ -19,6 +19,14 @@ export function haloUsageDescriptions<T extends Record<string, unknown>>(info: T
 
 export const HALO_DESKTOP_MAC_ENTITLEMENTS = "apps/desktop/resources/halo/entitlements.mac.plist";
 
+export const HALO_MAC_AGENT_EXTRA_RESOURCES = [
+  {
+    from: "scripts/halo-mac-agent",
+    to: "halo-mac-agent",
+    filter: ["*.halo.ts", "!*.test.ts"],
+  },
+] as const;
+
 /** Halo has no Clerk passkeys, so upstream's passkey signing runs only once its profile is set. */
 export function haloUsesPasskeySigning(env: Readonly<Record<string, string | undefined>>): boolean {
   return Boolean(env.T3CODE_MACOS_PROVISIONING_PROFILE?.trim());

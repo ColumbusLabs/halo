@@ -11,6 +11,7 @@ import {
   HALO_MAC_AGENT_DEFAULT_PORT,
   HALO_MAC_AGENT_LAUNCHD_LABEL,
   HALO_MAC_AGENT_MOUNT_PATH,
+  HALO_MAC_AGENT_VERSION,
   readMacAgentConfig,
   resolveMacAgentConfigPath,
   resolveMacAgentInstallDir,
@@ -247,6 +248,7 @@ async function runInstall(args: readonly string[]): Promise<void> {
 
   const initialConfig: HaloMacAgentStoredConfig = {
     version: 1,
+    agentVersion: HALO_MAC_AGENT_VERSION,
     port,
     token: existing?.token ?? generateMacAgentToken(),
     mountPath,
@@ -324,6 +326,7 @@ async function runInstall(args: readonly string[]): Promise<void> {
 
   const finalConfig: HaloMacAgentStoredConfig = {
     version: 1,
+    agentVersion: HALO_MAC_AGENT_VERSION,
     port,
     token: initialConfig.token,
     mountPath,
@@ -450,7 +453,12 @@ async function runStatus(args: readonly string[]): Promise<void> {
     healthOk = false;
   }
 
+  const installedVersionLabel =
+    config.agentVersion !== undefined ? String(config.agentVersion) : "1 (unrecorded)";
   console.log(`Halo Mac agent: ${healthOk ? "running" : "stopped"}`);
+  console.log(
+    `  Helper version: installed ${installedVersionLabel}, current ${HALO_MAC_AGENT_VERSION}`,
+  );
   console.log(`  Local:     http://127.0.0.1:${config.port}`);
   console.log(`  Tailscale: ${config.tailscaleUrl ?? "not configured"}`);
   console.log(`  Status:    ${statusSummary}`);

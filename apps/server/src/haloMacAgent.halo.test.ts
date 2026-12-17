@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { HALO_MAC_AGENT_VERSION } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
@@ -36,6 +37,8 @@ describe("haloMacAgent server helpers", () => {
           baseUrl: "https://mac.tail.ts.net/_halo-mac",
           label: "Dev Mac",
           mountPath: "/_halo-mac",
+          agentVersion: 1,
+          latestAgentVersion: HALO_MAC_AGENT_VERSION,
         });
       } finally {
         NodeFS.rmSync(dir, { recursive: true, force: true });
@@ -74,6 +77,37 @@ describe("haloMacAgent server helpers", () => {
       expect(action.ok).toBe(false);
     }),
   );
+
+  it("parses recorded agentVersion and defaults missing values to 1", () => {
+    expect(
+      parseStoredHaloMacAgentConfig(
+        JSON.stringify({
+          token: "abcdef0123456789abcdef0123456789",
+          agentVersion: 2,
+        }),
+      ),
+    ).toEqual({
+      supported: true,
+      installed: true,
+      token: "abcdef0123456789abcdef0123456789",
+      agentVersion: 2,
+      latestAgentVersion: HALO_MAC_AGENT_VERSION,
+    });
+
+    expect(
+      parseStoredHaloMacAgentConfig(
+        JSON.stringify({
+          token: "abcdef0123456789abcdef0123456789",
+        }),
+      ),
+    ).toEqual({
+      supported: true,
+      installed: true,
+      token: "abcdef0123456789abcdef0123456789",
+      agentVersion: 1,
+      latestAgentVersion: HALO_MAC_AGENT_VERSION,
+    });
+  });
 
   it("rejects malformed stored config", () => {
     expect(parseStoredHaloMacAgentConfig("{bad")).toBeNull();

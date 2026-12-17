@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
+  HALO_MAC_AGENT_VERSION,
   HALO_MAC_APPS,
   type HaloMacAgentConfig,
   type HaloMacAppAction,
@@ -42,6 +43,12 @@ export function parseStoredHaloMacAgentConfig(raw: string): HaloMacAgentConfig |
       typeof parsed.mountPath === "string" && parsed.mountPath.startsWith("/")
         ? parsed.mountPath.replace(/\/+$/u, "")
         : undefined;
+    const agentVersion =
+      typeof parsed.agentVersion === "number" &&
+      Number.isInteger(parsed.agentVersion) &&
+      parsed.agentVersion > 0
+        ? parsed.agentVersion
+        : 1;
     return {
       supported: true,
       installed: true,
@@ -49,6 +56,8 @@ export function parseStoredHaloMacAgentConfig(raw: string): HaloMacAgentConfig |
       ...(baseUrl ? { baseUrl } : {}),
       ...(label ? { label } : {}),
       ...(mountPath ? { mountPath } : {}),
+      agentVersion,
+      latestAgentVersion: HALO_MAC_AGENT_VERSION,
     };
   } catch {
     return null;

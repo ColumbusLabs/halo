@@ -50,6 +50,7 @@ import {
   HALO_DESKTOP_DMG_BACKGROUND_SVG,
   HALO_DESKTOP_MAC_ENTITLEMENTS,
   HALO_DESKTOP_MAC_ICON_PNG,
+  HALO_MAC_AGENT_EXTRA_RESOURCES,
   haloUsesPasskeySigning,
   haloUsageDescriptions,
 } from "./lib/halo-desktop-build.ts";
@@ -2957,6 +2958,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
+      ...(platform === "mac" ? HALO_MAC_AGENT_EXTRA_RESOURCES : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
     ],
