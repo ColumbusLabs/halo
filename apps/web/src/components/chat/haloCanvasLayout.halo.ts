@@ -34,3 +34,10 @@ export function resolveHaloChatCenterLeft(
   const laneSpan = detailsCard ? detailsCard.left : containerWidth;
   return (laneSpan - normalWidth) / 2;
 }
+
+/**
+ * Upstream reserves a stand-in lane for a hidden details card during panel transitions, which
+ * assumes the chat centers across the whole canvas. Halo centers it in the lane beside the card,
+ * so it keeps its settled layout through transitions instead.
+ */
+export const HALO_SKIPS_TRANSITION_CARD_LANE = true;

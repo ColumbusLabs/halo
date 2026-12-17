@@ -8,6 +8,7 @@ import {
   type ChatCanvasPreview,
 } from "./chatCanvasLayout";
 import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
+import { HALO_SKIPS_TRANSITION_CARD_LANE } from "./haloCanvasLayout.halo";
 
 interface CanvasEdges {
   readonly left: number;
@@ -347,7 +348,12 @@ function reserveWaitingCardLane(
     cardWaitsForTransition: boolean;
   },
 ) {
-  if (!cardWaitsForTransition || preview !== null || !measurements.transition) {
+  if (
+    HALO_SKIPS_TRANSITION_CARD_LANE ||
+    !cardWaitsForTransition ||
+    preview !== null ||
+    !measurements.transition
+  ) {
     return { layout, chatLaneInsetEnd: `${layout.chat.insetEnd}px` };
   }
   const { width, padding, maxChatWidth } = measurements;
