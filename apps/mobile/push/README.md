@@ -51,13 +51,9 @@ queued subagent alerts use the supported payload.
 
 Pair through the stock desktop settings with only the thread-read scope.
 Exchange the one-time pairing code for an environment bearer token and keep
-the bearer in a private configuration file outside the repository. Never
-reuse the official mobile client's session. Set `HALO_PUSH_CONFIG` to the
-file path and run from the repository root.
-
-```sh
-vp run --filter @t3tools/mobile push:watch
-```
+the bearer in a private configuration file outside the repository (default:
+`~/.config/halo-push/watcher.json`). Never reuse the official mobile client's
+session.
 
 ```json
 {
@@ -70,12 +66,38 @@ vp run --filter @t3tools/mobile push:watch
 }
 ```
 
+Install the self-contained LaunchAgent bundle from the repository root:
+
+```sh
+vp run halo:push:install
+# Or with a custom config file:
+vp run halo:push:install -- --config /path/to/watcher.json
+```
+
+The installer builds a standalone bundle into `~/.t3/halo-push/watcher.mjs`,
+writes logs to `~/Library/Logs/halo-push.log`, and loads the per-user
+LaunchAgent (`com.columbuslabs.halo-push`). Re-run `vp run halo:push:install`
+after pulling watcher changes to update the installed bundle.
+
+Check status or uninstall the LaunchAgent:
+
+```sh
+vp run halo:push:status
+vp run halo:push:uninstall
+```
+
+For foreground development against the git checkout, set `HALO_PUSH_CONFIG` to
+the config file path and run:
+
+```sh
+vp run --filter @t3tools/mobile push:watch
+```
+
 The watcher writes a private checkpoint beside the configuration and
-reconnects when T3 Code restarts. To keep the Mac watcher running after login,
-use a per-user LaunchAgent with the absolute Node executable, watcher path,
-and `HALO_PUSH_CONFIG`. To stop accepting events, stop the watcher or rotate
-the Worker publisher secret. Test delivery and thread navigation on a locked
-iPhone with an existing reachable Halo environment.
+reconnects when T3 Code restarts. To stop accepting events, uninstall the
+LaunchAgent, stop the watcher, or rotate the Worker publisher secret. Test
+delivery and thread navigation on a locked iPhone with an existing reachable
+Halo environment.
 
 Reconnects back off exponentially from 5 seconds up to 5 minutes and reset to
 5 seconds once a session synchronizes. Repeated identical failures are logged
@@ -84,5 +106,5 @@ once an hour, and each log line starts with an ISO-8601 UTC timestamp.
 Run the focused tests from `apps/mobile`.
 
 ```sh
-vp test run push/watcher-core.test.mjs push/watcher.test.mjs push/worker.test.mjs
+vp test run push/
 ```

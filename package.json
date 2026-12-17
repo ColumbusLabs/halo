@@ -62,6 +62,9 @@
     "halo:mac-agent:install": "node scripts/halo-mac-agent/cli.halo.ts install",
     "halo:mac-agent:uninstall": "node scripts/halo-mac-agent/cli.halo.ts uninstall",
     "halo:mac-agent:status": "node scripts/halo-mac-agent/cli.halo.ts status",
+    "halo:push:install": "node apps/mobile/push/install.mjs install",
+    "halo:push:uninstall": "node apps/mobile/push/install.mjs uninstall",
+    "halo:push:status": "node apps/mobile/push/install.mjs status",
     "clip:whats-new": "node scripts/whats-new-clip.ts",
     "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules apps/*/dist apps/*/dist-electron packages/*/dist .vite-plus apps/*/.vite-plus packages/*/.vite-plus",
     "sync:repos": "node scripts/sync-reference-repos.ts"
