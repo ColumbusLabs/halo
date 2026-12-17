@@ -298,6 +298,8 @@ export function useMacControl() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Separate from `error`, which every poll replaces, so a failed action stays until the next one.
+  const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<MacControlBusyAction | null>(null);
 
@@ -426,13 +428,14 @@ export function useMacControl() {
       busyActionRef.current = nextBusy;
       setBusyAction(nextBusy);
       setActionNotice(null);
+      setActionError(null);
       setError(null);
 
       const outcome = await requestMacAppAction(credentials, connectedEnvironmentId, appId, action);
       busyActionRef.current = null;
       setBusyAction(null);
       if (!outcome.completed) {
-        setError(outcome.error);
+        setActionError(outcome.error);
         return;
       }
 
@@ -442,7 +445,7 @@ export function useMacControl() {
         setSource(outcome.source);
       }
       if (!response.ok && response.message) {
-        setError(response.message);
+        setActionError(response.message);
       } else if (appId === "halo" && action === "open" && !connectedEnvironmentId) {
         setActionNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
         const targetEnvIds = credentials?.environmentId
@@ -471,6 +474,7 @@ export function useMacControl() {
       setStatus(result.status);
       setSource("tailscale-agent");
       setError(null);
+      setActionError(null);
       return { ok: true };
     },
     [],
@@ -481,6 +485,7 @@ export function useMacControl() {
     setStatus(null);
     setSource("unconfigured");
     setError(null);
+    setActionError(null);
     void pollOnce({ overrideCredentials: null });
   }, [pollOnce]);
 
@@ -498,6 +503,7 @@ export function useMacControl() {
     loading,
     refreshing,
     error,
+    actionError,
     actionNotice,
     busyAction,
     haloConnected: connectedEnvironmentId !== null,

@@ -386,6 +386,11 @@ export function SettingsMacControlRouteScreen() {
                 />
               </View>
             ))}
+            {mac.actionError ? (
+              <Text textRole="footnote" className="px-4 pb-3.5 text-danger-foreground">
+                {mac.actionError}
+              </Text>
+            ) : null}
           </SettingsSection>
         ) : null}
 
