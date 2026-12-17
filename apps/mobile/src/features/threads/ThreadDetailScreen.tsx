@@ -260,6 +260,7 @@ import {
   useHaloUsageSheetListFreeze,
 } from "./ThreadDetailScreen.halo";
 import { HaloBottomEdgeScrim, HaloTopEdgeScrim } from "./edgeScrims.halo";
+import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -2206,6 +2207,16 @@ function ThreadDetailBody(
                           threadKey={selectedThreadKey}
                         />
                       ) : null}
+                      <View
+                        className="w-full self-center px-[12px]"
+                        style={{ maxWidth: contentMaxWidth }}
+                      >
+                        <OpenHaloOnMacButton
+                          className="pb-1"
+                          environmentId={props.environmentId}
+                          phase={props.connectionStateLabel}
+                        />
+                      </View>
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
                         autoFocus={props.draftMode?.autoFocus}

@@ -26,6 +26,7 @@ import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
+import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 
 function connectionStatusLabel(
   environment: ConnectedEnvironmentSummary,
@@ -51,6 +52,7 @@ export function ConnectionEnvironmentRow(props: {
   readonly environment: ConnectedEnvironmentSummary;
   readonly expanded: boolean;
   readonly opensDetails?: boolean;
+  readonly hideOpenHaloOnMac?: boolean;
   readonly onToggle: () => void;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
@@ -246,6 +248,19 @@ export function ConnectionEnvironmentRow(props: {
           </Pressable>
         ) : null}
       </View>
+
+      {!props.hideOpenHaloOnMac &&
+      enabled &&
+      (props.environment.connectionState === "error" ||
+        props.environment.connectionState === "available" ||
+        props.environment.connectionState === "reconnecting") ? (
+        <OpenHaloOnMacButton
+          compact
+          className="px-4 pb-3"
+          environmentId={props.environment.environmentId}
+          phase={props.environment.connectionState}
+        />
+      ) : null}
 
       {/* Opens in place without a resize or fade: those animations held the details back for
           about half a second on slower Android phones. */}

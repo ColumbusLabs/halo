@@ -49,6 +49,7 @@ import {
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
 import { collectHaloActionableProviderUpdates } from "./haloProviderUpdatesLogic.halo";
+import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 
 export function SettingsEnvironmentDetailRouteScreen({
   route,
@@ -250,6 +251,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
               <ConnectionEnvironmentRow
                 environment={environment}
                 expanded={connectionExpanded}
+                hideOpenHaloOnMac
                 onToggle={() => setConnectionExpanded((value) => !value)}
                 onReconnect={connections.onReconnectEnvironment}
                 onRemove={connections.onRemoveEnvironmentPress}
@@ -265,6 +267,13 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                   icon="arrow.clockwise"
                   label={gt`Reconnect environment`}
                   onPress={() => connections.onReconnectEnvironment(environmentId)}
+                />
+              ) : null}
+              {environment.isEnabled && presentation !== null ? (
+                <OpenHaloOnMacButton
+                  className="px-4 py-2.5"
+                  environmentId={environmentId}
+                  phase={presentation.connection.phase}
                 />
               ) : null}
               <SettingsSwitchRow

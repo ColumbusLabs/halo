@@ -37,6 +37,7 @@ import {
   saveMacAgentCredentials,
   type SavedMacAgentCredentials,
 } from "./macAgentStorage.halo";
+import { scheduleHaloReconnect } from "./openHaloOnMacLogic.halo";
 
 const POLL_INTERVAL_MS = 2_500;
 const isMacAgentRequestError = Schema.is(MacAgentRequestError);
@@ -65,7 +66,7 @@ function collectUrlsForEnvironment(
   return urls;
 }
 
-function describeMacAgentError(error: unknown): string {
+export function describeMacAgentError(error: unknown): string {
   if (isMacAgentRequestError(error)) {
     switch (error.kind) {
       case "unauthorized":
@@ -401,14 +402,7 @@ export function useMacControl() {
           const targetEnvIds = credentials?.environmentId
             ? [credentials.environmentId as EnvironmentId]
             : connections.connectedEnvironments.map((env) => env.environmentId);
-          for (const delayMs of [1_500, 4_000]) {
-            const timer = setTimeout(() => {
-              for (const envId of targetEnvIds) {
-                retryEnvironment(envId);
-              }
-            }, delayMs);
-            reconnectTimersRef.current.push(timer);
-          }
+          scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
         }
 
         void pollOnce();
