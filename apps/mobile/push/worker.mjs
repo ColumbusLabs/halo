@@ -50,6 +50,21 @@ const MESSAGES = {
 };
 const TITLE_PREFIX = { failed: "Failed", approval: "Approval needed", input: "Input needed" };
 const TEXT_FIELDS = { title: 200, preview: 400 };
+const APPROVAL_REQUEST_KINDS = new Set([
+  "command",
+  "file-read",
+  "file-change",
+  "mcp-elicitation",
+  "permission",
+]);
+const ACTIONABLE_APPROVAL_REQUEST_KINDS = new Set([
+  "command",
+  "file-read",
+  "file-change",
+  "permission",
+]);
+const APPROVAL_CATEGORY = "HALO_APPROVAL";
+const APPROVAL_EVENT_PREFIX = "approval:";
 
 /** Names the thread and quotes the reply or error; events without them keep the generic text. */
 function alertText(event) {
@@ -224,16 +239,26 @@ function validate(value, environment) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const hasTarget = Object.hasOwn(value, "targetThreadId");
   const hasDevices = Object.hasOwn(value, "devices");
+  const hasRequestKind = Object.hasOwn(value, "requestKind");
   const keys = Object.keys(value)
     .filter((key) => !Object.hasOwn(TEXT_FIELDS, key))
     .sort()
     .join(",");
   const expected = ["environmentId", "eventId", "kind", "occurredAt", "threadId"];
   if (hasDevices) expected.push("devices");
+  if (hasRequestKind) expected.push("requestKind");
   if (hasTarget) expected.push("targetThreadId");
   expected.sort();
   if (keys !== expected.join(",")) return false;
   if (hasDevices && !validateDevices(value.devices)) return false;
+  if (
+    hasRequestKind &&
+    (value.kind !== "approval" ||
+      typeof value.requestKind !== "string" ||
+      !APPROVAL_REQUEST_KINDS.has(value.requestKind))
+  ) {
+    return false;
+  }
   for (const [key, limit] of Object.entries(TEXT_FIELDS)) {
     if (!Object.hasOwn(value, key)) continue;
     const text = value[key];
@@ -605,14 +630,28 @@ export default {
     if (expiration <= Math.floor(now / 1000)) return json(200, { status: "stale" });
     const { title, body } = alertText(event);
     const targetThreadId = event.targetThreadId ?? event.threadId;
+    const approvalRequestId =
+      event.kind === "approval" &&
+      ACTIONABLE_APPROVAL_REQUEST_KINDS.has(event.requestKind) &&
+      event.eventId.startsWith(APPROVAL_EVENT_PREFIX)
+        ? event.eventId.slice(APPROVAL_EVENT_PREFIX.length)
+        : "";
     const payload = JSON.stringify({
       aps: {
         alert: { title, body },
         sound: "default",
         "thread-id": await hashKey([event.environmentId, targetThreadId]),
+        ...(approvalRequestId ? { category: APPROVAL_CATEGORY } : {}),
       },
       body: {
         deepLink: `/threads/${encodeURIComponent(event.environmentId)}/${encodeURIComponent(targetThreadId)}`,
+        ...(approvalRequestId
+          ? {
+              environmentId: event.environmentId,
+              threadId: targetThreadId,
+              requestId: approvalRequestId,
+            }
+          : {}),
       },
     });
     if (encoder.encode(payload).length > 4096) return json(400, { error: "invalid_event" });

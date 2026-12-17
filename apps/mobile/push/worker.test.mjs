@@ -926,3 +926,89 @@ test("status alerts fall back to HALO_DEVICE_TOKEN when no devices are stored an
   await worker.scheduled({}, noSecretEnv);
   assert.equal(sentUrls.length, 2);
 });
+
+test("attaches HALO_APPROVAL category and request metadata only for actionable approval kinds", async () => {
+  const { env } = setup();
+  const payloads = [];
+  globalThis.fetch = async (_url, opts) => {
+    payloads.push(JSON.parse(opts.body));
+    return new Response(null, { status: 200 });
+  };
+
+  const commandRes = await worker.fetch(
+    req({
+      ...event,
+      kind: "approval",
+      requestKind: "command",
+      eventId: "approval:req-cmd-1",
+      targetThreadId: "child/thread",
+    }),
+    env,
+  );
+  assert.equal(commandRes.status, 200);
+
+  const elicitationRes = await worker.fetch(
+    req({
+      ...event,
+      kind: "approval",
+      requestKind: "mcp-elicitation",
+      eventId: "approval:req-mcp-1",
+    }),
+    env,
+  );
+  assert.equal(elicitationRes.status, 200);
+
+  const legacyApprovalRes = await worker.fetch(
+    req({
+      ...event,
+      kind: "approval",
+      eventId: "approval:req-legacy-1",
+    }),
+    env,
+  );
+  assert.equal(legacyApprovalRes.status, 200);
+
+  const emptyRemainderRes = await worker.fetch(
+    req({
+      ...event,
+      kind: "approval",
+      requestKind: "permission",
+      eventId: "approval:",
+    }),
+    env,
+  );
+  assert.equal(emptyRemainderRes.status, 200);
+
+  assert.equal(payloads.length, 4);
+  assert.equal(payloads[0].aps.category, "HALO_APPROVAL");
+  assert.deepEqual(payloads[0].body, {
+    deepLink: "/threads/env%2F1/child%2Fthread",
+    environmentId: "env/1",
+    threadId: "child/thread",
+    requestId: "req-cmd-1",
+  });
+
+  assert.equal(Object.hasOwn(payloads[1].aps, "category"), false);
+  assert.deepEqual(payloads[1].body, {
+    deepLink: "/threads/env%2F1/thread%2Fwith%20spaces",
+  });
+
+  assert.equal(Object.hasOwn(payloads[2].aps, "category"), false);
+  assert.deepEqual(payloads[2].body, {
+    deepLink: "/threads/env%2F1/thread%2Fwith%20spaces",
+  });
+
+  assert.equal(Object.hasOwn(payloads[3].aps, "category"), false);
+  assert.deepEqual(payloads[3].body, {
+    deepLink: "/threads/env%2F1/thread%2Fwith%20spaces",
+  });
+
+  for (const invalid of [
+    { ...event, kind: "completed", requestKind: "command" },
+    { ...event, kind: "input", requestKind: "command" },
+    { ...event, kind: "approval", requestKind: "unknown" },
+    { ...event, kind: "approval", requestKind: null },
+  ]) {
+    assert.equal((await worker.fetch(req(invalid), env)).status, 400);
+  }
+});

@@ -4,6 +4,11 @@ import { whenRootNavigationReady } from "../../lib/rootNavigation";
 import { consumeAndroidLaunchIntent } from "../../native/androidLaunchIntent";
 import { setAndroidThreadOnScreen } from "./androidNotifications";
 import { foregroundNotificationBehavior } from "./foregroundNotificationBehavior";
+import { parseHaloApprovalAction } from "./haloApprovalActionParse.halo";
+import {
+  registerHaloApprovalCategory,
+  respondToApprovalFromNotification,
+} from "./haloApprovalActions.halo";
 import { routeAgentNotificationResponseOnce, threadDeepLinkOnScreen } from "./notificationPayload";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
@@ -23,6 +28,8 @@ export function setAgentNotificationPathname(pathname: string): void {
 export function installAgentNotificationNavigation(navigate: (href: string) => void): () => void {
   let disposed = false;
   const handledResponseIds = new Set<string>();
+  const handledActionResponseIds = new Set<string>();
+  void registerHaloApprovalCategory();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
       Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
@@ -30,6 +37,14 @@ export function installAgentNotificationNavigation(navigate: (href: string) => v
 
   const handleResponse = (response: Notifications.NotificationResponse): void => {
     routeAgentNotificationResponseOnce({ handledResponseIds, response, navigate });
+    const action = parseHaloApprovalAction(response);
+    if (!action) return;
+    const responseId = response.notification?.request?.identifier;
+    if (typeof responseId === "string" && responseId.length > 0) {
+      if (handledActionResponseIds.has(responseId)) return;
+      handledActionResponseIds.add(responseId);
+    }
+    void respondToApprovalFromNotification(action);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
   void consumeLastAgentNotificationResponse({

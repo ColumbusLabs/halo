@@ -120,7 +120,7 @@ export class WatchState {
     this.seen.add(id);
     if (this.seen.size > MAX_SEEN) this.seen.delete(this.seen.values().next().value);
   }
-  event(thread, candidate, kind, at) {
+  event(thread, candidate, kind, at, extra = null) {
     if (!candidate || !fresh(at)) return;
     const eventId = `${kind}:${candidate}`;
     if (this.seen.has(eventId)) return;
@@ -135,6 +135,7 @@ export class WatchState {
       eventId,
       kind,
       occurredAt: at,
+      ...extra,
       ...(title ? { title } : {}),
       ...(detail ? { preview: detail } : {}),
       ...(kind === "completed" ? { reply: { threadId: thread.id, runId: candidate } } : {}),
@@ -164,7 +165,13 @@ export class WatchState {
       if (runKind && (!this.snapshotReplay || runAt >= this.startedAt))
         this.event(thread, thread.latestRunId, runKind, runAt);
       if (reqKind && (!this.snapshotReplay || reqAt >= this.startedAt))
-        this.event(thread, req.id, reqKind, reqAt);
+        this.event(
+          thread,
+          req.id,
+          reqKind,
+          reqAt,
+          reqKind === "approval" ? { requestKind: req.kind } : null,
+        );
     }
   }
   item(item) {

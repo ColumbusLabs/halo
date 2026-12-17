@@ -1138,3 +1138,32 @@ test("createHeartbeat prunes invalidTokens on 200 and rate-limits error logs", a
   }
   NodeAssert.equal(errors.length, 2);
 });
+
+test("approval events include requestKind while completed and input events omit it", () => {
+  const { state, events } = setup();
+  state.item(
+    updated(
+      row("approval-thread", {
+        pendingRuntimeRequest: { id: "req-cmd", kind: "command", createdAt: now },
+      }),
+      2,
+    ),
+  );
+  state.item(
+    updated(
+      row("input-thread", {
+        pendingRuntimeRequest: { id: "req-input", kind: "user_input", createdAt: now },
+      }),
+      3,
+    ),
+  );
+  state.item(updated(completed("done-thread"), 4));
+
+  NodeAssert.equal(events.length, 3);
+  NodeAssert.equal(events[0].kind, "approval");
+  NodeAssert.equal(events[0].requestKind, "command");
+  NodeAssert.equal(events[1].kind, "input");
+  NodeAssert.equal(Object.hasOwn(events[1], "requestKind"), false);
+  NodeAssert.equal(events[2].kind, "completed");
+  NodeAssert.equal(Object.hasOwn(events[2], "requestKind"), false);
+});

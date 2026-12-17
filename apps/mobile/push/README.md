@@ -14,6 +14,16 @@ preview pass through the Worker and Apple's push service; D1 never stores them.
 Set `"previews": false` in the watcher configuration to send only generic alert
 text and the encoded Halo thread route.
 
+On iOS, approval notifications for `command`, `file-read`, `file-change`, and
+`permission` requests include **Approve** and **Deny** action buttons (using the
+`HALO_APPROVAL` notification category); `mcp-elicitation` and `user_input`
+notifications do not show action buttons. **Approve** answers with _Allow once_
+(`accept`) semantics and **Deny** answers with `decline`. Both buttons require
+unlocking the iPhone and open Halo to the owning thread while delivering the
+response. Using approval action buttons requires the updated Worker, Mac
+watcher, and Halo iOS app together (older watchers omit `requestKind` and keep
+plain approval alerts).
+
 Paired iPhones with iOS notification permission automatically register their
 APNs device token, APNs environment (`production` or `sandbox`), and Halo
 bundle ID (`com.columbuslabs.halo`, `.preview`, or `.dev`) with every connected
