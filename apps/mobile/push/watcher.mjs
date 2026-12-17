@@ -18,6 +18,7 @@ import {
   WatchState,
   WatcherError,
   DESCRIBE_TIMEOUT_MS,
+  createHeartbeat,
   selectPushDevices,
   validateConfig,
   acceptShellItem,
@@ -278,6 +279,7 @@ export async function handleShellItem(
   publisher,
   logger = console,
   failureLog,
+  onSynchronized,
 ) {
   await acceptShellItem(state, item, (acknowledged) =>
     checkpointStore.save({ ...checkpointStore.current, acknowledged }),
@@ -287,6 +289,7 @@ export async function handleShellItem(
     publisher.setRequestsPaused(false);
     logger.log("Notification watcher synchronized");
     failureLog?.recovered();
+    onSynchronized?.();
   }
 }
 
@@ -369,6 +372,8 @@ export async function main() {
   const checkpointStore = createCheckpointStore(statePath, loaded.checkpoint, loaded.isFresh);
   const failureLog = createFailureLog({ logger });
   const devicesPath = resolveDevicesPath();
+  const readDevices = () => readRegisteredDevices(devicesPath);
+  const pruneDevices = (tokens) => pruneRegisteredDevices(devicesPath, tokens);
   let liveClient;
   const describe = (reply) => (liveClient ? readFinalReply(liveClient, reply) : null);
   const publisher = new Publisher(
@@ -383,12 +388,33 @@ export async function main() {
       }
     },
     describe,
-    {
-      readDevices: () => readRegisteredDevices(devicesPath),
-      pruneDevices: (tokens) => pruneRegisteredDevices(devicesPath, tokens),
-    },
+    { readDevices, pruneDevices },
   );
   publisher.setRequestsPaused(true);
+  const heartbeat = createHeartbeat({
+    config,
+    readDevices,
+    pruneDevices,
+    isActive: () => !publisher.requestsPaused,
+    logger,
+  });
+  const offlineAlertsEnabled = config.offlineAlerts !== false;
+  if (offlineAlertsEnabled) {
+    heartbeat.start();
+  } else {
+    await heartbeat.sendStopping();
+  }
+  let stopping = false;
+  const handleShutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    heartbeat.stop();
+    void heartbeat.sendStopping(3000).finally(() => {
+      process.exit(0);
+    });
+  };
+  process.once("SIGTERM", handleShutdown);
+  process.once("SIGINT", handleShutdown);
   const state = new WatchState(
     config.environmentId,
     (event) => publisher.enqueue(event),
@@ -432,7 +458,15 @@ export async function main() {
           Stream.runForEach((item) =>
             Effect.tryPromise({
               try: () =>
-                handleShellItem(state, item, checkpointStore, publisher, logger, failureLog),
+                handleShellItem(
+                  state,
+                  item,
+                  checkpointStore,
+                  publisher,
+                  logger,
+                  failureLog,
+                  offlineAlertsEnabled ? () => void heartbeat.beat() : undefined,
+                ),
               catch: (error) => error,
             }),
           ),

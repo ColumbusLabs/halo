@@ -27,14 +27,28 @@ the legacy `HALO_DEVICE_TOKEN` secret. If APNs reports an invalid device token
 returns `invalidTokens` and the watcher prunes those tokens from
 `devices.json`.
 
-The Worker stores only event receipts in D1 (per device when `devices` are
-sent, or the original event receipt key for the legacy secret fallback). The
+The Worker stores event receipts in D1 (`notification_events`, per device when
+`devices` are sent, or the original event receipt key for the legacy secret
+fallback) and watcher heartbeat state in D1 (`watcher_heartbeats`, including the
+latest active device tokens so offline alerts can be sent without the Mac). The
 Apple key, environment identifier, publisher secret, and optional fallback
 device token are Worker secrets. A watcher reconnect uses the shell's resume
 cursor where available and holds queued approvals and input until it confirms
 which requests still need attention. A process restart reconciles the latest
 shell state within the five-minute alert lifetime, so a newer turn can
 supersede an event missed while the process was stopped.
+
+While synchronized with Halo, the watcher posts a heartbeat every minute to
+`POST /v1/heartbeat` (and immediately upon synchronization) with its active
+device list. If no heartbeat arrives for 10 minutes, the Worker's five-minute
+cron trigger sends an offline alert (`Halo is offline`) to the stored devices
+(or `HALO_DEVICE_TOKEN` when no devices are stored). When the watcher checks in
+again, the Worker sends a recovery alert (`Halo is back online`). Intentional
+stops (`SIGTERM`/`SIGINT`, such as uninstalling or restarting the LaunchAgent)
+mark the environment paused so they do not trigger an offline alert, whereas Mac
+sleep, crashes, Halo exiting, or network loss do. Set `"offlineAlerts": false`
+in the watcher configuration to pause heartbeats and disable offline/online
+alerts.
 
 ## Deploy the Worker
 
@@ -48,8 +62,19 @@ the stock T3 environment ID, `APNS_KEY_ID` and `APNS_PRIVATE_KEY` to the scoped
 Apple key, and optionally `HALO_DEVICE_TOKEN` as a single-device fallback when
 no phones have registered in `devices.json` yet. Use Wrangler's secret input to
 pass these values. The Worker exposes `GET /health` and the authenticated
-`POST /v1/events`. A worker health response verifies the route is up. An
-accepted push and an alert on the phone verify production delivery.
+`POST /v1/events` and `POST /v1/heartbeat`. A worker health response verifies
+the route is up. An accepted push and an alert on the phone verify production
+delivery.
+
+For an upgrade to offline/online heartbeat alerts, follow this order:
+
+1. Apply migration `0003` (`migrations/0003_watcher_heartbeats.sql`) to the D1
+   database with Wrangler.
+2. Update the cron trigger in your local `wrangler.jsonc` to every 5 minutes
+   (`"crons": ["*/5 * * * *"]`).
+3. Deploy the updated Worker (`worker.mjs`).
+4. Reinstall the Mac watcher (`pnpm halo:push:install` /
+   `vp run halo:push:install`).
 
 For an upgrade to multi-device delivery, no new D1 migration is required.
 Follow this order:
@@ -64,12 +89,15 @@ Follow this order:
 
 If the watcher is upgraded before the Worker, an older Worker rejects events that
 carry `devices`; the watcher then resends each such event once without them, so
-it still reaches the device in `HALO_DEVICE_TOKEN`.
+it still reaches the device in `HALO_DEVICE_TOKEN`. Heartbeats against an older
+Worker return `404`, which the watcher logs once and stops sending until
+restarted.
 
-The hourly trigger prunes up to 1,000 receipts older than seven days per run
-and skips active leases. Keep the trigger from the example in the deployment
-config. For a rollback, restore the previous watcher before the previous Worker
-so queued events only use fields the older Worker accepts.
+The five-minute trigger prunes up to 1,000 receipts older than seven days per
+run (skipping active leases) and checks `watcher_heartbeats` for stale unpaused
+environments. Keep the trigger from the example in the deployment config. For a
+rollback, restore the previous watcher before the previous Worker so queued
+events only use fields the older Worker accepts.
 
 ## Run the watcher
 
@@ -86,7 +114,8 @@ session.
   "pushUrl": "https://halo-push.<account>.workers.dev/v1/events",
   "publishToken": "<the Worker's PUBLISH_TOKEN>",
   "environmentId": "<the Worker's HALO_ENVIRONMENT_ID>",
-  "previews": true
+  "previews": true,
+  "offlineAlerts": true
 }
 ```
 

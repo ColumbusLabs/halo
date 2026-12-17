@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test, vi } from "vitest";
 import {
   WatchState,
   Publisher,
+  createHeartbeat,
   selectPushDevices,
   validateConfig,
   acceptShellItem,
@@ -985,4 +986,155 @@ test("publisher resends without devices once when an older Worker rejects them",
   NodeAssert.equal(Object.hasOwn(sentBodies[0], "devices"), true);
   NodeAssert.equal(Object.hasOwn(sentBodies[1], "devices"), false);
   NodeAssert.deepEqual(acknowledged, ["legacy"]);
+});
+
+test("validateConfig accepts optional boolean offlineAlerts and rejects non-booleans", () => {
+  const base = {
+    origin: "http://127.0.0.1:3773",
+    t3Token: "t",
+    publishToken: "p",
+    pushUrl: "https://worker.example/v1/events",
+    environmentId: "env",
+  };
+  NodeAssert.doesNotThrow(() => validateConfig(base));
+  NodeAssert.doesNotThrow(() => validateConfig({ ...base, offlineAlerts: true }));
+  NodeAssert.doesNotThrow(() => validateConfig({ ...base, offlineAlerts: false }));
+  NodeAssert.throws(
+    () => validateConfig({ ...base, offlineAlerts: "false" }),
+    /offlineAlerts must be true or false/,
+  );
+  NodeAssert.throws(
+    () => validateConfig({ ...base, offlineAlerts: 0 }),
+    /offlineAlerts must be true or false/,
+  );
+});
+
+test("createHeartbeat beats only while active, posts devices, and manages its interval", async () => {
+  let active = false;
+  const requests = [];
+  const token = "aa".repeat(32);
+  let devices = [{ token, environment: "production", topic: "com.columbuslabs.halo" }];
+  let intervalFn = null;
+  let clearedId = null;
+  const fakeTimer = { id: 1 };
+
+  const hb = createHeartbeat({
+    config: {
+      pushUrl: "https://worker.example/v1/events",
+      publishToken: "secret",
+      environmentId: "env-1",
+    },
+    fetchImpl: async (url, opts) => {
+      requests.push({ url: url.toString(), headers: opts.headers, body: JSON.parse(opts.body) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+    readDevices: async () => devices,
+    isActive: () => active,
+    intervalMs: 60_000,
+    logger: { log: () => {}, error: () => {} },
+    setIntervalImpl: (fn) => {
+      intervalFn = fn;
+      return fakeTimer;
+    },
+    clearIntervalImpl: (id) => {
+      clearedId = id;
+    },
+  });
+
+  hb.start();
+  await settlePublisher();
+  NodeAssert.equal(requests.length, 0);
+
+  active = true;
+  await hb.beat();
+  NodeAssert.equal(requests.length, 1);
+  NodeAssert.equal(requests[0].url, "https://worker.example/v1/heartbeat");
+  NodeAssert.equal(requests[0].headers.authorization, "Bearer secret");
+  NodeAssert.deepEqual(requests[0].body, {
+    environmentId: "env-1",
+    sentAt: now,
+    devices,
+  });
+
+  // Interval beat omits devices when empty.
+  devices = [];
+  intervalFn();
+  await settlePublisher();
+  NodeAssert.equal(requests.length, 2);
+  NodeAssert.deepEqual(requests[1].body, {
+    environmentId: "env-1",
+    sentAt: now,
+  });
+
+  hb.stop();
+  NodeAssert.equal(clearedId, fakeTimer);
+});
+
+test("createHeartbeat latches on 404, logs once, and sendStopping ignores the latch", async () => {
+  const logs = [];
+  const requests = [];
+  const hb = createHeartbeat({
+    config: {
+      pushUrl: "https://worker.example/v1/events",
+      publishToken: "secret",
+      environmentId: "env-1",
+    },
+    fetchImpl: async (url, opts) => {
+      requests.push({ url: url.toString(), body: JSON.parse(opts.body) });
+      return new Response(JSON.stringify({ error: "not_found" }), { status: 404 });
+    },
+    isActive: () => true,
+    logger: { log: (m) => logs.push(m), error: () => {} },
+  });
+
+  await hb.beat();
+  await hb.beat();
+  NodeAssert.equal(requests.length, 1);
+  NodeAssert.deepEqual(logs, ["Notification endpoint does not support heartbeats yet"]);
+
+  await hb.sendStopping(1500);
+  NodeAssert.equal(requests.length, 2);
+  NodeAssert.deepEqual(requests[1].body, {
+    environmentId: "env-1",
+    sentAt: now,
+    stopping: true,
+  });
+});
+
+test("createHeartbeat prunes invalidTokens on 200 and rate-limits error logs", async () => {
+  const pruned = [];
+  const errors = [];
+  const deadToken = "bb".repeat(32);
+  let mode = "prune";
+
+  const hb = createHeartbeat({
+    config: {
+      pushUrl: "https://worker.example/v1/events",
+      publishToken: "secret",
+      environmentId: "env-1",
+    },
+    fetchImpl: async () => {
+      if (mode === "prune") {
+        return new Response(JSON.stringify({ ok: true, invalidTokens: [deadToken] }), {
+          status: 200,
+        });
+      }
+      throw new Error("network down");
+    },
+    pruneDevices: async (tokens) => {
+      pruned.push(tokens);
+    },
+    isActive: () => true,
+    logger: { log: () => {}, error: (m) => errors.push(m) },
+  });
+
+  await hb.beat();
+  NodeAssert.deepEqual(pruned, [[deadToken]]);
+  NodeAssert.equal(errors.length, 0);
+
+  mode = "fail";
+  for (let i = 0; i < 11; i += 1) {
+    await hb.beat();
+  }
+  NodeAssert.equal(errors.length, 2);
 });

@@ -35,6 +35,9 @@ function setup() {
               const result = db.prepare(sql).run(...args);
               return { meta: { changes: Number(result.changes) } };
             },
+            async all() {
+              return { results: db.prepare(sql).all(...args) };
+            },
           };
         },
       };
@@ -540,4 +543,386 @@ test("validates devices array strictly and allows omitting HALO_DEVICE_TOKEN whe
   );
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { status: "sent" });
+});
+
+const heartbeatReq = (value, auth = "Bearer secret") =>
+  new Request("https://example.test/v1/heartbeat", {
+    method: "POST",
+    headers: { authorization: auth },
+    body: typeof value === "string" ? value : JSON.stringify(value),
+  });
+
+test("heartbeat inserts and updates watcher_heartbeats", async () => {
+  const { env, db } = setup();
+  const token1 = "11".repeat(32);
+  const token2 = "22".repeat(32);
+  const device1 = { token: token1, environment: "production", topic: "com.columbuslabs.halo" };
+  const device2 = { token: token2, environment: "sandbox", topic: "com.columbuslabs.halo.dev" };
+
+  const first = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: fixedNow, devices: [device1] }),
+    env,
+  );
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { ok: true });
+  let row = db.prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?").get("env/1");
+  assert.equal(row.last_seen_at, fixedNow);
+  assert.equal(row.offline_notified_at, null);
+  assert.equal(row.paused, 0);
+  assert.deepEqual(JSON.parse(row.devices_json), [device1]);
+
+  vi.setSystemTime(fixedNow + 60_000);
+  const second = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: fixedNow + 60_000, devices: [device2] }),
+    env,
+  );
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { ok: true });
+  row = db.prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?").get("env/1");
+  assert.equal(row.last_seen_at, fixedNow + 60_000);
+  assert.equal(row.paused, 0);
+  assert.deepEqual(JSON.parse(row.devices_json), [device2]);
+});
+
+test("rejects unauthorized, malformed, and invalid heartbeats", async () => {
+  const { env } = setup();
+  assert.equal(
+    (await worker.fetch(heartbeatReq({ environmentId: "env/1", sentAt: fixedNow }, ""), env))
+      .status,
+    401,
+  );
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request("https://example.test/v1/heartbeat", {
+          method: "GET",
+          headers: { authorization: "Bearer secret" },
+        }),
+        env,
+      )
+    ).status,
+    405,
+  );
+  for (const body of [
+    "not-json",
+    "x".repeat(8193),
+    {},
+    { environmentId: "env/1" },
+    { sentAt: fixedNow },
+    { environmentId: "other", sentAt: fixedNow },
+    { environmentId: "env/1", sentAt: -1 },
+    { environmentId: "env/1", sentAt: 1.5 },
+    { environmentId: "env/1", sentAt: fixedNow, extra: true },
+    { environmentId: "env/1", sentAt: fixedNow, stopping: false },
+    { environmentId: "env/1", sentAt: fixedNow, stopping: "yes" },
+    { environmentId: "env/1", sentAt: fixedNow, devices: [] },
+    {
+      environmentId: "env/1",
+      sentAt: fixedNow,
+      devices: [{ token: "bad", environment: "production", topic: "com.columbuslabs.halo" }],
+    },
+  ]) {
+    const res = await worker.fetch(heartbeatReq(body), env);
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "invalid_heartbeat" });
+  }
+});
+
+test("stopping heartbeat sets paused and preserves stored devices unless supplied", async () => {
+  const { env, db } = setup();
+  const device = {
+    token: "aa".repeat(32),
+    environment: "production",
+    topic: "com.columbuslabs.halo",
+  };
+  await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: fixedNow, devices: [device] }),
+    env,
+  );
+  vi.setSystemTime(fixedNow + 30_000);
+  const res = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: fixedNow + 30_000, stopping: true }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+  const row = db.prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?").get("env/1");
+  assert.equal(row.paused, 1);
+  assert.equal(row.last_seen_at, fixedNow + 30_000);
+  assert.deepEqual(JSON.parse(row.devices_json), [device]);
+
+  const device2 = {
+    token: "bb".repeat(32),
+    environment: "sandbox",
+    topic: "com.columbuslabs.halo.dev",
+  };
+  vi.setSystemTime(fixedNow + 45_000);
+  await worker.fetch(
+    heartbeatReq({
+      environmentId: "env/1",
+      sentAt: fixedNow + 45_000,
+      stopping: true,
+      devices: [device2],
+    }),
+    env,
+  );
+  const updated = db
+    .prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?")
+    .get("env/1");
+  assert.equal(updated.paused, 1);
+  assert.deepEqual(JSON.parse(updated.devices_json), [device2]);
+});
+
+test("scheduled sends one offline alert for a stale unpaused row and not again on the next run", async () => {
+  const { env, db } = setup();
+  const goodToken = "11".repeat(32);
+  const deadToken = "22".repeat(32);
+  const devices = [
+    { token: goodToken, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: deadToken, environment: "sandbox", topic: "com.columbuslabs.halo.dev" },
+  ];
+  await worker.fetch(heartbeatReq({ environmentId: "env/1", sentAt: fixedNow, devices }), env);
+
+  // Within 10 minutes: no alert yet.
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
+    if (url.endsWith(deadToken)) {
+      return new Response(JSON.stringify({ reason: "Unregistered" }), { status: 410 });
+    }
+    return new Response(null, { status: 200 });
+  };
+  vi.setSystemTime(fixedNow + 10 * 60_000);
+  await worker.scheduled({}, env);
+  assert.equal(calls.length, 0);
+
+  // Past 10 minutes: sends offline alert once and prunes invalid token from devices_json.
+  const staleNow = fixedNow + 10 * 60_000 + 1;
+  vi.setSystemTime(staleNow);
+  await worker.scheduled({}, env);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, `https://api.push.apple.com/3/device/${goodToken}`);
+  assert.equal(calls[1].url, `https://api.sandbox.push.apple.com/3/device/${deadToken}`);
+  assert.deepEqual(calls[0].body, {
+    aps: {
+      alert: {
+        title: "Halo is offline",
+        body: "Your Mac hasn't checked in for 10 minutes. Alerts resume when it's back.",
+      },
+      sound: "default",
+      "thread-id": "halo-status",
+    },
+    body: {},
+  });
+  assert.equal(
+    calls[0].headers["apns-collapse-id"],
+    NodeCrypto.createHash("sha256")
+      .update(JSON.stringify(["halo-status", "env/1"]))
+      .digest("base64url"),
+  );
+  assert.equal(
+    calls[0].headers["apns-expiration"],
+    String(Math.floor((staleNow + 60 * 60_000) / 1000)),
+  );
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM notification_events").get().c, 0);
+
+  const row = db.prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?").get("env/1");
+  assert.equal(row.offline_notified_at, staleNow);
+  assert.deepEqual(JSON.parse(row.devices_json), [devices[0]]);
+
+  // Next scheduled run does not send again.
+  vi.setSystemTime(staleNow + 5 * 60_000);
+  await worker.scheduled({}, env);
+  assert.equal(calls.length, 2);
+});
+
+test("heartbeat after an offline alert sends the online alert to devices, returns invalidTokens, and clears the flag", async () => {
+  const { env, db } = setup();
+  const goodToken = "33".repeat(32);
+  const badToken = "44".repeat(32);
+  const devices = [
+    { token: goodToken, environment: "production", topic: "com.columbuslabs.halo" },
+    { token: badToken, environment: "production", topic: "com.columbuslabs.halo" },
+  ];
+  await worker.fetch(heartbeatReq({ environmentId: "env/1", sentAt: fixedNow, devices }), env);
+  db.prepare("UPDATE watcher_heartbeats SET offline_notified_at = ? WHERE environment_id = ?").run(
+    fixedNow + 600_000,
+    "env/1",
+  );
+
+  const recoveryNow = fixedNow + 900_000;
+  vi.setSystemTime(recoveryNow);
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
+    if (url.endsWith(badToken)) {
+      return new Response(JSON.stringify({ reason: "BadDeviceToken" }), { status: 400 });
+    }
+    return new Response(null, { status: 200 });
+  };
+
+  const res = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: recoveryNow, devices }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, invalidTokens: [badToken] });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].body, {
+    aps: {
+      alert: {
+        title: "Halo is back online",
+        body: "Your Mac is reachable again.",
+      },
+      sound: "default",
+      "thread-id": "halo-status",
+    },
+    body: {},
+  });
+  assert.equal(
+    calls[0].headers["apns-expiration"],
+    String(Math.floor((recoveryNow + 10 * 60_000) / 1000)),
+  );
+  const row = db.prepare("SELECT * FROM watcher_heartbeats WHERE environment_id = ?").get("env/1");
+  assert.equal(row.offline_notified_at, null);
+  assert.equal(row.paused, 0);
+
+  // Even if APNs delivery fails on recovery, offline_notified_at is still cleared (best effort).
+  db.prepare("UPDATE watcher_heartbeats SET offline_notified_at = ? WHERE environment_id = ?").run(
+    recoveryNow + 600_000,
+    "env/1",
+  );
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  const failedOnline = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: recoveryNow + 700_000, devices: [devices[0]] }),
+    env,
+  );
+  assert.equal(failedOnline.status, 200);
+  assert.deepEqual(await failedOnline.json(), { ok: true });
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env/1").offline_notified_at,
+    null,
+  );
+});
+
+test("scheduled skips paused rows and rows older than 7 days", async () => {
+  const { env, db } = setup();
+  const staleAt = fixedNow - 15 * 60_000;
+  const ancientAt = fixedNow - 7 * 24 * 60 * 60_000 - 1;
+  db.prepare(
+    "INSERT INTO watcher_heartbeats (environment_id, last_seen_at, paused, devices_json) VALUES (?, ?, ?, ?)",
+  ).run("env-paused", staleAt, 1, "[]");
+  db.prepare(
+    "INSERT INTO watcher_heartbeats (environment_id, last_seen_at, paused, devices_json) VALUES (?, ?, ?, ?)",
+  ).run("env-ancient", ancientAt, 0, "[]");
+
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response(null, { status: 200 });
+  };
+  await worker.scheduled({}, env);
+  assert.equal(calls, 0);
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env-paused").offline_notified_at,
+    null,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env-ancient").offline_notified_at,
+    null,
+  );
+});
+
+test("scheduled leaves offline_notified_at null when APNs returns a retry outcome", async () => {
+  const { env, db } = setup();
+  const token = "55".repeat(32);
+  await worker.fetch(
+    heartbeatReq({
+      environmentId: "env/1",
+      sentAt: fixedNow,
+      devices: [{ token, environment: "production", topic: "com.columbuslabs.halo" }],
+    }),
+    env,
+  );
+  vi.setSystemTime(fixedNow + 15 * 60_000);
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response(null, { status: 503 });
+  };
+  await worker.scheduled({}, env);
+  assert.equal(calls, 1);
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env/1").offline_notified_at,
+    null,
+  );
+
+  // Subsequent run retries and sets offline_notified_at on success.
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response(null, { status: 200 });
+  };
+  await worker.scheduled({}, env);
+  assert.equal(calls, 2);
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env/1").offline_notified_at,
+    fixedNow + 15 * 60_000,
+  );
+});
+
+test("scheduled receipt pruning still succeeds when watcher_heartbeats table is missing", async () => {
+  const { env, db } = setup();
+  db.exec("DROP TABLE watcher_heartbeats");
+  db.prepare(
+    "INSERT INTO notification_events (event_key, status, lease_until, updated_at) VALUES (?, ?, ?, ?)",
+  ).run("expired-receipt", "sent", 0, fixedNow - 8 * 24 * 60 * 60_000);
+
+  await worker.scheduled({}, env);
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM notification_events").get().c, 0);
+});
+
+test("status alerts fall back to HALO_DEVICE_TOKEN when no devices are stored and skip when absent", async () => {
+  const { env, db } = setup();
+  await worker.fetch(heartbeatReq({ environmentId: "env/1", sentAt: fixedNow }), env);
+
+  vi.setSystemTime(fixedNow + 15 * 60_000);
+  const sentUrls = [];
+  globalThis.fetch = async (url) => {
+    sentUrls.push(url);
+    return new Response(JSON.stringify({ reason: "Unregistered" }), { status: 410 });
+  };
+  await worker.scheduled({}, env);
+  assert.deepEqual(sentUrls, [`https://api.push.apple.com/3/device/${env.HALO_DEVICE_TOKEN}`]);
+  assert.equal(
+    db
+      .prepare("SELECT offline_notified_at FROM watcher_heartbeats WHERE environment_id = ?")
+      .get("env/1").offline_notified_at,
+    fixedNow + 15 * 60_000,
+  );
+
+  // Recovery heartbeat with no devices also falls back to HALO_DEVICE_TOKEN and never emits invalidTokens.
+  vi.setSystemTime(fixedNow + 20 * 60_000);
+  const recovery = await worker.fetch(
+    heartbeatReq({ environmentId: "env/1", sentAt: fixedNow + 20 * 60_000 }),
+    env,
+  );
+  assert.equal(recovery.status, 200);
+  assert.deepEqual(await recovery.json(), { ok: true });
+  assert.equal(sentUrls.length, 2);
+
+  // Without devices or HALO_DEVICE_TOKEN, no APNs call is attempted.
+  const noSecretEnv = { ...env, HALO_DEVICE_TOKEN: undefined };
+  vi.setSystemTime(fixedNow + 35 * 60_000);
+  await worker.scheduled({}, noSecretEnv);
+  assert.equal(sentUrls.length, 2);
 });

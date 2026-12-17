@@ -574,3 +574,39 @@ test("resolveDevicesPath, readRegisteredDevices, and pruneRegisteredDevices mana
   ]);
   NodeAssert.deepEqual(await NodeFSP.readdir(dir), ["devices.json"]);
 });
+
+test("handleShellItem invokes optional onSynchronized after unpausing publisher", async () => {
+  const dir = await makeTempDir();
+  const statePath = NodePath.join(dir, "config.json.state");
+  const store = createCheckpointStore(
+    statePath,
+    { initializedAt: now, acknowledged: [], environmentId: "env-1" },
+    true,
+  );
+  const state = new WatchState("env-1", () => {});
+  const publisher = {
+    requestsPaused: true,
+    setRequestsPaused(paused) {
+      this.requestsPaused = paused;
+    },
+  };
+  const logger = { log: () => {}, error: () => {} };
+  const activeAtCallback = [];
+
+  state.begin();
+  await handleShellItem(
+    state,
+    { kind: "snapshot", snapshot: { snapshotSequence: 1, threads: [], archivedThreads: [] } },
+    store,
+    publisher,
+    logger,
+    undefined,
+    () => activeAtCallback.push(!publisher.requestsPaused),
+  );
+  NodeAssert.deepEqual(activeAtCallback, []);
+
+  await handleShellItem(state, { kind: "synchronized" }, store, publisher, logger, undefined, () =>
+    activeAtCallback.push(!publisher.requestsPaused),
+  );
+  NodeAssert.deepEqual(activeAtCallback, [true]);
+});

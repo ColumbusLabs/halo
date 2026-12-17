@@ -9,6 +9,23 @@ const LEASE_MS = 60_000;
 const TTL_SECONDS = 300;
 const RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const RECEIPT_CLEANUP_LIMIT = 1_000;
+const HEARTBEAT_OFFLINE_MS = 10 * 60_000;
+const HEARTBEAT_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+const HEARTBEAT_CHECK_LIMIT = 20;
+const OFFLINE_ALERT_TTL_MS = 60 * 60_000;
+const ONLINE_ALERT_TTL_MS = 10 * 60_000;
+const STATUS_ALERTS = {
+  offline: {
+    title: "Halo is offline",
+    body: "Your Mac hasn't checked in for 10 minutes. Alerts resume when it's back.",
+    ttlMs: OFFLINE_ALERT_TTL_MS,
+  },
+  online: {
+    title: "Halo is back online",
+    body: "Your Mac is reachable again.",
+    ttlMs: ONLINE_ALERT_TTL_MS,
+  },
+};
 const JWT_CACHE_MS = 45 * 60_000;
 const INVALID_TOKEN_REASONS = new Set(["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic"]);
 const SAFE_APNS_REASONS = new Set([
@@ -138,21 +155,68 @@ async function signToken(env, now) {
   }
 }
 
+function isValidDevice(device) {
+  if (!device || typeof device !== "object" || Array.isArray(device)) return false;
+  if (Object.keys(device).sort().join(",") !== "environment,token,topic") return false;
+  if (typeof device.token !== "string" || !DEVICE_TOKEN_PATTERN.test(device.token)) return false;
+  if (device.environment !== "sandbox" && device.environment !== "production") return false;
+  if (typeof device.topic !== "string" || !TOPIC_PATTERN.test(device.topic)) return false;
+  return true;
+}
+
 function validateDevices(devices) {
   if (!Array.isArray(devices) || devices.length === 0 || devices.length > MAX_DEVICES) {
     return false;
   }
   const seen = new Set();
   for (const device of devices) {
-    if (!device || typeof device !== "object" || Array.isArray(device)) return false;
-    if (Object.keys(device).sort().join(",") !== "environment,token,topic") return false;
-    if (typeof device.token !== "string" || !DEVICE_TOKEN_PATTERN.test(device.token)) return false;
-    if (device.environment !== "sandbox" && device.environment !== "production") return false;
-    if (typeof device.topic !== "string" || !TOPIC_PATTERN.test(device.topic)) return false;
+    if (!isValidDevice(device)) return false;
     const normalized = device.token.toLowerCase();
     if (seen.has(normalized)) return false;
     seen.add(normalized);
   }
+  return true;
+}
+
+function parseStoredDevices(raw) {
+  if (typeof raw !== "string") return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const valid = [];
+  const seen = new Set();
+  for (const device of parsed) {
+    if (!isValidDevice(device)) continue;
+    const normalized = device.token.toLowerCase();
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    valid.push({
+      token: device.token,
+      environment: device.environment,
+      topic: device.topic,
+    });
+    if (valid.length >= MAX_DEVICES) break;
+  }
+  return valid;
+}
+
+function validateHeartbeat(value, environment) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const hasDevices = Object.hasOwn(value, "devices");
+  const hasStopping = Object.hasOwn(value, "stopping");
+  const expected = ["environmentId", "sentAt"];
+  if (hasDevices) expected.push("devices");
+  if (hasStopping) expected.push("stopping");
+  expected.sort();
+  if (Object.keys(value).sort().join(",") !== expected.join(",")) return false;
+  if (value.environmentId !== environment) return false;
+  if (!Number.isSafeInteger(value.sentAt) || value.sentAt < 0) return false;
+  if (hasDevices && !validateDevices(value.devices)) return false;
+  if (hasStopping && value.stopping !== true) return false;
   return true;
 }
 
@@ -209,6 +273,95 @@ function maxRetryAfter(results) {
   return max;
 }
 
+async function sendApns(env, target, payload, { collapseId, expiration }) {
+  let outcome = "retry";
+  let reason;
+  let retryAfter;
+  const host = target.environment === "sandbox" ? APNS_SANDBOX_HOST : APNS_PRODUCTION_HOST;
+  try {
+    const jwt = await signToken(env, Date.now());
+    const response = await fetch(`${host}/3/device/${target.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-topic": target.topic,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+        "apns-expiration": String(expiration),
+        "apns-collapse-id": collapseId,
+        "content-type": "application/json",
+      },
+      body: payload,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      try {
+        const value = (await response.json())?.reason;
+        if (SAFE_APNS_REASONS.has(value)) reason = value;
+      } catch {}
+    }
+    const expiredProviderToken = response.status === 403 && reason === "ExpiredProviderToken";
+    if (expiredProviderToken && cachedToken?.token === jwt) cachedToken = undefined;
+    if (response.status === 429 || response.status >= 500)
+      retryAfter = retryAfterSeconds(response.headers.get("retry-after"), Date.now());
+    outcome = response.ok
+      ? "sent"
+      : response.status === 429 || response.status >= 500 || expiredProviderToken
+        ? "retry"
+        : "permanent";
+  } catch {
+    outcome = "retry";
+  }
+  return {
+    outcome,
+    ...(reason ? { reason } : {}),
+    ...(retryAfter !== undefined ? { retryAfter } : {}),
+  };
+}
+
+function statusTargets(env, devices) {
+  if (devices.length > 0) {
+    return devices.map((device) => ({
+      token: device.token,
+      environment: device.environment,
+      topic: device.topic,
+      legacy: false,
+    }));
+  }
+  if (env.HALO_DEVICE_TOKEN && /^[a-fA-F0-9]{64}$/.test(env.HALO_DEVICE_TOKEN)) {
+    return [
+      { token: env.HALO_DEVICE_TOKEN, environment: "production", topic: TOPIC, legacy: true },
+    ];
+  }
+  return [];
+}
+
+async function sendStatusAlert(env, environmentId, kind, devices, now) {
+  const targets = statusTargets(env, devices);
+  if (targets.length === 0) return { hasRetry: false, invalidTokens: [] };
+  const alert = STATUS_ALERTS[kind];
+  const payload = JSON.stringify({
+    aps: {
+      alert: { title: alert.title, body: alert.body },
+      sound: "default",
+      "thread-id": "halo-status",
+    },
+    body: {},
+  });
+  const collapseId = await hashKey(["halo-status", environmentId]);
+  const expiration = Math.floor((now + alert.ttlMs) / 1000);
+  let hasRetry = false;
+  const invalidTokens = [];
+  for (const target of targets) {
+    const result = await sendApns(env, target, payload, { collapseId, expiration });
+    if (result.outcome === "retry") hasRetry = true;
+    if (!target.legacy && result.reason && INVALID_TOKEN_REASONS.has(result.reason)) {
+      invalidTokens.push(target.token);
+    }
+  }
+  return { hasRetry, invalidTokens };
+}
+
 async function deliverToTarget(env, event, target, payload, expiration, now) {
   let key, lease;
   try {
@@ -245,52 +398,23 @@ async function deliverToTarget(env, event, target, payload, expiration, now) {
     return { status: "unavailable" };
   }
 
-  let outcome = "retry";
-  let reason;
-  let retryAfter;
-  const host = target.environment === "sandbox" ? APNS_SANDBOX_HOST : APNS_PRODUCTION_HOST;
-  try {
-    const jwt = await signToken(env, Date.now());
-    if (expiration <= Math.floor(Date.now() / 1000)) {
+  if (expiration <= Math.floor(Date.now() / 1000)) {
+    try {
       await env.DB.prepare(
         "UPDATE notification_events SET status = 'sent', lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
       )
         .bind(Date.now(), key, lease)
         .run();
       return { status: "stale" };
+    } catch {
+      return { status: "unavailable" };
     }
-    const response = await fetch(`${host}/3/device/${target.token}`, {
-      method: "POST",
-      headers: {
-        authorization: `bearer ${jwt}`,
-        "apns-topic": target.topic,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-expiration": String(expiration),
-        "apns-collapse-id": key,
-        "content-type": "application/json",
-      },
-      body: payload,
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) {
-      try {
-        const value = (await response.json())?.reason;
-        if (SAFE_APNS_REASONS.has(value)) reason = value;
-      } catch {}
-    }
-    const expiredProviderToken = response.status === 403 && reason === "ExpiredProviderToken";
-    if (expiredProviderToken && cachedToken?.token === jwt) cachedToken = undefined;
-    if (response.status === 429 || response.status >= 500)
-      retryAfter = retryAfterSeconds(response.headers.get("retry-after"), Date.now());
-    outcome = response.ok
-      ? "sent"
-      : response.status === 429 || response.status >= 500 || expiredProviderToken
-        ? "retry"
-        : "permanent_failure";
-  } catch {
-    outcome = "retry";
   }
+
+  const { outcome, reason, retryAfter } = await sendApns(env, target, payload, {
+    collapseId: key,
+    expiration,
+  });
   try {
     if (outcome === "retry") {
       await env.DB.prepare(
@@ -300,15 +424,100 @@ async function deliverToTarget(env, event, target, payload, expiration, now) {
         .run();
       return { status: "retry", retryAfter, reason };
     }
+    const dbStatus = outcome === "sent" ? "sent" : "permanent_failure";
     const result = await env.DB.prepare(
       "UPDATE notification_events SET status = ?, lease_id = NULL, lease_until = 0, updated_at = ? WHERE event_key = ? AND status = 'sending' AND lease_id = ?",
     )
-      .bind(outcome, Date.now(), key, lease)
+      .bind(dbStatus, Date.now(), key, lease)
       .run();
     if (result.meta?.changes !== 1) return { status: "unavailable" };
     return outcome === "sent" ? { status: "sent" } : { status: "permanent", reason };
   } catch {
     return { status: "unavailable" };
+  }
+}
+
+async function handleHeartbeat(request, env) {
+  let heartbeat;
+  try {
+    const raw = await request.text();
+    if (raw.length > 8192) return json(400, { error: "invalid_heartbeat" });
+    heartbeat = JSON.parse(raw);
+  } catch {
+    return json(400, { error: "invalid_heartbeat" });
+  }
+  if (!validateHeartbeat(heartbeat, env.HALO_ENVIRONMENT_ID))
+    return json(400, { error: "invalid_heartbeat" });
+
+  const now = Date.now();
+  let existing;
+  try {
+    existing = await env.DB.prepare(
+      "SELECT offline_notified_at, devices_json FROM watcher_heartbeats WHERE environment_id = ?",
+    )
+      .bind(heartbeat.environmentId)
+      .first();
+    if (heartbeat.stopping) {
+      if (heartbeat.devices) {
+        await env.DB.prepare(
+          `INSERT INTO watcher_heartbeats (environment_id, last_seen_at, paused, devices_json)
+          VALUES (?, ?, 1, ?)
+          ON CONFLICT(environment_id) DO UPDATE SET
+            last_seen_at = excluded.last_seen_at,
+            paused = 1,
+            devices_json = excluded.devices_json`,
+        )
+          .bind(heartbeat.environmentId, now, JSON.stringify(heartbeat.devices))
+          .run();
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO watcher_heartbeats (environment_id, last_seen_at, paused, devices_json)
+          VALUES (?, ?, 1, '[]')
+          ON CONFLICT(environment_id) DO UPDATE SET
+            last_seen_at = excluded.last_seen_at,
+            paused = 1`,
+        )
+          .bind(heartbeat.environmentId, now)
+          .run();
+      }
+      return json(200, { ok: true });
+    }
+
+    const devices = heartbeat.devices ?? [];
+    await env.DB.prepare(
+      `INSERT INTO watcher_heartbeats (environment_id, last_seen_at, paused, devices_json)
+      VALUES (?, ?, 0, ?)
+      ON CONFLICT(environment_id) DO UPDATE SET
+        last_seen_at = excluded.last_seen_at,
+        paused = 0,
+        devices_json = excluded.devices_json`,
+    )
+      .bind(heartbeat.environmentId, now, JSON.stringify(devices))
+      .run();
+
+    let invalidTokens = [];
+    if (existing?.offline_notified_at != null) {
+      const sent = await sendStatusAlert(env, heartbeat.environmentId, "online", devices, now);
+      invalidTokens = sent.invalidTokens;
+      if (invalidTokens.length > 0) {
+        const drop = new Set(invalidTokens.map((token) => token.toLowerCase()));
+        const remaining = devices.filter((device) => !drop.has(device.token.toLowerCase()));
+        await env.DB.prepare(
+          "UPDATE watcher_heartbeats SET offline_notified_at = NULL, devices_json = ? WHERE environment_id = ?",
+        )
+          .bind(JSON.stringify(remaining), heartbeat.environmentId)
+          .run();
+      } else {
+        await env.DB.prepare(
+          "UPDATE watcher_heartbeats SET offline_notified_at = NULL WHERE environment_id = ?",
+        )
+          .bind(heartbeat.environmentId)
+          .run();
+      }
+    }
+    return json(200, { ok: true, ...(invalidTokens.length > 0 ? { invalidTokens } : {}) });
+  } catch {
+    return json(503, { error: "unavailable" });
   }
 }
 
@@ -322,16 +531,60 @@ export default {
     )`)
       .bind(now - RECEIPT_RETENTION_MS, now, RECEIPT_CLEANUP_LIMIT)
       .run();
+    try {
+      const stale = await env.DB.prepare(
+        `SELECT environment_id, last_seen_at, devices_json FROM watcher_heartbeats
+        WHERE paused = 0 AND offline_notified_at IS NULL AND last_seen_at < ? AND last_seen_at > ?
+        ORDER BY last_seen_at LIMIT ?`,
+      )
+        .bind(now - HEARTBEAT_OFFLINE_MS, now - HEARTBEAT_MAX_AGE_MS, HEARTBEAT_CHECK_LIMIT)
+        .all();
+      for (const row of stale?.results ?? []) {
+        const devices = parseStoredDevices(row.devices_json);
+        const { hasRetry, invalidTokens } = await sendStatusAlert(
+          env,
+          row.environment_id,
+          "offline",
+          devices,
+          now,
+        );
+        if (invalidTokens.length > 0) {
+          const drop = new Set(invalidTokens.map((token) => token.toLowerCase()));
+          const remaining = devices.filter((device) => !drop.has(device.token.toLowerCase()));
+          if (!hasRetry) {
+            await env.DB.prepare(
+              "UPDATE watcher_heartbeats SET offline_notified_at = ?, devices_json = ? WHERE environment_id = ? AND last_seen_at = ?",
+            )
+              .bind(now, JSON.stringify(remaining), row.environment_id, row.last_seen_at)
+              .run();
+          } else {
+            await env.DB.prepare(
+              "UPDATE watcher_heartbeats SET devices_json = ? WHERE environment_id = ? AND last_seen_at = ?",
+            )
+              .bind(JSON.stringify(remaining), row.environment_id, row.last_seen_at)
+              .run();
+          }
+        } else if (!hasRetry) {
+          await env.DB.prepare(
+            "UPDATE watcher_heartbeats SET offline_notified_at = ? WHERE environment_id = ? AND last_seen_at = ?",
+          )
+            .bind(now, row.environment_id, row.last_seen_at)
+            .run();
+        }
+      }
+    } catch {}
   },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") return json(200, { ok: true });
-    if (url.pathname !== "/v1/events") return json(404, { error: "not_found" });
+    if (url.pathname !== "/v1/events" && url.pathname !== "/v1/heartbeat")
+      return json(404, { error: "not_found" });
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
     if (!(await authorized(request.headers.get("authorization"), env.PUBLISH_TOKEN)))
       return json(401, { error: "unauthorized" });
     if (!env.DB || !env.HALO_ENVIRONMENT_ID || !env.APNS_KEY_ID || !env.APNS_PRIVATE_KEY)
       return json(503, { error: "unavailable" });
+    if (url.pathname === "/v1/heartbeat") return handleHeartbeat(request, env);
     let event;
     try {
       const raw = await request.text();

@@ -555,12 +555,125 @@ export class Publisher {
   }
 }
 
+export function createHeartbeat({
+  config,
+  fetchImpl = fetch,
+  readDevices = async () => [],
+  pruneDevices = async () => {},
+  isActive,
+  intervalMs = 60_000,
+  logger = console,
+  setIntervalImpl = setInterval,
+  clearIntervalImpl = clearInterval,
+}) {
+  const heartbeatUrl = new URL("heartbeat", config.pushUrl);
+  let timer;
+  let unsupported = false;
+  let consecutiveFailures = 0;
+
+  const recordFailure = (detail) => {
+    consecutiveFailures += 1;
+    if (consecutiveFailures % 10 === 1) {
+      logger.error(`Notification heartbeat failed (${detail})`);
+    }
+  };
+
+  async function beat() {
+    if (unsupported || !isActive()) return;
+    let devices = [];
+    try {
+      const loaded = readDevices();
+      const resolved = loaded && typeof loaded.then === "function" ? await loaded : loaded;
+      if (Array.isArray(resolved)) devices = resolved;
+    } catch {}
+    if (unsupported || !isActive()) return;
+    const body = {
+      environmentId: config.environmentId,
+      sentAt: Date.now(),
+      ...(devices.length > 0 ? { devices } : {}),
+    };
+    let response;
+    try {
+      response = await fetchImpl(heartbeatUrl, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${config.publishToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      recordFailure("connection");
+      return;
+    }
+    if (response.status === 404) {
+      await response.body?.cancel?.().catch(() => {});
+      consecutiveFailures = 0;
+      if (!unsupported) {
+        unsupported = true;
+        logger.log("Notification endpoint does not support heartbeats yet");
+      }
+      return;
+    }
+    if (response.status === 200) {
+      consecutiveFailures = 0;
+      const invalidTokens = await readInvalidTokens(response);
+      if (invalidTokens.length > 0) {
+        try {
+          await pruneDevices(invalidTokens);
+        } catch {}
+      }
+      return;
+    }
+    await response.body?.cancel?.().catch(() => {});
+    recordFailure(`HTTP ${response.status}`);
+  }
+
+  async function sendStopping(timeoutMs = 3000) {
+    try {
+      const response = await fetchImpl(heartbeatUrl, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${config.publishToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          environmentId: config.environmentId,
+          sentAt: Date.now(),
+          stopping: true,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      await response?.body?.cancel?.().catch(() => {});
+    } catch {}
+  }
+
+  function start() {
+    if (timer !== undefined) return;
+    void beat();
+    timer = setIntervalImpl(() => {
+      void beat();
+    }, intervalMs);
+  }
+
+  function stop() {
+    if (timer === undefined) return;
+    clearIntervalImpl(timer);
+    timer = undefined;
+  }
+
+  return { start, stop, beat, sendStopping };
+}
+
 export function validateConfig(config) {
   for (const key of ["origin", "t3Token", "publishToken", "pushUrl", "environmentId"])
     if (typeof config[key] !== "string" || !config[key].trim())
       throw new Error(`Missing configuration: ${key}`);
   if (config.previews !== undefined && typeof config.previews !== "boolean")
     throw new Error("previews must be true or false");
+  if (config.offlineAlerts !== undefined && typeof config.offlineAlerts !== "boolean")
+    throw new Error("offlineAlerts must be true or false");
   const origin = new URL(config.origin),
     push = new URL(config.pushUrl);
   const loopback = (url) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
