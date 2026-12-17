@@ -77,6 +77,10 @@ and `HALO_PUSH_CONFIG`. To stop accepting events, stop the watcher or rotate
 the Worker publisher secret. Test delivery and thread navigation on a locked
 iPhone with an existing reachable Halo environment.
 
+Reconnects back off exponentially from 5 seconds up to 5 minutes and reset to
+5 seconds once a session synchronizes. Repeated identical failures are logged
+once an hour, and each log line starts with an ISO-8601 UTC timestamp.
+
 Run the focused tests from `apps/mobile`.
 
 ```sh

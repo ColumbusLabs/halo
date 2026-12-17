@@ -27,6 +27,72 @@ const validEventIds = (ids) =>
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const RECONNECT_BASE_MS = 5000;
+export const RECONNECT_MAX_MS = 300000;
+
+export function createTimestampedLogger(base = console, now = Date.now) {
+  const prefix = () => `${new Date(now()).toISOString()} `;
+  return {
+    log: (message, ...args) => base.log(`${prefix()}${message}`, ...args),
+    error: (message, ...args) => base.error(`${prefix()}${message}`, ...args),
+  };
+}
+
+function formatDuration(ms) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  if (totalMinutes < 60) {
+    const seconds = totalSeconds % 60;
+    return seconds === 0 ? `${totalMinutes}m` : `${totalMinutes}m ${seconds}s`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+}
+
+function formatFailureMessage(reason) {
+  return reason === "stream_ended"
+    ? "Notification stream ended; reconnecting"
+    : `Notification connection failed (${reason}); reconnecting`;
+}
+
+export function createFailureLog({
+  logger = console,
+  now = Date.now,
+  repeatAfterMs = 3_600_000,
+} = {}) {
+  let failures = 0;
+  let startedAt = null;
+  let lastReason = null;
+  let lastLoggedAt = null;
+
+  return {
+    failed(reason) {
+      const at = now();
+      if (failures === 0) startedAt = at;
+      failures += 1;
+      if (reason !== lastReason || lastLoggedAt === null || at - lastLoggedAt >= repeatAfterMs) {
+        logger.error(formatFailureMessage(reason));
+        lastReason = reason;
+        lastLoggedAt = at;
+      }
+    },
+    recovered() {
+      if (failures > 0) {
+        const elapsed = startedAt === null ? 0 : now() - startedAt;
+        logger.log(
+          `Notification watcher reconnected after ${failures} failed attempts (${formatDuration(elapsed)})`,
+        );
+      }
+      failures = 0;
+      startedAt = null;
+      lastReason = null;
+      lastLoggedAt = null;
+    },
+  };
+}
+
 export async function loadWatcherConfig(configPath, fs = NodeFSP) {
   if (!configPath) throw new Error("HALO_PUSH_CONFIG is required");
   return validateConfig(JSON.parse(await fs.readFile(configPath, "utf8")));
@@ -148,25 +214,49 @@ export function readFinalReply(client, { threadId, runId }, timeoutMs = DESCRIBE
   );
 }
 
-export async function handleShellItem(state, item, checkpointStore, publisher, logger = console) {
+export async function handleShellItem(
+  state,
+  item,
+  checkpointStore,
+  publisher,
+  logger = console,
+  failureLog,
+) {
   await acceptShellItem(state, item, (acknowledged) =>
     checkpointStore.save({ ...checkpointStore.current, acknowledged }),
   );
   if (item.kind === "synchronized") {
+    state.synchronizations += 1;
     publisher.setRequestsPaused(false);
     logger.log("Notification watcher synchronized");
+    failureLog?.recovered();
   }
 }
 
-export async function runWatcherStep({ connect, state, publisher, logger = console }) {
+export async function runWatcherStep({
+  connect,
+  state,
+  publisher,
+  logger = console,
+  failureLog = createFailureLog({ logger }),
+}) {
+  const before = state?.synchronizations ?? 0;
+  const recordFailure = (reason) => {
+    if ((state?.synchronizations ?? 0) > before) {
+      failureLog.recovered();
+      logger.error(formatFailureMessage(reason));
+    } else {
+      failureLog.failed(reason);
+    }
+  };
   try {
     await connect();
-    logger.error("Notification stream ended; reconnecting");
+    recordFailure("stream_ended");
     return { ok: true };
   } catch (error) {
     const reason = error instanceof WatcherError ? error.code : "stream_failed";
     if (reason === "snapshot_required") state.sequence = undefined;
-    logger.error(`Notification connection failed (${reason}); reconnecting`);
+    recordFailure(reason);
     return { ok: false, reason };
   } finally {
     publisher.setRequestsPaused(true);
@@ -180,21 +270,35 @@ export async function runWatcherLoop({
   sleep = defaultSleep,
   signal,
   logger = console,
+  now = Date.now,
+  failureLog = createFailureLog({ logger, now }),
 }) {
+  let consecutiveFailures = 0;
   for (;;) {
     if (signal?.aborted) break;
-    await runWatcherStep({ connect, state, publisher, logger });
+    const before = state?.synchronizations ?? 0;
+    await runWatcherStep({ connect, state, publisher, logger, failureLog });
     if (signal?.aborted) break;
-    await sleep(5000);
+    let delay;
+    if ((state?.synchronizations ?? 0) > before) {
+      failureLog.recovered();
+      consecutiveFailures = 0;
+      delay = RECONNECT_BASE_MS;
+    } else {
+      consecutiveFailures += 1;
+      delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** (consecutiveFailures - 1));
+    }
+    await sleep(delay);
   }
 }
 
 export async function main() {
+  const logger = createTimestampedLogger();
   let config;
   try {
     config = await loadWatcherConfig(process.env.HALO_PUSH_CONFIG);
   } catch {
-    console.error("Cannot read valid watcher configuration");
+    logger.error("Cannot read valid watcher configuration");
     process.exit(1);
   }
   const statePath = `${process.env.HALO_PUSH_CONFIG}.state`;
@@ -202,10 +306,11 @@ export async function main() {
   try {
     loaded = await loadCheckpoint(statePath, config.environmentId);
   } catch {
-    console.error("Cannot read watcher checkpoint");
+    logger.error("Cannot read watcher checkpoint");
     process.exit(1);
   }
   const checkpointStore = createCheckpointStore(statePath, loaded.checkpoint, loaded.isFresh);
+  const failureLog = createFailureLog({ logger });
   let liveClient;
   const describe = (reply) => (liveClient ? readFinalReply(liveClient, reply) : null);
   const publisher = new Publisher(
@@ -216,7 +321,7 @@ export async function main() {
         const acknowledged = [...checkpointStore.current.acknowledged, id].slice(-4096);
         await checkpointStore.save({ ...checkpointStore.current, acknowledged });
       } catch {
-        console.error("Cannot save notification acknowledgement (checkpoint_write)");
+        logger.error("Cannot save notification acknowledgement (checkpoint_write)");
       }
     },
     describe,
@@ -264,7 +369,8 @@ export async function main() {
         yield* client["orchestration.subscribeShell"](options).pipe(
           Stream.runForEach((item) =>
             Effect.tryPromise({
-              try: () => handleShellItem(state, item, checkpointStore, publisher),
+              try: () =>
+                handleShellItem(state, item, checkpointStore, publisher, logger, failureLog),
               catch: (error) => error,
             }),
           ),
@@ -277,7 +383,7 @@ export async function main() {
     }
   }
 
-  await runWatcherLoop({ connect, state, publisher });
+  await runWatcherLoop({ connect, state, publisher, logger, failureLog });
 }
 
 const isDirectEntry =

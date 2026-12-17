@@ -7,7 +7,11 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { WatchState, WatcherError } from "./watcher-core.mjs";
 import {
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
   createCheckpointStore,
+  createFailureLog,
+  createTimestampedLogger,
   finalReplyText,
   readFinalReply,
   handleShellItem,
@@ -317,6 +321,177 @@ test("runWatcherLoop reconnects with backoff until aborted", async () => {
 
   NodeAssert.deepEqual(sequences, [7, undefined]);
   NodeAssert.deepEqual(sleeps, [5000]);
+});
+
+test("runWatcherLoop backs off exponentially from RECONNECT_BASE_MS up to RECONNECT_MAX_MS", async () => {
+  const controller = new AbortController();
+  const sleeps = [];
+  const state = new WatchState("env-1", () => {});
+  const publisher = { setRequestsPaused: () => {} };
+  const logger = { log: () => {}, error: () => {} };
+
+  await runWatcherLoop({
+    connect: async () => {
+      throw new WatcherError("session_connection");
+    },
+    state,
+    publisher,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      if (sleeps.length === 8) controller.abort();
+    },
+    signal: controller.signal,
+    logger,
+  });
+
+  NodeAssert.equal(RECONNECT_BASE_MS, 5000);
+  NodeAssert.equal(RECONNECT_MAX_MS, 300000);
+  NodeAssert.deepEqual(sleeps, [5000, 10000, 20000, 40000, 80000, 160000, 300000, 300000]);
+});
+
+test("runWatcherLoop resets backoff and failure streak after a step that synchronizes", async () => {
+  const controller = new AbortController();
+  const sleeps = [];
+  const logs = [];
+  const errors = [];
+  let clock = now;
+  let attempts = 0;
+  const state = new WatchState("env-1", () => {});
+  const publisher = { setRequestsPaused: () => {} };
+  const logger = {
+    log: (message) => logs.push(message),
+    error: (message) => errors.push(message),
+  };
+
+  await runWatcherLoop({
+    connect: async () => {
+      attempts += 1;
+      if (attempts <= 3) throw new WatcherError("session_connection");
+      if (attempts === 4) {
+        state.synchronizations += 1;
+        throw new WatcherError("stream_failed");
+      }
+      if (attempts === 5) throw new WatcherError("stream_failed");
+      if (attempts === 6) {
+        state.synchronizations += 1;
+        return;
+      }
+      state.synchronizations += 1;
+    },
+    state,
+    publisher,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock += ms;
+      if (sleeps.length === 7) controller.abort();
+    },
+    signal: controller.signal,
+    logger,
+    now: () => clock,
+  });
+
+  NodeAssert.deepEqual(sleeps, [5000, 10000, 20000, 5000, 5000, 5000, 5000]);
+  NodeAssert.deepEqual(logs, [
+    "Notification watcher reconnected after 3 failed attempts (35s)",
+    "Notification watcher reconnected after 1 failed attempts (5s)",
+  ]);
+  NodeAssert.deepEqual(errors, [
+    "Notification connection failed (session_connection); reconnecting",
+    "Notification connection failed (stream_failed); reconnecting",
+    "Notification connection failed (stream_failed); reconnecting",
+    "Notification stream ended; reconnecting",
+    "Notification stream ended; reconnecting",
+  ]);
+});
+
+test("createFailureLog deduplicates repeated reasons, repeats after interval, logs reason changes, and logs recovery", () => {
+  const logs = [];
+  const errors = [];
+  let clock = now;
+  const failureLog = createFailureLog({
+    logger: {
+      log: (message) => logs.push(message),
+      error: (message) => errors.push(message),
+    },
+    now: () => clock,
+    repeatAfterMs: 3_600_000,
+  });
+
+  failureLog.recovered();
+  NodeAssert.deepEqual(logs, []);
+
+  failureLog.failed("session_connection");
+  clock += 5_000;
+  failureLog.failed("session_connection");
+  clock += 3_594_999;
+  failureLog.failed("session_connection");
+  NodeAssert.deepEqual(errors, [
+    "Notification connection failed (session_connection); reconnecting",
+  ]);
+
+  clock += 1;
+  failureLog.failed("session_connection");
+  NodeAssert.deepEqual(errors, [
+    "Notification connection failed (session_connection); reconnecting",
+    "Notification connection failed (session_connection); reconnecting",
+  ]);
+
+  clock += 1_000;
+  failureLog.failed("session_auth");
+  NodeAssert.deepEqual(errors, [
+    "Notification connection failed (session_connection); reconnecting",
+    "Notification connection failed (session_connection); reconnecting",
+    "Notification connection failed (session_auth); reconnecting",
+  ]);
+
+  clock += 3_899_000;
+  failureLog.recovered();
+  NodeAssert.deepEqual(logs, ["Notification watcher reconnected after 5 failed attempts (2h 5m)"]);
+
+  failureLog.recovered();
+  NodeAssert.equal(logs.length, 1);
+
+  clock += 1_000;
+  failureLog.failed("session_auth");
+  clock += 200_000;
+  failureLog.recovered();
+  NodeAssert.deepEqual(logs, [
+    "Notification watcher reconnected after 5 failed attempts (2h 5m)",
+    "Notification watcher reconnected after 1 failed attempts (3m 20s)",
+  ]);
+  NodeAssert.equal(errors.length, 4);
+
+  failureLog.failed("stream_ended");
+  clock += 45_000;
+  failureLog.recovered();
+  NodeAssert.deepEqual(logs, [
+    "Notification watcher reconnected after 5 failed attempts (2h 5m)",
+    "Notification watcher reconnected after 1 failed attempts (3m 20s)",
+    "Notification watcher reconnected after 1 failed attempts (45s)",
+  ]);
+  NodeAssert.equal(errors[4], "Notification stream ended; reconnecting");
+});
+
+test("createTimestampedLogger prefixes ISO timestamps to log and error messages", () => {
+  const logged = [];
+  const errored = [];
+  let clock = Date.parse("2026-04-19T12:34:56.789Z");
+  const logger = createTimestampedLogger(
+    {
+      log: (...args) => logged.push(args),
+      error: (...args) => errored.push(args),
+    },
+    () => clock,
+  );
+
+  logger.log("Notification watcher synchronized");
+  clock += 1_000;
+  logger.error("Cannot read valid watcher configuration");
+
+  NodeAssert.deepEqual(logged, [["2026-04-19T12:34:56.789Z Notification watcher synchronized"]]);
+  NodeAssert.deepEqual(errored, [
+    ["2026-04-19T12:34:57.789Z Cannot read valid watcher configuration"],
+  ]);
 });
 
 test("finalReplyText takes the run's last non-empty assistant message", () => {

@@ -91,6 +91,7 @@ export class WatchState {
     this.catchup = new Map();
     this.seen = new Set(checkpoint?.acknowledged?.slice(-MAX_SEEN) ?? []);
     this.projectTitles = new Map();
+    this.synchronizations = 0;
   }
   threadTitle(thread) {
     const title = typeof thread.title === "string" ? thread.title.trim() : "";
