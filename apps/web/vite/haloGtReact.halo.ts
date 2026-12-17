@@ -7,8 +7,8 @@ const SOURCE = NodeURL.fileURLToPath(new URL("../src/", import.meta.url));
 
 /**
  * Points the app's `gt-react` imports at `src/i18n/gtReact.halo.ts`, so upstream code that
- * resolves text outside React with `getGT()` or `getMessages()` gets Halo's English. Only the
- * shim itself reads the real package.
+ * resolves text with `useGT()`, `useMessages()`, `getGT()` or `getMessages()` gets Halo's
+ * English. Only the shim itself reads the real package.
  */
 export function haloGtReactPlugin(): Plugin {
   return {
