@@ -50,13 +50,32 @@ function status(
 
 describe("deriveHaloConnectionStatus", () => {
   it("offers a retry only once retries have kept failing", () => {
-    const failing = { hasConnectingEnvironment: true, connectionError: "No answer." };
+    const failing = {
+      hasConnectingEnvironment: true,
+      connectingEnvironments: [environment({ connectionError: "No answer." })],
+      connectionError: "No answer.",
+    };
     expect(status(failing)).toEqual({ kind: "reconnecting", retryIds: [] });
     expect(status(failing, true)).toEqual({ kind: "unreachable", retryIds: [MAC] });
   });
 
   it("does not invite a retry that would restart a slow setup", () => {
-    expect(status({ hasConnectingEnvironment: true }, true).kind).toBe("reconnecting");
+    const slow = environment({ connectionState: "connecting" });
+    const connecting = { hasConnectingEnvironment: true, connectionError: "Sign in." };
+    // The error belongs to another, blocked machine.
+    expect(status({ ...connecting, connectingEnvironments: [slow] }, true)).toEqual({
+      kind: "reconnecting",
+      retryIds: [],
+    });
+
+    const failing = environment({
+      environmentId: EnvironmentId.make("studio"),
+      connectionError: "No answer.",
+    });
+    expect(status({ ...connecting, connectingEnvironments: [slow, failing] }, true)).toEqual({
+      kind: "unreachable",
+      retryIds: [failing.environmentId],
+    });
   });
 
   it("retries every enabled machine that is down while the device is offline", () => {

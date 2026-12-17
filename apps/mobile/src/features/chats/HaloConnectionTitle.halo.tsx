@@ -155,6 +155,14 @@ export function HaloConnectionTitle(props: {
                   ? gt`Retry now`
                   : gt`Opens environment settings`
             }
+            accessibilityActions={
+              retries
+                ? [{ name: "openEnvironments", label: gt`Opens environment settings` }]
+                : undefined
+            }
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === "openEnvironments") props.onOpenEnvironments();
+            }}
             accessibilityLiveRegion="polite"
             disabled={status === null || status.kind === "syncing"}
             // Reaches over the brand, so the whole title is the target.

@@ -26,8 +26,8 @@ const NOTHING_TO_RETRY: ReadonlyArray<EnvironmentId> = [];
 
 /**
  * What the Chats title says about the connection. `struggling`: this run of statuses has lasted
- * `HALO_STRUGGLING_AFTER_MS`. Only a failed attempt makes a host unreachable: one still setting
- * up over a slow network must not invite a tap that would restart it.
+ * `HALO_STRUGGLING_AFTER_MS`. Only a failed attempt makes a host unreachable: a tap must not restart
+ * one still setting up over a slow network, even while another machine is failing or blocked.
  */
 export function deriveHaloConnectionStatus(input: {
   readonly state: WorkspaceState;
@@ -35,16 +35,20 @@ export function deriveHaloConnectionStatus(input: {
   readonly struggling: boolean;
 }): HaloConnectionStatus {
   const { state } = input;
-  const down = () =>
-    input.environments
+  // The system's offline report can be stale, and only an explicit retry ignores it.
+  if (state.networkStatus === "offline") {
+    const down = input.environments
       .filter((environment) => environment.isEnabled && environment.connectionState !== "connected")
       .map((environment) => environment.environmentId);
-  // The system's offline report can be stale, and only an explicit retry ignores it.
-  if (state.networkStatus === "offline") return { kind: "offline", retryIds: down() };
+    return { kind: "offline", retryIds: down };
+  }
   if (state.hasReadyEnvironment) return { kind: "syncing", retryIds: NOTHING_TO_RETRY };
   if (state.hasConnectingEnvironment) {
-    return input.struggling && state.connectionError !== null
-      ? { kind: "unreachable", retryIds: down() }
+    const failing = state.connectingEnvironments
+      .filter((environment) => environment.connectionError !== null)
+      .map((environment) => environment.environmentId);
+    return input.struggling && failing.length > 0
+      ? { kind: "unreachable", retryIds: failing }
       : { kind: "reconnecting", retryIds: NOTHING_TO_RETRY };
   }
   if (state.connectionError !== null) return { kind: "blocked", retryIds: NOTHING_TO_RETRY };

@@ -7,6 +7,7 @@ import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as Story from "../../testkit/story/Story.ts";
 import * as Connectivity from "./connectivity.ts";
 import * as ConnectionDriver from "./driver.ts";
 import { ConnectionTransientError, PrimaryConnectionTarget } from "./model.ts";
@@ -66,3 +67,26 @@ it.effect("a capped retry delay keeps trying a host that has been down for minut
     expect(yield* attemptsDuringOutage()).toBeLessThanOrEqual(1);
   }).pipe(Effect.provide(TestClock.layer())),
 );
+
+it.effect("the cap set on the connection layer reaches registered machines", () => {
+  const mac = Story.Host.define("env-mac", {
+    label: "Mac",
+    httpBaseUrl: "https://mac.example.test",
+  });
+  return Story.make({
+    name: "retry-cap-through-registry",
+    hosts: [mac],
+    connection: { retryMaxDelayMs: 10_000 },
+  })(
+    Story.Client.registerBearer(mac),
+    Story.Client.awaitConnected(mac),
+    Story.Connection.setEndpoint(mac, { failSocketOpen: true }),
+    Story.Host.dropSockets(mac, { code: 1012 }),
+    ...Array.from({ length: 60 }, () => Story.advance("10 seconds")),
+    Story.Client.awaitPhase(mac, "backoff"),
+    Story.Connection.setEndpoint(mac, { failSocketOpen: false }),
+    Story.advance("11 seconds"),
+    Story.settle(20),
+    Story.Connection.expectState(mac, { phase: "connected" }),
+  );
+});
