@@ -574,7 +574,7 @@ function AdaptiveWorkspaceLayoutContent(
    */
   const openWorkspaceTab = (
     tab: WorkspaceTab | "settings",
-    options?: { readonly columns?: boolean },
+    options?: { readonly columns?: boolean; readonly reselected?: boolean },
   ) => {
     const state = rootStackState(navigation);
     if (!state) return;
@@ -591,8 +591,7 @@ function AdaptiveWorkspaceLayoutContent(
         fromAnotherTab:
           haloPhoneTabReopensChat(phoneTabs) &&
           Platform.OS === "ios" &&
-          (workspace?.isTabActive("threads") !== true ||
-            routes.some((route) => route.name === "Settings")),
+          (options?.reselected !== true || routes.some((route) => route.name === "Settings")),
         check: workspaceSelectionCheck,
         overlays,
         seedPullRequest: withKnownPullRequestSummary,
