@@ -269,6 +269,7 @@ import {
 } from "./ThreadDetailScreen.halo";
 import { useHaloTimelineVisibleTurnItems } from "../../state/timelineVisibleTurnItems.halo";
 import { HaloBottomEdgeScrim, HaloTopEdgeScrim } from "./edgeScrims.halo";
+import { haloComposerOverlayInset } from "./composerOverlayInset.halo";
 import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 import { threadOpens } from "../../state/threadOpens";
 
@@ -1301,7 +1302,11 @@ function ThreadDetailBody(
     if (overlay === null) return;
     const row = measure(composerRowRef);
     contentInsetEndAdjustment.set(
-      overlay.height + (row === null ? 0 : composerRowHeight.get() - row.height),
+      haloComposerOverlayInset({
+        overlayHeight: overlay.height,
+        rowHeight: row === null ? null : row.height,
+        animatedRowHeight: composerRowHeight.get(),
+      }),
     );
   };
   useAnimatedReaction(
