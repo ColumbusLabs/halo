@@ -5,6 +5,7 @@ import {
   missingReleaseAssets,
   parseHaloReleases,
   parseUpstreamReleases,
+  rustPathRemapEnv,
   taggedCommit,
 } from "./halo-desktop-release.ts";
 
@@ -109,5 +110,18 @@ describe("missingReleaseAssets", () => {
       "Halo-0.1.16-arm64.zip",
     ]);
     expect(missingReleaseAssets(built, built)).toEqual([]);
+  });
+});
+
+describe("rustPathRemapEnv", () => {
+  it("remaps the home folder to ~ for the Apple silicon resource monitor build", () => {
+    expect(rustPathRemapEnv("/Users/builder")).toEqual({
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: "--remap-path-prefix=/Users/builder=~",
+    });
+  });
+
+  it("refuses a home folder Cargo would split or that is not absolute", () => {
+    expect(() => rustPathRemapEnv("/Users/some one")).toThrow();
+    expect(() => rustPathRemapEnv("")).toThrow();
   });
 });

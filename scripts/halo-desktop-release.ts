@@ -165,6 +165,18 @@ export function missingReleaseAssets(
   return files.filter((name) => !names.has(name));
 }
 
+/**
+ * Cargo settings that write `~` in place of the home folder in the Rust resource monitor's panic
+ * paths, so the published app does not carry the builder's macOS username. Cargo splits these
+ * flags on spaces, so a home folder with a space cannot be remapped.
+ */
+export function rustPathRemapEnv(home: string): Record<string, string> {
+  if (!home.startsWith("/") || /\s/.test(home)) {
+    throw new Error(`Cannot remap Rust paths under the home folder ${JSON.stringify(home)}.`);
+  }
+  return { CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: `--remap-path-prefix=${home}=~` };
+}
+
 const remoteTagCommit = Effect.fn("haloDesktopRelease.remoteTagCommit")(function* (
   repoRoot: string,
   tag: string,
@@ -230,6 +242,7 @@ const mergedUpstreamRelease = Effect.fn("haloDesktopRelease.mergedUpstreamReleas
 const verifyMacApp = Effect.fn("haloDesktopRelease.verifyMacApp")(function* (
   dmg: string,
   scratch: string,
+  home: string,
 ) {
   const mount = `${scratch}/mount`;
   yield* runOrFail(
@@ -250,6 +263,19 @@ const verifyMacApp = Effect.fn("haloDesktopRelease.verifyMacApp")(function* (
     if (assessment.code !== 0) {
       return yield* new HaloDesktopReleaseError({
         message: "Gatekeeper rejected the notarized Halo app.",
+      });
+    }
+    // The release is public; a build path would publish the builder's macOS username.
+    const leak = yield* run("/usr/bin/grep", ["-rlaF", "--", `${home}/`, app], {
+      cwd: scratch,
+      quiet: true,
+    });
+    if (leak.code !== 1) {
+      return yield* new HaloDesktopReleaseError({
+        message:
+          leak.code === 0
+            ? `The Halo app contains the build machine's home folder path:\n${leak.text.trim()}`
+            : "Could not check the Halo app for the build machine's home folder path.",
       });
     }
   });
@@ -368,6 +394,7 @@ const release = Command.make(
           ...localPath,
           // Halo reaches the Mac over Tailscale; blank keys keep T3 Connect out of the build.
           ...Object.fromEntries(ConnectKeys.map((key) => [key, ""])),
+          ...rustPathRemapEnv(home),
           T3CODE_DESKTOP_UPDATE_REPOSITORY: HALO_DESKTOP_UPDATE_REPOSITORY,
           APPLE_API_KEY: keyPath,
           APPLE_API_KEY_ID: keyId,
@@ -392,7 +419,7 @@ const release = Command.make(
         message: `The build in ${output} is missing its DMG, ZIP, or ${version} update manifest.`,
       });
     }
-    yield* verifyMacApp(path.join(output, dmg), yield* fs.makeTempDirectoryScoped());
+    yield* verifyMacApp(path.join(output, dmg), yield* fs.makeTempDirectoryScoped(), home);
 
     yield* runOrFail(
       "gh",
