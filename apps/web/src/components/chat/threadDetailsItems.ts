@@ -24,7 +24,14 @@ export const THREAD_DETAILS_ITEMS = [
     },
   },
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
-  { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
+  {
+    id: "gitActions",
+    label: msg("Git actions"),
+    // Halo keeps Git actions in the card unless the user hides them.
+    get defaultVisible() {
+      return isHaloApp();
+    },
+  },
   { id: "repositories", label: msg("Repositories"), defaultVisible: true },
   {
     id: "changes",

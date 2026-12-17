@@ -1,6 +1,5 @@
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
-import { HaloCollapsibleReasoningBody } from "./ThreadFeed.halo";
 import {
   WorkLogLabel,
   WorkLogBlock,
@@ -67,6 +66,7 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
+import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
 import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
 import { useMarkdownCodeHighlight } from "./markdownCodeHighlightState";
@@ -112,7 +112,11 @@ import type { MarkdownImageRenderer } from "../../native/SelectableMarkdownText"
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { ThreadMarkdownImage } from "./ThreadMarkdownImage";
-import { HaloCopyErrorButton, HaloCopyOutputButton } from "./thread-work-log.halo";
+import {
+  HaloCollapsibleReasoningBody,
+  HaloCopyErrorButton,
+  HaloCopyOutputButton,
+} from "./thread-work-log.halo";
 import { useHaloDelegatedTaskModel } from "./delegatedTaskModel.halo";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import Animated, {
@@ -127,7 +131,7 @@ import Animated, {
 import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
-import { useQuietThreadShell } from "../../state/entities";
+import { environmentThreadShells } from "../../state/threads";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -503,6 +507,7 @@ interface ThreadWorkLogProps {
   readonly continuesWorkLog?: boolean | undefined;
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly anchorKey: string;
+  readonly detailRef?: ScopedThreadRef | null | undefined;
   readonly environmentId: EnvironmentId;
   readonly workspaceRoot?: string | null | undefined;
   readonly copiedRowId: string | null;
@@ -543,6 +548,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
       row={row}
       anchorKey={props.anchorKey}
       copied={props.copiedRowId === row.id}
+      detailRef={props.detailRef}
       expanded={props.expandedRows[row.id] ?? false}
       environmentId={props.environmentId}
       iconSubtleColor={props.iconSubtleColor}
@@ -631,10 +637,18 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
 
 function ThreadReasoningGroupEntry(props: {
   readonly row: ThreadFeedActivity;
+  readonly detailRef?: ScopedThreadRef | null | undefined;
   readonly environmentId: EnvironmentId;
   readonly renderReasoning: RenderReasoning;
 }) {
   const gt = useGT();
+  const reasoning =
+    props.row.projectedItem.item.type === "reasoning" ? props.row.projectedItem.item : null;
+  const liveReasoningText = useAtomValue(
+    props.row.lifecycleStatus === "inProgress" && reasoning?.streaming && props.detailRef != null
+      ? environmentThreadDetails.reasoningTextAtom(props.detailRef, reasoning.id)
+      : NO_STREAMING_TEXT,
+  );
   const fetchedDetail = useTurnItemDetail(
     props.row.fetchesDetail
       ? { environmentId: props.environmentId, row: props.row.projectedItem }
@@ -643,7 +657,9 @@ function ThreadReasoningGroupEntry(props: {
   const fetchedItem = fetchedDetail.data?.item;
   const fetchedReasoning = fetchedItem?.type === "reasoning" ? fetchedItem : null;
   const text =
-    fetchedReasoning !== null ? fetchedReasoning.text : (props.row.workEntry.detail ?? "");
+    fetchedReasoning !== null
+      ? fetchedReasoning.text
+      : (liveReasoningText ?? props.row.workEntry.detail ?? "");
   const status =
     !props.row.fetchesDetail || fetchedReasoning !== null
       ? null
@@ -941,7 +957,10 @@ function HighlightedCodeText({
 // Rows that aren't sign-in notices read this, so every row reads an atom.
 const NOT_SIGNED_IN = Atom.make(false);
 const NO_SETTINGS = Atom.make<ServerSettings | null>(null);
-const NO_TARGET_ENVIRONMENT = Atom.make(null);
+const NO_STREAMING_TEXT = Atom.make<string | null>(null);
+const NO_TARGET = Atom.make(null);
+const selectShellTitle = (shell: { readonly title: string } | null) =>
+  shell === null ? null : shell.title.trim();
 
 function ThreadReadWorkLogLink(props: {
   readonly target: ScopedThreadRef;
@@ -1013,15 +1032,16 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const readRef = readTarget?.ref ?? null;
   const remoteRead = readRef !== null && readRef.environmentId !== props.environmentId;
   const targetConnectionPhase = useAtomValue(
-    remoteRead
-      ? environmentPresentations.presentationAtom(readRef.environmentId)
-      : NO_TARGET_ENVIRONMENT,
+    remoteRead ? environmentPresentations.presentationAtom(readRef.environmentId) : NO_TARGET,
     (environment) => environment?.connection.phase ?? null,
   );
   const targetConnected = targetConnectionPhase === "connected";
-  const readShell = useQuietThreadShell(readRef);
+  const readShellTitle = useAtomValue(
+    readRef === null ? NO_TARGET : environmentThreadShells.quietThreadShellAtom(readRef),
+    selectShellTitle,
+  );
   const readTitleLookup = useEnvironmentQuery(
-    readRef && readShell === null && (!remoteRead || targetConnected)
+    readRef && readShellTitle === null && (!remoteRead || targetConnected)
       ? orchestrationEnvironment.threadTitles({
           environmentId: readRef.environmentId,
           input: { threadIds: [readRef.threadId] },
@@ -1030,7 +1050,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   );
   const lookedUpTitle = readRef ? readTitleLookup.data?.[readRef.threadId] : undefined;
   const readTitle =
-    readShell?.title.trim() ||
+    readShellTitle ||
     (typeof lookedUpTitle === "string" ? lookedUpTitle.trim() : "") ||
     readTarget?.title;
 
@@ -1074,6 +1094,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     expanded && row.fetchesDetail && !streamsOutput
       ? { environmentId: props.environmentId, row: row.projectedItem }
       : null,
+  );
+  const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
+  const liveReasoningText = useAtomValue(
+    row.lifecycleStatus === "inProgress" && reasoning?.streaming && props.detailRef != null
+      ? environmentThreadDetails.reasoningTextAtom(props.detailRef, reasoning.id)
+      : NO_STREAMING_TEXT,
   );
   const failureItem = row.projectedItem.item;
   if (failureItem.type === "error" && failureItem.status === "failed") {
@@ -1197,14 +1223,17 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const opensMcpSignIn = mcpSignInTarget !== null && !mcpSignedIn && !mcpTurnedOff;
   // A sign-in notice opens its sheet instead; a nested button would be out of VoiceOver's reach.
   const canExpand = row.canExpand && notifiedSubagentThreadId === undefined && !opensMcpSignIn;
-  const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
   const fetchedItem = fetchedDetail.data?.item ?? null;
   const fetchedReasoning = fetchedItem?.type === "reasoning" ? fetchedItem : null;
   const reasoningText = reasoning
     ? fetchedReasoning !== null
       ? fetchedReasoning.text
-      : reasoning.text
+      : (liveReasoningText ?? reasoning.text)
     : null;
+  const workEntry =
+    liveReasoningText !== null && liveReasoningText !== row.workEntry.detail
+      ? { ...row.workEntry, detail: liveReasoningText }
+      : row.workEntry;
   const reasoningStatus =
     !expanded || reasoning === null || !row.fetchesDetail || fetchedReasoning !== null
       ? null
@@ -1266,17 +1295,21 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         exit {failedExitCode}
       </Text>
     );
-  const toolPresentation = resolveWorkEntryToolPresentation(row.workEntry, undefined, messages);
-  const answer = row.workEntry.questionAnswer;
+  const toolPresentation = resolveWorkEntryToolPresentation(workEntry, undefined, messages);
+  const answer = workEntry.questionAnswer;
   const previewText =
-    readTitle ?? delegatedTask?.label ?? workEntryRowLabel(row.workEntry, false, messages);
+    readTitle ?? delegatedTask?.label ?? workEntryRowLabel(workEntry, false, messages);
   const history = answer
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
   const answerPreview = history?.preview;
   const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
   const displayText =
-    readTitle ?? delegatedTask?.label ?? workEntryRowLabel(row.workEntry, expanded, messages);
+    readTitle ?? delegatedTask?.label ?? workEntryRowLabel(workEntry, expanded, messages);
+  const commandNotice =
+    notice.type === "notification" && notice.summary === displayText
+      ? commandNotificationLabel(notice)
+      : undefined;
   const isSystemNotice = row.projectedItem.item.type === "system_notice";
   const isUsageLimit =
     row.projectedItem.item.type === "error" &&
@@ -1362,7 +1395,19 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             props.onToggleRow(row.id, props.anchorKey);
           }
         }}
-        onLongPress={() => props.onCopyRow({ row, fetchedItem, isRead })}
+        onLongPress={() =>
+          props.onCopyRow({
+            row,
+            fetchedItem:
+              fetchedItem ??
+              (reasoning !== null &&
+              liveReasoningText !== null &&
+              liveReasoningText !== reasoning.text
+                ? { ...reasoning, text: liveReasoningText }
+                : null),
+            isRead,
+          })
+        }
       >
         <WorkLogIconSlot>
           {delegatedTask ? (
@@ -1395,7 +1440,16 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             />
           )}
         </WorkLogIconSlot>
-        {answerPreview ? (
+        {commandNotice ? (
+          <View className="min-w-0 flex-1 flex-row items-baseline">
+            <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+              {commandNotice.label}
+            </Text>
+            <Text numberOfLines={1} className="text-sm text-foreground-muted">
+              {commandNotice.suffix}
+            </Text>
+          </View>
+        ) : answerPreview ? (
           <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
             <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
               {displayText}

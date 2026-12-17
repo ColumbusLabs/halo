@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { enabledNavigationTabs } from "./navigation-tab-order";
-import { haloDockSelection, haloPhoneTabReopensChat } from "./halo-phone-tabs";
+import { haloDockSelection } from "./halo-phone-tabs";
 import { workspaceSelectionsIn, workspaceTabNavigationState } from "./workspace-tab-navigation";
 import {
   NATIVE_WORKSPACE_TAB_SLOTS,
@@ -30,9 +30,6 @@ describe("Halo iPhone tabs", () => {
   });
 
   it("never reopens a chat when tapping a bottom tab on Halo iPhone", () => {
-    expect(haloPhoneTabReopensChat(true)).toBe(false);
-    expect(haloPhoneTabReopensChat(false)).toBe(true);
-
     const home = { key: "home", name: "Home" };
     const thread = {
       key: "thread",
@@ -41,11 +38,7 @@ describe("Halo iPhone tabs", () => {
     };
     const selections = workspaceSelectionsIn([home, thread], {});
     const check = { thread: () => true, pullRequest: () => true, issue: () => true };
-    const options = {
-      columns: false,
-      fromAnotherTab: haloPhoneTabReopensChat(true),
-      check,
-    };
+    const options = { columns: false, check };
     const names = (state: { routes: readonly { name: string }[] }) =>
       state.routes.map((route) => route.name);
 

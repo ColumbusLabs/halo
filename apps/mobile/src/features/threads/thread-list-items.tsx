@@ -43,6 +43,7 @@ import {
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -264,6 +265,10 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
     iconTintClassName: "accent-warning-foreground",
   },
 };
+// Android's Tabler glyphs fill 20 of their 24 units (the filled alarm only 18); SF Symbols and
+// Nitro's Pierre icons fill the whole box, so Android draws a size up to match them.
+const STATUS_ICON_SIZE = Platform.OS === "android" ? (13 * 24) / 20 : 13;
+const WOKE_ICON_SIZE = Platform.OS === "android" ? (13 * 24) / 18 : 13;
 /** A row whose environment is checking in, so its content can be out of date. */
 const SYNC_DIMMED_STYLE = { opacity: 0.76 } as const;
 const FADED_CARD_STYLE = { opacity: 0.55 } as const;
@@ -347,7 +352,7 @@ export function ThreadRowStatus(props: {
       >
         <SymbolView
           name="alarm.fill"
-          size={13}
+          size={WOKE_ICON_SIZE}
           tintColorClassName={
             selected ? selectedThreadRowColors.iconTintClassName : "accent-adaptive-sky-600-400"
           }
@@ -370,7 +375,7 @@ export function ThreadRowStatus(props: {
     <View className="flex-row items-center gap-1">
       <ThreadRowStatusIcon
         name={label.icon}
-        size={13}
+        size={STATUS_ICON_SIZE}
         tintColorClassName={
           selected ? selectedThreadRowColors.iconTintClassName : label.iconTintClassName
         }
@@ -1724,7 +1729,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
-  const canMarkUnread = thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime);
   const handleMarkUnread = useCallback((): void => {
     void markThreadUnread({
       environmentId: thread.environmentId,
@@ -1768,6 +1772,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ...(grouped ? [{ id: "group:remove", title: gt`Remove from group`, image: "minus" }] : []),
     ];
   }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
+  const canMarkUnread = canMarkThreadUnread(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [
       ...(canMarkUnread
@@ -1781,7 +1786,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         m,
       ),
     ],
-    [gt, m, props.titleRegenerationSupported, canMarkUnread, isRegeneratingTitle],
+    [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({

@@ -1,14 +1,17 @@
-import type {
-  ProviderApprovalDecision,
-  ProviderApprovalOption,
-  ProviderRequestKind,
-  RuntimeRequestId,
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type ProviderApprovalDecision,
+  type ProviderApprovalOption,
+  type ProviderRequestKind,
+  type RuntimeRequestId,
 } from "@t3tools/contracts";
 import {
   type ApprovalTextPart,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
+  PROJECT_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_QUESTION,
   pushHooksApprovalRows,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -20,8 +23,10 @@ import { Pressable, ScrollView, View } from "react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
 import type { PendingApproval } from "../../lib/threadActivity";
+import { useEnvironmentScope } from "../../state/session";
 import { CopyTextButton } from "./CopyTextButton";
 import {
   approvalKindSymbol,
@@ -69,6 +74,7 @@ const ACTION_VARIANT_CLASSES: Record<
 };
 
 export interface PendingApprovalCardProps {
+  readonly environmentId: EnvironmentId;
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
@@ -81,6 +87,7 @@ export interface PendingApprovalCardProps {
 export function HaloPendingApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
   const m = useMessages();
+  const canRememberApproval = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
     { decision: "accept", label: gt`Allow once` },
     { decision: "acceptForSession", label: gt`Allow session` },
@@ -304,61 +311,66 @@ export function HaloPendingApprovalCard(props: PendingApprovalCardProps) {
       ) : null}
 
       <View className="gap-2 pt-0.5">
-        {options.map((option) => {
-          const presentation = approvalOptionPresentation(option.decision);
-          const styles = ACTION_VARIANT_CLASSES[presentation.variant];
-          const optionDisabled = disabled || !props.canOperateThread;
-          const optionLoading = isResponding && selectedDecision === option.decision;
-          return (
-            <Pressable
-              key={option.decision}
-              accessibilityRole="button"
-              accessibilityLabel={option.label}
-              accessibilityState={{ disabled: optionDisabled, busy: optionLoading }}
-              disabled={optionDisabled}
-              onPress={() => {
-                if (option.decision === "accept") {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                } else {
-                  void Haptics.selectionAsync();
-                }
-                setSelectedDecision(option.decision);
-                void props.onRespond(props.approval.requestId, option.decision);
-              }}
-              className={cn(
-                "min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-2xl border-continuous border px-4 active:opacity-75 android:min-h-[48px]",
-                optionDisabled
-                  ? "border-border-subtle bg-subtle-strong opacity-50"
-                  : styles.container,
-              )}
-            >
-              {optionLoading ? (
-                <AppActivityIndicator
-                  colorClassName={
-                    presentation.variant === "primary"
-                      ? "accent-primary-foreground"
-                      : "accent-foreground-muted"
+        {options
+          .filter((option) => option.scope !== "project" || canRememberApproval)
+          .map((option) => {
+            const label = option.scope === "project" ? m(PROJECT_APPROVAL_LABEL) : option.label;
+            const presentation = approvalOptionPresentation(option.decision);
+            const styles = ACTION_VARIANT_CLASSES[presentation.variant];
+            const optionDisabled = disabled || !props.canOperateThread;
+            const optionLoading = isResponding && selectedDecision === option.decision;
+            return (
+              <Pressable
+                key={option.decision}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ disabled: optionDisabled, busy: optionLoading }}
+                disabled={optionDisabled}
+                onPress={() => {
+                  if (option.decision === "accept") {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  } else {
+                    void Haptics.selectionAsync();
                   }
-                />
-              ) : presentation.icon ? (
-                <SymbolView
-                  name={presentation.icon}
-                  size={16}
-                  tintColorClassName={optionDisabled ? "accent-foreground-muted" : styles.iconTint}
-                  type="monochrome"
-                />
-              ) : null}
-              <Text
+                  setSelectedDecision(option.decision);
+                  void props.onRespond(props.approval.requestId, option.decision);
+                }}
                 className={cn(
-                  "min-w-0 shrink text-center text-[15px]",
-                  optionDisabled ? "font-t3-medium text-foreground-muted" : styles.label,
+                  "min-h-[44px] w-full flex-row items-center justify-center gap-2 rounded-2xl border-continuous border px-4 active:opacity-75 android:min-h-[48px]",
+                  optionDisabled
+                    ? "border-border-subtle bg-subtle-strong opacity-50"
+                    : styles.container,
                 )}
               >
-                {option.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                {optionLoading ? (
+                  <AppActivityIndicator
+                    colorClassName={
+                      presentation.variant === "primary"
+                        ? "accent-primary-foreground"
+                        : "accent-foreground-muted"
+                    }
+                  />
+                ) : presentation.icon ? (
+                  <SymbolView
+                    name={presentation.icon}
+                    size={16}
+                    tintColorClassName={
+                      optionDisabled ? "accent-foreground-muted" : styles.iconTint
+                    }
+                    type="monochrome"
+                  />
+                ) : null}
+                <Text
+                  className={cn(
+                    "min-w-0 shrink text-center text-[15px]",
+                    optionDisabled ? "font-t3-medium text-foreground-muted" : styles.label,
+                  )}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
       </View>
 
       {!props.canOperateThread ? (
@@ -375,6 +387,7 @@ function ApprovalDetailBody(props: {
   readonly mono?: boolean;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
   const { detail, mono } = props;
   if (detail.hiddenLength > 0) {
     return (
@@ -384,8 +397,8 @@ function ApprovalDetailBody(props: {
           {gt`${plural(
             { count: detail.hiddenLength },
             {
-              one: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString() }} character in the middle is not shown.`,
-              other: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString() }} characters in the middle are not shown.`,
+              one: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString(locale) }} character in the middle is not shown.`,
+              other: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString(locale) }} characters in the middle are not shown.`,
             },
           )} The text ends with:`}
         </Text>

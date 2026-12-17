@@ -49,7 +49,7 @@ it.effect(
       });
       expect(upstream).not.toHaveBeenCalled();
       yield* service.setKey("gemini", Redacted.make("google-key"));
-      expect((yield* service.configured).gemini).toBe(true);
+      expect((yield* service.configured()).gemini).toBe(true);
 
       expect(
         yield* transcribe(service, upstream, {

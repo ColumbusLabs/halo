@@ -459,7 +459,6 @@ describe("resolveThreadListSwipeActions", () => {
       searchQuery: "",
       now: NOW,
       snoozedShelfExpanded: true,
-      snoozeEnvironmentIds: new Set([environmentId]),
     });
     expect(layout.snoozedCount).toBe(1);
   });
@@ -681,26 +680,6 @@ describe("buildThreadListItems", () => {
     expect(layout.items.map((item) => item.thread.id)).toEqual(["open"]);
     expect(layout.items[0]?.snoozed).toBe(true);
     expect(layout.snoozedCount).toBe(2);
-  });
-
-  it("keeps snoozed threads visible on environments without the snooze capability", () => {
-    const layout = buildThreadListItems({
-      threads: [
-        makeThread({
-          id: ThreadId.make("snoozed"),
-          title: "Snoozed",
-          snoozedUntil: "2026-06-03T09:00:00.000Z",
-          snoozedAt: "2026-06-01T12:00:00.000Z",
-        }),
-      ],
-      environmentId: null,
-      searchQuery: "",
-      snoozeEnvironmentIds: new Set(),
-      now: NOW,
-    });
-
-    expect(layout.items.map((item) => item.thread.id)).toEqual(["snoozed"]);
-    expect(layout.snoozedCount).toBe(0);
   });
 
   it("partitions settled threads into a slim shelf", () => {
@@ -1792,14 +1771,19 @@ describe("thread list Woke marker", () => {
         environmentId: null,
         searchQuery: "",
         now,
-        snoozeEnvironmentIds: new Set<EnvironmentId>(),
+        snoozedShelfExpanded: true,
       });
-    const list = (now: string) =>
-      buildThreadListRowItems({
-        items: layout(now).items,
+    const list = (now: string) => {
+      const built = layout(now);
+      return buildThreadListRowItems({
+        items: built.items,
         pendingTasks: [],
+        snoozedCount: built.snoozedCount,
+        snoozedShelfExpanded: true,
+        snoozedShelfHeaderIndex: built.snoozedShelfHeaderIndex,
         snoozeLabelNow: isoAt(BASE_MS),
-      });
+      }).filter((row) => row.type === "list-thread");
+    };
     const before = list(NOW)[0]!;
     const after = list(isoAt(BASE_MS + 37_500))[0]!;
     expect(before.type === "list-thread" && before.item.wokeAt).toBeNull();

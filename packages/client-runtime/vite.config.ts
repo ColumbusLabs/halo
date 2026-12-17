@@ -5,7 +5,7 @@ import { haloSkippedUpstreamTests } from "./vite.halo.ts";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "stories/**/*.story.ts", "benchmarks/**/*.test.ts"],
     exclude: haloSkippedUpstreamTests,
     setupFiles: [
       "../shared/src/testing/i18n.ts",

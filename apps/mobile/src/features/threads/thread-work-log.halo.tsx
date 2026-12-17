@@ -1,11 +1,20 @@
 // Halo's work-log row additions. thread-work-log.tsx keeps only the hook-ups, so the daily
 // upstream sync rarely conflicts there. Keep this module free of imports from thread-work-log.
+import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { type ColorValue, Pressable, View } from "react-native";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ColorValue,
+  type LayoutChangeEvent,
+  Pressable,
+  View,
+  type ViewInstance,
+} from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
+import { isReasoningTallEnoughToCollapse } from "./reasoningCollapse.halo";
 
 export function HaloCopyErrorButton(props: {
   readonly iconColor: ColorValue;
@@ -57,6 +66,51 @@ export function HaloCopyOutputButton(props: {
           {props.copied ? gt`Copied` : gt`Copy`}
         </Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** Wraps an inline expanded reasoning block and adds a bottom collapse button when tall. */
+export function HaloCollapsibleReasoningBody(props: {
+  readonly iconColor: ColorValue;
+  readonly onCollapse?: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  const contentRef = useRef<ViewInstance>(null);
+  const [tallEnough, setTallEnough] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures initial reasoning height before paint to avoid flashing the collapse control
+  useLayoutEffect(() => {
+    const height = contentRef.current?.getBoundingClientRect().height;
+    if (height !== undefined) setTallEnough(isReasoningTallEnoughToCollapse(height));
+  }, []);
+
+  return (
+    <View className="ml-1 border-l border-border py-1 pl-3">
+      <View
+        ref={contentRef}
+        onLayout={(event: LayoutChangeEvent) => {
+          setTallEnough(isReasoningTallEnoughToCollapse(event.nativeEvent.layout.height));
+        }}
+      >
+        {props.children}
+      </View>
+      {props.onCollapse && tallEnough ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Hide thinking`}
+          accessibilityHint={gt`Double tap to hide thought process.`}
+          hitSlop={8}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            props.onCollapse?.();
+          }}
+          className="mt-1.5 self-start flex-row items-center gap-1.5 py-1.5 active:opacity-70"
+        >
+          <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Hide thinking`}</Text>
+          <SymbolView name="chevron.up" size={10} tintColor={props.iconColor} type="monochrome" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
