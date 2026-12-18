@@ -99,6 +99,7 @@ import { useMobileNavigationTheme } from "./lib/useMobileNavigationTheme";
 import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarningGc";
 import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
 import { useHaloPushDeviceSync } from "./features/agent-awareness/haloPushDeviceSync.halo";
+import { useHaloLinearServerSync } from "./features/issues/haloLinearSync.halo";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
@@ -380,6 +381,11 @@ function HaloPushDeviceSync() {
   return null;
 }
 
+function HaloLinearServerSync() {
+  useHaloLinearServerSync();
+  return null;
+}
+
 export default function App() {
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
@@ -412,6 +418,7 @@ function AppContent() {
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
       <HaloPushDeviceSync />
+      <HaloLinearServerSync />
       <ConnectDeviceApprovalCoordinator />
       <GestureHandlerRootView
         className="flex-1"

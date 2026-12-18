@@ -19,6 +19,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { notifyHaloLinearConnected } from "./haloLinearSync.halo";
 import { connectLinear, disconnectLinear, restoreLinear } from "./linearStorage.halo";
 import {
   initialFilters,
@@ -57,11 +58,13 @@ export function LinearIssuesScreen() {
     };
   }, []);
   const connect = async () => {
-    if (busy || !token.trim()) return;
+    const trimmed = token.trim();
+    if (busy || !trimmed) return;
     setBusy(true);
     setError("");
     try {
-      const next = await connectLinear(token.trim());
+      const next = await connectLinear(trimmed);
+      notifyHaloLinearConnected(trimmed);
       setToken("");
       setClient(next);
     } catch (e) {
@@ -96,7 +99,7 @@ export function LinearIssuesScreen() {
       contentContainerClassName="gap-4 px-5 pt-6 pb-32"
     >
       <Text className="text-xl font-t3-bold text-foreground">{gt`Connect Linear`}</Text>
-      <Text className="text-base text-foreground-muted">{gt`Use a personal API key with access to your teams. This iPhone stores the key in Keychain and sends it only to Linear.`}</Text>
+      <Text className="text-base text-foreground-muted">{gt`Use a personal API key with access to your teams. Halo stores it in Keychain and syncs it to your connected Mac so agents can access Linear issues.`}</Text>
       <TextInput
         value={token}
         onChangeText={setToken}

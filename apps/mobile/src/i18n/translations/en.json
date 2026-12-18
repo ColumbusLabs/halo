@@ -4073,7 +4073,7 @@
   "3187146c38e059e0": "Remove the saved API key from this iPhone. Your Linear issues won’t change.",
   "c7ee8e4e5e7d41c4": "Couldn’t remove the key from this iPhone.",
   "06f0e4e4082f3e6c": "Connect Linear",
-  "d197e50c6a519900": "Use a personal API key with access to your teams. This iPhone stores the key in Keychain and sends it only to Linear.",
+  "c07b7854fc29d5ef": "Use a personal API key with access to your teams. Halo stores it in Keychain and syncs it to your connected Mac so agents can access Linear issues.",
   "0ff355c5815483cf": "Personal API key",
   "bc7ba1bd7022225f": "Get a Linear API key",
   "cc61c0e08d01bcfe": "All",

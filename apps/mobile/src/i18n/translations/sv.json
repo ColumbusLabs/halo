@@ -4100,7 +4100,7 @@
   "3187146c38e059e0": "Tar bort den sparade API-nyckeln från denna iPhone. Dina ärenden i Linear ändras inte.",
   "c7ee8e4e5e7d41c4": "Det gick inte att ta bort nyckeln från denna iPhone.",
   "06f0e4e4082f3e6c": "Anslut Linear",
-  "d197e50c6a519900": "Använd en personlig API-nyckel med åtkomst till dina team. Denna iPhone lagrar nyckeln i nyckelringen och skickar den endast till Linear.",
+  "c07b7854fc29d5ef": "Använd en personlig API-nyckel med åtkomst till dina team. Halo lagrar den i nyckelringen och synkroniserar den med din anslutna Mac så att agenter kan komma åt Linear-ärenden.",
   "0ff355c5815483cf": "Personlig API-nyckel",
   "bc7ba1bd7022225f": "Hämta en API-nyckel för Linear",
   "cc61c0e08d01bcfe": "Alla",

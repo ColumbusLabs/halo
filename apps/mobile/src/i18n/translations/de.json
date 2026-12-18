@@ -4116,7 +4116,7 @@
   "3187146c38e059e0": "Entfernt den API-Schlüssel von diesem iPhone. Deine Linear-Tickets bleiben unverändert.",
   "c7ee8e4e5e7d41c4": "Der Schlüssel konnte nicht von diesem iPhone entfernt werden.",
   "06f0e4e4082f3e6c": "Linear verbinden",
-  "d197e50c6a519900": "Verwende einen persönlichen API-Schlüssel mit Zugriff auf deine Teams. Dieses iPhone speichert ihn im Schlüsselbund und sendet ihn nur an Linear.",
+  "c07b7854fc29d5ef": "Verwende einen persönlichen API-Schlüssel mit Zugriff auf deine Teams. Halo speichert ihn im Schlüsselbund und synchronisiert ihn mit deinem verbundenen Mac, damit Agenten auf Linear-Tickets zugreifen können.",
   "0ff355c5815483cf": "Persönlicher API-Schlüssel",
   "bc7ba1bd7022225f": "Linear-API-Schlüssel abrufen",
   "cc61c0e08d01bcfe": "Alle",

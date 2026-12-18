@@ -3895,7 +3895,7 @@
   "3187146c38e059e0": "从此 iPhone 移除已保存的 API 密钥。你的 Linear 问题不会更改。",
   "c7ee8e4e5e7d41c4": "无法从此 iPhone 移除密钥。",
   "06f0e4e4082f3e6c": "连接 Linear",
-  "d197e50c6a519900": "使用有权访问团队的个人 API 密钥。此 iPhone 会将密钥保存在钥匙串中，并仅发送给 Linear。",
+  "c07b7854fc29d5ef": "使用有权访问团队的个人 API 密钥。Halo 会将其保存在钥匙串中，并同步到已连接的 Mac，以便智能体访问 Linear 问题。",
   "0ff355c5815483cf": "个人 API 密钥",
   "bc7ba1bd7022225f": "获取 Linear API 密钥",
   "cc61c0e08d01bcfe": "全部",
