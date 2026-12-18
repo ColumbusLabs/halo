@@ -23,11 +23,11 @@ vi.mock("../../platform/native.ts", () => {
   let id = 0;
   return { randomUUID: () => `command-${++id}` };
 });
+vi.mock("../../state/attachmentCache.ts", () => ({ discardAttachmentFiles }));
 vi.mock("../../state/composerAttachments.ts", () => ({
   readDraftAttachments,
   uploadPendingImage,
   removePendingUpload,
-  discardAttachmentFiles,
 }));
 vi.mock("../../state/composerDrafts.ts", () => ({ readComposerDraft }));
 vi.mock("../thread/Composer.tsx", () => ({ queueComposerDraft }));
