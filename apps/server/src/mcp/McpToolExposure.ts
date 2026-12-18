@@ -2,6 +2,8 @@ import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSessi
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
+import { expandHaloToolSearchTerms } from "./haloToolSearch.halo.ts";
+
 export const TOOL_SEARCH = "tool_search";
 export const TOOL_CALL = "tool_call";
 
@@ -91,10 +93,11 @@ export const make = (
   };
   return McpToolExposure.of({
     search: Effect.fn("McpToolExposure.search")(function* (providerSessionId, query, options) {
-      const terms = query
+      const baseTerms = query
         .toLowerCase()
         .split(/[^a-z0-9_]+/u)
         .filter(Boolean);
+      const terms = [...expandHaloToolSearchTerms(baseTerms)];
       if (
         options?.mode === "deferred-proxy" &&
         terms.some((term) => term === "remind" || term === "reminder" || term === "reminders")

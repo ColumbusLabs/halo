@@ -2,11 +2,15 @@ import {
   IssueOperationError,
   threadIssueKeysEqual,
   type IssueDetail,
+  type IssueListEntry,
   type IssueRef,
+  type IssueTrackerAccountId,
+  type IssueTrackerKind,
   type OrchestrationV2ThreadShell,
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
+import type { IssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -14,8 +18,20 @@ import * as Option from "effect/Option";
 import * as IssueService from "../../../issue/IssueService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import {
+  commentForTarget,
+  createForScope,
+  detailForTarget,
+  extractStandaloneKeyPrefix,
+  linkMetadataForTarget,
+  makeHaloConnectedTrackers,
+  setStateForTarget,
+  type ConnectedStandaloneScope,
+  type ConnectedStandaloneTarget,
+} from "./haloConnectedTrackers.halo.ts";
 import {
   IssueLinkFailedError,
   IssueProjectNotFoundError,
@@ -35,6 +51,9 @@ interface ResolvedTarget extends IssueRef {
   readonly writable: boolean;
   /** Present when resolving the URL already read the issue. */
   readonly issue?: IssueDetail;
+  /** Set when resolved through an unbound connected standalone tracker account. */
+  readonly accountId?: IssueTrackerAccountId | null;
+  readonly standaloneApi?: IssueTrackerApi;
 }
 
 /** What the tools report from a thread shell; exported so the shape is testable without a layer. */
@@ -59,7 +78,60 @@ function listThreadIssues(
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const issues = yield* IssueService.IssueService;
+  const projects = yield* ProjectService.ProjectService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const connected = yield* makeHaloConnectedTrackers;
+
+  const projectShell = (projectId: ProjectId) =>
+    projects.getShell(projectId).pipe(
+      Effect.orElseSucceed(() => Option.none()),
+      Effect.map(Option.getOrUndefined),
+    );
+
+  const fallbackProjectId = Effect.fn("IssuesToolkit.fallbackProjectId")(function* (
+    requested: ProjectId | undefined,
+  ) {
+    const direct = requested ?? (yield* callerThread())?.projectId;
+    if (direct !== undefined) return direct;
+    if (!connected.enabled) return yield* new IssueProjectRequiredError();
+    const shells = yield* projects.listShells().pipe(Effect.orElseSucceed(() => []));
+    const first = shells[0]?.id;
+    return first ?? (yield* new IssueProjectRequiredError());
+  });
+
+  const isSecondaryTarget = (
+    target: ResolvedTarget,
+  ): target is ResolvedTarget & { readonly standaloneApi: IssueTrackerApi } =>
+    target.accountId != null && target.standaloneApi !== undefined;
+
+  const asConnectedTarget = (
+    target: ResolvedTarget & { readonly standaloneApi: IssueTrackerApi },
+  ): ConnectedStandaloneTarget => ({
+    projectId: target.projectId,
+    tracker: target.tracker,
+    host: target.host,
+    scope: target.scope,
+    key: target.key,
+    url: target.url,
+    writable: target.writable,
+    accountId: target.accountId ?? null,
+    standaloneApi: target.standaloneApi,
+  });
+
+  const sortIssuesByUpdated = <T extends { readonly updatedAt: string }>(
+    entries: ReadonlyArray<T>,
+  ): T[] => {
+    const parseSortTime = (iso: string) => {
+      const time = Date.parse(iso);
+      return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+    };
+    return [...entries].sort((a, b) => {
+      const aTime = parseSortTime(a.updatedAt);
+      const bTime = parseSortTime(b.updatedAt);
+      if (aTime !== bTime) return bTime > aTime ? 1 : -1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  };
 
   /** The caller's own thread, read when a tool defaults to it. */
   const callerThread = Effect.fn("IssuesToolkit.callerThread")(function* () {
@@ -115,18 +187,72 @@ const make = Effect.gen(function* () {
     yield* McpInvocationContext.requireMcpCapability("issues");
     if (input.url !== undefined) {
       const preferred = input.projectId ?? (yield* callerThread())?.projectId;
-      const resolved = yield* issues.resolveUrl(input.url, preferred);
-      return { ...resolved, url: input.url } satisfies ResolvedTarget;
+      const resolved = yield* issues.resolveUrl(input.url, preferred).pipe(Effect.result);
+      if (resolved._tag === "Success") {
+        return { ...resolved.success, url: input.url } satisfies ResolvedTarget;
+      }
+      if (connected.enabled) {
+        const fallbackId =
+          preferred ?? (yield* projects.listShells().pipe(Effect.orElseSucceed(() => [])))[0]?.id;
+        if (fallbackId !== undefined) {
+          const shell = yield* projectShell(fallbackId);
+          const found = yield* connected.resolveStandaloneUrl(
+            input.url,
+            fallbackId,
+            shell?.workspaceRoot ?? "",
+            shell?.title ?? "",
+          );
+          if (found !== null) return found satisfies ResolvedTarget;
+        }
+      }
+      return yield* resolved.failure;
     }
     if (input.key === undefined) return yield* new IssueTargetIncompleteError();
-    const scope = yield* requireProjectScope(input.projectId, { key: input.key });
-    return {
-      ...scope,
-      // Every tracker's keys are numbers or case-insensitive like ENG-7; links store them canonical.
-      key: input.key.trim().toUpperCase(),
-      url: null,
-      writable: true,
-    } satisfies ResolvedTarget;
+    const projectId = input.projectId ?? (yield* callerThread())?.projectId;
+    if (projectId === undefined) return yield* new IssueProjectRequiredError();
+    const scoped = yield* issues.projectScope(projectId, { key: input.key }).pipe(Effect.result);
+    const prefix = extractStandaloneKeyPrefix(input.key);
+    const canonicalKey = input.key.trim().toUpperCase();
+    if (
+      scoped._tag === "Success" &&
+      (prefix === null ||
+        input.key.trim().toLowerCase().startsWith(`${scoped.success.scope.toLowerCase()}-`))
+    ) {
+      return {
+        ...scoped.success,
+        // Every tracker's keys are numbers or case-insensitive like ENG-7; links store them canonical.
+        key: canonicalKey,
+        url: null,
+        writable: true,
+      } satisfies ResolvedTarget;
+    }
+    if (connected.enabled && prefix !== null) {
+      const matched = yield* connected.matchScopeByKey(input.key);
+      if (matched !== null) {
+        return {
+          projectId,
+          tracker: matched.tracker,
+          host: matched.host,
+          scope: matched.scope,
+          key: canonicalKey,
+          url: null,
+          writable: true,
+          accountId: matched.accountId,
+          standaloneApi: matched.api,
+        } satisfies ResolvedTarget;
+      }
+    }
+    if (scoped._tag === "Success") {
+      return {
+        ...scoped.success,
+        key: canonicalKey,
+        url: null,
+        writable: true,
+      } satisfies ResolvedTarget;
+    }
+    return scoped.failure._tag === "IssueUnavailableError"
+      ? yield* new IssueProjectNotFoundError({ projectId })
+      : yield* scoped.failure;
   });
 
   /** Without a URL when the issue was named by key and never read: an empty one is not reusable. */
@@ -148,7 +274,19 @@ const make = Effect.gen(function* () {
   });
 
   const readIssue = (target: ResolvedTarget) =>
-    target.issue === undefined ? issues.detail(refOf(target)) : Effect.succeed(target.issue);
+    target.issue !== undefined
+      ? Effect.succeed(target.issue)
+      : isSecondaryTarget(target)
+        ? projectShell(target.projectId).pipe(
+            Effect.flatMap((shell) =>
+              detailForTarget(
+                asConnectedTarget(target),
+                shell?.workspaceRoot ?? "",
+                shell?.title ?? "",
+              ),
+            ),
+          )
+        : issues.detail(refOf(target));
 
   /** A link needs the issue's URL, which a key-only reference does not carry; one read fills it. */
   const linkFailure = <E>(cause: Cause.Cause<E>) =>
@@ -164,36 +302,170 @@ const make = Effect.gen(function* () {
   return {
     list_issues: McpToolAccess.reads((input) =>
       Effect.gen(function* () {
-        const { projectId } = yield* requireProjectScope(input.projectId);
-        const result = yield* issues.list({
+        yield* McpInvocationContext.requireMcpCapability("issues");
+        const projectId = yield* fallbackProjectId(input.projectId);
+        const state = input.state ?? "open";
+        const limit = input.limit ?? 50;
+        const mapEntry = (entry: IssueListEntry) => ({
+          projectId: entry.projectId,
+          tracker: entry.tracker,
+          host: entry.host,
+          scope: entry.scope,
+          key: entry.key,
+          url: entry.url,
+          displayKey: entry.displayKey,
+          title: entry.title,
+          state: entry.state,
+          author: entry.author?.login ?? null,
+          assignees: entry.assignees.map((actor) => actor.login),
+          labels: entry.labels.map((label) => label.name),
+          updatedAt: entry.updatedAt,
+          commentCount: entry.commentCount,
+        });
+        const listParams = {
           projectId,
-          state: input.state ?? "open",
+          state,
           ...(input.query === undefined ? {} : { query: input.query }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
-        });
+        };
+
+        if (input.tracker !== undefined) {
+          const descriptor = connected.enabled
+            ? yield* connected.standaloneDescriptor(input.tracker)
+            : null;
+          if (descriptor !== null) {
+            const binding = yield* connected.projectBinding(projectId);
+            if (binding?.tracker === input.tracker) {
+              const result = yield* issues.list({
+                ...listParams,
+                host: descriptor.standalone.host,
+              });
+              return {
+                issues: result.entries.map(mapEntry),
+                nextCursors: result.nextCursors,
+                errors: result.errors.map((error) => ({
+                  projectId: error.projectId,
+                  message: error.message,
+                })),
+              };
+            }
+            const { scopes, errors: probeErrors } = yield* connected.connectedScopes(input.tracker);
+            if (scopes.length === 0 && probeErrors.length === 0) {
+              return {
+                issues: [],
+                nextCursors: {},
+                errors: [
+                  { projectId, message: `${input.tracker} is not connected on this server.` },
+                ],
+              };
+            }
+            const shell = yield* projectShell(projectId);
+            const listed = yield* connected.listConnectedIssues({
+              projectId,
+              projectTitle: shell?.title ?? "",
+              workspaceRoot: shell?.workspaceRoot ?? "",
+              scopes,
+              state,
+              query: input.query,
+              limit,
+              cursors: input.cursors,
+            });
+            return {
+              issues: sortIssuesByUpdated(listed.issues),
+              nextCursors: listed.nextCursors,
+              errors: [
+                ...probeErrors.map((error) => ({ projectId, message: error.message })),
+                ...listed.errors,
+              ],
+            };
+          }
+
+          yield* requireProjectScope(projectId);
+          const result = yield* issues.list(listParams);
+          const matchingCursorKeys = new Set(
+            (result.scopes ?? [])
+              .filter((scope) => scope.tracker === input.tracker)
+              .map((scope) => `${scope.host} ${scope.scope.toLowerCase()}`),
+          );
+          return {
+            issues: result.entries.filter((entry) => entry.tracker === input.tracker).map(mapEntry),
+            nextCursors: Object.fromEntries(
+              Object.entries(result.nextCursors).filter(([key]) => matchingCursorKeys.has(key)),
+            ),
+            errors: result.errors.map((error) => ({
+              projectId: error.projectId,
+              message: error.message,
+            })),
+          };
+        }
+
+        const baseResult = yield* issues.list(listParams).pipe(Effect.result);
+        if (!connected.enabled) {
+          if (baseResult._tag === "Failure") return yield* baseResult.failure;
+          if ((baseResult.success.scopes ?? []).length === 0) {
+            return yield* new IssueProjectNotFoundError({ projectId });
+          }
+          return {
+            issues: baseResult.success.entries.map(mapEntry),
+            nextCursors: baseResult.success.nextCursors,
+            errors: baseResult.success.errors.map((error) => ({
+              projectId: error.projectId,
+              message: error.message,
+            })),
+          };
+        }
+
+        const binding = yield* connected.projectBinding(projectId);
+        const baseOk = baseResult._tag === "Success" ? baseResult.success : undefined;
+        const boundKinds = new Set<string>();
+        if (binding !== undefined) boundKinds.add(binding.tracker);
+        if (baseOk !== undefined) {
+          for (const scope of baseOk.scopes ?? []) boundKinds.add(scope.tracker);
+        }
+        const { scopes, errors: probeErrors } = yield* connected.connectedScopes();
+        const unboundScopes = scopes.filter((scope) => !boundKinds.has(scope.tracker));
+        const unboundProbeErrors = probeErrors.filter((error) => !boundKinds.has(error.tracker));
+
+        if (
+          (baseOk === undefined || (baseOk.scopes ?? []).length === 0) &&
+          unboundScopes.length === 0 &&
+          unboundProbeErrors.length === 0
+        ) {
+          if (
+            baseResult._tag === "Failure" &&
+            baseResult.failure._tag !== "IssueUnavailableError"
+          ) {
+            return yield* baseResult.failure;
+          }
+          return yield* new IssueProjectNotFoundError({ projectId });
+        }
+
+        const shell = unboundScopes.length === 0 ? undefined : yield* projectShell(projectId);
+        const extra =
+          unboundScopes.length === 0
+            ? { issues: [], nextCursors: {}, errors: [] }
+            : yield* connected.listConnectedIssues({
+                projectId,
+                projectTitle: shell?.title ?? "",
+                workspaceRoot: shell?.workspaceRoot ?? "",
+                scopes: unboundScopes,
+                state,
+                query: input.query,
+                limit,
+                cursors: input.cursors,
+              });
         return {
-          issues: result.entries.map((entry) => ({
-            projectId: entry.projectId,
-            tracker: entry.tracker,
-            host: entry.host,
-            scope: entry.scope,
-            key: entry.key,
-            url: entry.url,
-            displayKey: entry.displayKey,
-            title: entry.title,
-            state: entry.state,
-            author: entry.author?.login ?? null,
-            assignees: entry.assignees.map((actor) => actor.login),
-            labels: entry.labels.map((label) => label.name),
-            updatedAt: entry.updatedAt,
-            commentCount: entry.commentCount,
-          })),
-          nextCursors: result.nextCursors,
-          errors: result.errors.map((error) => ({
-            projectId: error.projectId,
-            message: error.message,
-          })),
+          issues: sortIssuesByUpdated([...(baseOk?.entries.map(mapEntry) ?? []), ...extra.issues]),
+          nextCursors: { ...baseOk?.nextCursors, ...extra.nextCursors },
+          errors: [
+            ...(baseOk?.errors.map((error) => ({
+              projectId: error.projectId,
+              message: error.message,
+            })) ?? []),
+            ...unboundProbeErrors.map((error) => ({ projectId, message: error.message })),
+            ...extra.errors,
+          ],
         };
       }),
     ),
@@ -236,16 +508,111 @@ const make = Effect.gen(function* () {
     ),
     create_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
-        const scope = yield* requireProjectScope(input.projectId, { scope: input.scope });
-        const created = yield* issues.create({
-          ...scope,
+        yield* McpInvocationContext.requireMcpCapability("issues");
+        const projectId = yield* fallbackProjectId(input.projectId);
+        let createTarget: {
+          readonly projectId: ProjectId;
+          readonly tracker: IssueTrackerKind;
+          readonly host: string;
+          readonly scope: string;
+          readonly connectedScope?: ConnectedStandaloneScope;
+        };
+
+        if (input.tracker !== undefined) {
+          const scoped = yield* issues
+            .projectScope(projectId, { scope: input.scope })
+            .pipe(Effect.result);
+          if (
+            scoped._tag === "Success" &&
+            scoped.success.tracker === input.tracker &&
+            (input.scope === undefined ||
+              scoped.success.scope.toLowerCase() === input.scope.trim().toLowerCase())
+          ) {
+            createTarget = scoped.success;
+          } else if (connected.enabled) {
+            const matched =
+              input.scope !== undefined
+                ? yield* connected.matchScopeByName(input.scope, input.tracker)
+                : yield* connected.firstScope(input.tracker);
+            if (matched === null) {
+              return yield* new IssueOperationError({
+                operation: "create",
+                reason: "not-found",
+                detail:
+                  input.scope !== undefined
+                    ? `No connected ${input.tracker} scope matches ${input.scope}.`
+                    : `${input.tracker} is not connected on this server.`,
+              });
+            }
+            createTarget = {
+              projectId,
+              tracker: matched.tracker,
+              host: matched.host,
+              scope: matched.scope,
+              connectedScope: matched,
+            };
+          } else {
+            return yield* new IssueOperationError({
+              operation: "create",
+              reason: "not-found",
+              detail: `${input.tracker} is not configured for project ${projectId}.`,
+            });
+          }
+        } else {
+          const scoped = yield* requireProjectScope(projectId, { scope: input.scope }).pipe(
+            Effect.result,
+          );
+          if (scoped._tag === "Success") {
+            createTarget = scoped.success;
+          } else if (connected.enabled) {
+            const binding = yield* connected.projectBinding(projectId);
+            const matched =
+              input.scope !== undefined
+                ? yield* connected.matchScopeByName(input.scope, undefined, binding?.tracker)
+                : yield* connected.firstScope();
+            if (matched === null) return yield* scoped.failure;
+            createTarget = {
+              projectId,
+              tracker: matched.tracker,
+              host: matched.host,
+              scope: matched.scope,
+              connectedScope: matched,
+            };
+          } else {
+            return yield* scoped.failure;
+          }
+        }
+
+        const createInput = {
           title: input.title,
           body: input.body ?? "",
           labels: input.labels ?? [],
           assignees: input.assignees ?? [],
-        });
+        };
+        const created =
+          createTarget.connectedScope !== undefined &&
+          createTarget.connectedScope.accountId !== null
+            ? yield* projectShell(createTarget.projectId).pipe(
+                Effect.flatMap((shell) =>
+                  createForScope(
+                    createTarget.connectedScope!,
+                    shell?.workspaceRoot ?? "",
+                    createInput,
+                  ),
+                ),
+              )
+            : yield* issues.create({
+                projectId: createTarget.projectId,
+                tracker: createTarget.tracker,
+                host: createTarget.host,
+                scope: createTarget.scope,
+                ...createInput,
+              });
         return {
-          ...scope,
+          projectId: createTarget.projectId,
+          tracker: createTarget.tracker,
+          host: createTarget.host,
+          scope: createTarget.scope,
           key: created.key,
           url: created.url,
           displayKey: created.displayKey,
@@ -255,17 +622,36 @@ const make = Effect.gen(function* () {
     comment_on_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
-        yield* issues.comment({ ...refOf(target), body: input.body, audience: input.audience });
+        if (isSecondaryTarget(target)) {
+          const shell = yield* projectShell(target.projectId);
+          yield* commentForTarget(
+            asConnectedTarget(target),
+            shell?.workspaceRoot ?? "",
+            input.body,
+            input.audience,
+          );
+        } else {
+          yield* issues.comment({ ...refOf(target), body: input.body, audience: input.audience });
+        }
         return identityOf(target);
       }),
     ),
     set_issue_state: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
-        yield* issues.setState({
-          ...refOf(target),
-          state: input.state,
-        });
+        if (isSecondaryTarget(target)) {
+          const shell = yield* projectShell(target.projectId);
+          yield* setStateForTarget(
+            asConnectedTarget(target),
+            shell?.workspaceRoot ?? "",
+            input.state,
+          );
+        } else {
+          yield* issues.setState({
+            ...refOf(target),
+            state: input.state,
+          });
+        }
         return identityOf(target);
       }),
     ),
@@ -283,7 +669,16 @@ const make = Effect.gen(function* () {
           });
         }
         // Reading the issue proves it exists and names it for the thread's row.
-        const issue = target.issue ?? (yield* issues.linkMetadata(refOf(target)));
+        const issue =
+          target.issue !== undefined
+            ? target.issue
+            : isSecondaryTarget(target)
+              ? yield* projectShell(target.projectId).pipe(
+                  Effect.flatMap((shell) =>
+                    linkMetadataForTarget(asConnectedTarget(target), shell?.workspaceRoot ?? ""),
+                  ),
+                )
+              : yield* issues.linkMetadata(refOf(target));
         const url = target.url ?? issue.url;
         const { alreadyLinked } = yield* threadIssues
           .link({

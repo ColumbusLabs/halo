@@ -243,10 +243,15 @@ export type ListThreadIssuesResult = typeof ListThreadIssuesResult.Type;
 
 const ListIssuesTool = Tool.make("list_issues", {
   description:
-    "List issues in a project's tracker, newest updated first. Pass the returned nextCursors as cursors for the next page.",
+    "List issues in a project's tracker and connected trackers (such as Linear or Jira), newest updated first. Pass tracker (e.g. linear) to narrow to one tracker, or nextCursors as cursors for the next page.",
   parameters: Schema.Struct({
     projectId: Schema.optional(
       ProjectId.annotate({ description: "Defaults to this thread's project." }),
+    ),
+    tracker: Schema.optional(
+      IssueTrackerKind.annotate({
+        description: "Narrow to one tracker, such as linear, jira, or github.",
+      }),
     ),
     state: Schema.optional(IssueListState.annotate({ description: "Defaults to open." })),
     query: Schema.optional(
@@ -269,7 +274,7 @@ const ListIssuesTool = Tool.make("list_issues", {
 
 const ReadIssueTool = Tool.make("read_issue", {
   description:
-    "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Pass its url, or its key.",
+    "Read an issue (GitHub, Linear, Jira, etc.): body, state, labels, assignees, recent comments and linked pull requests. Pass its url, or its key.",
   parameters: IssueTargetInput,
   success: ReadIssueResult,
   failure: IssueToolError,
@@ -282,10 +287,17 @@ const ReadIssueTool = Tool.make("read_issue", {
   .annotate(Tool.OpenWorld, true);
 
 const CreateIssueTool = Tool.make("create_issue", {
-  description: "File an issue in a project's tracker.",
+  description:
+    "File an issue in a project's tracker or a connected tracker (such as Linear or Jira).",
   parameters: Schema.Struct({
     projectId: Schema.optional(
       ProjectId.annotate({ description: "Defaults to this thread's project." }),
+    ),
+    tracker: Schema.optional(
+      IssueTrackerKind.annotate({
+        description:
+          "Tracker to file in, such as linear, jira, or github. Defaults to the project's tracker.",
+      }),
     ),
     scope: Schema.optional(
       TrimmedNonEmptyString.annotate({

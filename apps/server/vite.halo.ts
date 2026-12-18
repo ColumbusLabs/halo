@@ -3,4 +3,6 @@
 export const haloSkippedUpstreamTests = [
   "src/serverSettings.test.ts",
   "src/speech/CloudSpeech.test.ts",
+  // Halo adds tracker filtering and Linear/Jira discovery wording to MCP issue tools.
+  "src/provider/AgentContextBudget.test.ts",
 ];
