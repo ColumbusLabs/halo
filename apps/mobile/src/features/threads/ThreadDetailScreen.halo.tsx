@@ -1,5 +1,6 @@
 // Halo's thread screen additions. ThreadDetailScreen.tsx keeps only the hook-ups, so the daily
 // upstream sync rarely conflicts there.
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -10,6 +11,7 @@ import { KeyboardController, KeyboardEvents } from "react-native-keyboard-contro
 import type { SharedValue } from "react-native-reanimated";
 
 import { useHardwareBack } from "../../lib/backHandler";
+import { haloQuietPhase, haloResumeQuietAtom } from "../../state/resumeQuiet.halo";
 import { setReviewSelectedSectionId } from "../review/reviewState";
 import { subscribeUsageLimitsSheetOpening } from "../usage/usageLimitsQuickSheet.halo";
 import { LiveAccentColorContext } from "./live-activity-dots";
@@ -40,9 +42,10 @@ export function HaloThreadFeedProviders(props: {
 /** Live activity rows read this instead of ticking while the server is unreachable. */
 export function useHaloActivityPauseLabel(connectionState: EnvironmentConnectionPhase) {
   const gt = useGT();
-  return connectionState === "connected"
+  const phase = haloQuietPhase(connectionState, useAtomValue(haloResumeQuietAtom));
+  return phase === "connected"
     ? null
-    : connectionState === "reconnecting" || connectionState === "connecting"
+    : phase === "reconnecting" || phase === "connecting"
       ? gt`Reconnecting…`
       : gt`Offline`;
 }

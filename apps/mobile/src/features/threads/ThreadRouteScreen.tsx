@@ -122,6 +122,7 @@ import { useThreadComposerState } from "../../state/use-thread-composer-state";
 import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
 import { SYNCING_SHOW_DELAY_MS } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
+import { haloResumeQuietAtom } from "../../state/resumeQuiet.halo";
 import { threadEnvironment, unconfirmedEnvironmentAtom } from "../../state/threads";
 import { threadErrorText, type ThreadSyncError } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
@@ -1540,7 +1541,13 @@ function ThreadRouteContent(
   // Transient states go in the header subtitle so the composer's status slot doesn't jump.
   const statusKey =
     selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id);
-  const delayedConnectionLabel = useDelayedStatus(statusKey, connectionStatusLabel);
+  const resumeQuiet =
+    useAtomValue(haloResumeQuietAtom) &&
+    routeEnvironmentRuntime?.connectionAwaitingApproval !== true;
+  const delayedConnectionLabel = useDelayedStatus(
+    statusKey,
+    resumeQuiet ? null : connectionStatusLabel,
+  );
   const delayedSyncLabel = useDelayedStatus(statusKey, threadSyncLabel, SYNCING_SHOW_DELAY_MS);
   const threadStatusLabel = delayedConnectionLabel ?? delayedSyncLabel;
   const syncingMessages =

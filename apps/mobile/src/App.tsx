@@ -55,6 +55,7 @@ import { installAgentThreadRowLayout } from "./features/threads/agentThreadRowLa
 import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./Stack";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { appAtomRegistry } from "./state/atom-registry";
+import { haloResumeCountAtom } from "./state/resumeQuiet.halo";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, foregroundReturnsAtom, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
@@ -246,6 +247,7 @@ function installForegroundReturns(): () => void {
     if (state !== "active" || !backgrounded) return;
     backgrounded = false;
     appAtomRegistry.update(foregroundReturnsAtom, (count) => count + 1);
+    appAtomRegistry.update(haloResumeCountAtom, (count) => count + 1);
   });
   return () => subscription.remove();
 }
