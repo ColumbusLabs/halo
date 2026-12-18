@@ -1,10 +1,9 @@
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
-  cancelAnimation,
   Easing,
   runOnJS,
   type SharedValue,
@@ -21,13 +20,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
-import {
-  INITIAL_PULL_NEW_CHAT_STATE,
-  isPullNewChatEligible,
-  type PullNewChatScrollMetrics,
-  type PullNewChatState,
-  transitionPullNewChat,
-} from "./pullNewChat.halo";
+import { createNewChatPull, PULL_NEW_CHAT_THRESHOLD } from "./pullNewChat.halo";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -44,256 +37,82 @@ const FADE_IN_SPAN_PT = 32;
 const MAX_PULL_LIFT_PT = 128;
 const RELEASE_FADE_MS = 150;
 
-function triggerPullNewChatHaptic(): void {
-  const impactAsync = Haptics.impactAsync;
-  const lightStyle = Haptics.ImpactFeedbackStyle?.Light;
-  if (typeof impactAsync !== "function" || lightStyle === undefined) {
-    return;
-  }
-  try {
-    const result = impactAsync(lightStyle);
-    if (result && typeof result.catch === "function") {
-      void result.catch(() => undefined);
-    }
-  } catch {
-    // Native haptics are unavailable in some test or simulator environments.
-  }
-}
-
-function toScrollMetrics(nativeEvent: NativeScrollEvent): PullNewChatScrollMetrics {
-  return {
-    offsetY: nativeEvent.contentOffset?.y ?? Number.NaN,
-    contentHeight: nativeEvent.contentSize?.height ?? Number.NaN,
-    viewportHeight: nativeEvent.layoutMeasurement?.height ?? Number.NaN,
-    insetTop: nativeEvent.contentInset?.top ?? 0,
-    insetBottom: nativeEvent.contentInset?.bottom ?? 0,
-  };
-}
-
-export interface HaloPullNewChatVisuals {
-  readonly progress: SharedValue<number>;
-  readonly overscroll: SharedValue<number>;
-  readonly armed: SharedValue<boolean>;
-}
-
-export interface HaloPullNewChatController {
-  readonly visuals: HaloPullNewChatVisuals;
-  readonly onScrollBeginDrag: (nativeEvent: NativeScrollEvent) => void;
-  readonly onScroll: (nativeEvent: NativeScrollEvent) => void;
-  readonly onScrollEndDrag: (nativeEvent?: NativeScrollEvent) => void;
-  readonly onMomentumScrollBegin: () => void;
-}
-
 export function useHaloPullNewChat(options: {
   readonly threadKey: string;
   readonly focused: boolean;
   readonly ready: boolean;
   readonly hasConversation: boolean;
   readonly reduceMotion: boolean;
-}): HaloPullNewChatController {
-  const isIos = Platform.OS === "ios";
+}) {
   const { startNewTask } = useAdaptiveWorkspaceLayout();
+  const enabled =
+    Platform.OS === "ios" && options.focused && options.ready && options.hasConversation;
+  const activeThread = enabled ? options.threadKey : null;
   const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
-
-  const progress = useSharedValue(0);
+  const [drag] = useState(createNewChatPull);
   const overscroll = useSharedValue(0);
-  const armed = useSharedValue(false);
-
-  const stateRef = useRef<PullNewChatState>(INITIAL_PULL_NEW_CHAT_STATE);
-  const previousThreadKeyRef = useRef(options.threadKey);
-
-  const isEligibleNow = () => {
-    const kb = keyboardProgress.get();
-    const keyboardMoving = kb > 0 && kb < 1;
-    return isPullNewChatEligible({
-      ios: isIos,
-      focused: options.focused,
-      ready: options.ready,
-      hasConversation: options.hasConversation,
-      keyboardMoving,
-    });
-  };
-
-  const resetVisualsImmediately = useCallback(() => {
-    cancelAnimation(progress);
-    cancelAnimation(overscroll);
-    progress.set(0);
+  const draggingPull = useRef(false);
+  const cancel = useCallback(() => {
+    drag.cancel();
+    draggingPull.current = false;
     overscroll.set(0);
-    armed.set(false);
-  }, [armed, overscroll, progress]);
+  }, [drag, overscroll]);
 
-  const fadeOutVisuals = (keepBadgeWhileFading: boolean) => {
-    cancelAnimation(progress);
-    cancelAnimation(overscroll);
-    if (options.reduceMotion) {
-      progress.set(0);
-      overscroll.set(0);
-      armed.set(false);
-      return;
-    }
-    if (keepBadgeWhileFading) {
-      overscroll.set(
-        withTiming(
-          0,
-          { duration: RELEASE_FADE_MS, easing: Easing.out(Easing.cubic) },
-          (finished) => {
-            "worklet";
-            if (finished) {
-              progress.set(0);
-              armed.set(false);
-            }
-          },
-        ),
-      );
-      return;
-    }
-    armed.set(false);
-    progress.set(withTiming(0, { duration: RELEASE_FADE_MS, easing: Easing.out(Easing.cubic) }));
-    overscroll.set(withTiming(0, { duration: RELEASE_FADE_MS, easing: Easing.out(Easing.cubic) }));
-  };
-
-  const resetState = useCallback(
-    (type: "blur" | "cancel" | "thread-change") => {
-      stateRef.current = transitionPullNewChat(stateRef.current, { type }).state;
-      resetVisualsImmediately();
-    },
-    [resetVisualsImmediately],
-  );
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resets the imperative pull gesture on blur, thread switch, or eligibility loss
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- interrupt native drags on background, blur and route replacement
   useEffect(() => {
-    if (!isIos) return;
-    if (previousThreadKeyRef.current !== options.threadKey) {
-      previousThreadKeyRef.current = options.threadKey;
-      resetState("thread-change");
-      return;
-    }
-    if (!options.focused) {
-      resetState("blur");
-      return;
-    }
-    if (!options.ready || !options.hasConversation) {
-      resetState("cancel");
-    }
-  }, [
-    isIos,
-    options.threadKey,
-    options.focused,
-    options.ready,
-    options.hasConversation,
-    resetState,
-  ]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels an in-flight pull if iOS backgrounds or interrupts the app
-  useEffect(() => {
-    if (!isIos) return;
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState !== "active") {
-        resetState("cancel");
-      }
+    if (activeThread === null) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") cancel();
     });
     return () => {
       subscription.remove();
-      resetState("cancel");
+      cancel();
     };
-  }, [isIos, resetState]);
-
-  const cancelForKeyboardMotion = () => {
-    if (stateRef.current.dragging || stateRef.current.overscroll > 0 || stateRef.current.armed) {
-      resetState("cancel");
-    }
-  };
+  }, [activeThread, cancel]);
 
   useAnimatedReaction(
-    () => (isIos ? keyboardProgress.value : 0),
-    (current, previous) => {
-      if (!isIos || previous === null || current === previous) return;
-      if (overscroll.value > 0 || progress.value > 0 || armed.value) {
-        cancelAnimation(progress);
-        cancelAnimation(overscroll);
-        progress.set(0);
-        overscroll.set(0);
-        armed.set(false);
-      }
-      runOnJS(cancelForKeyboardMotion)();
+    () => enabled && keyboardProgress.value > 0 && keyboardProgress.value < 1,
+    (moving, previous) => {
+      if (moving && !previous) runOnJS(cancel)();
     },
-    [isIos],
   );
 
-  const onScrollBeginDrag = (nativeEvent: NativeScrollEvent) => {
-    if (!isIos) return;
-    const wasDragging = stateRef.current.dragging;
-    const next = transitionPullNewChat(stateRef.current, {
-      type: "begin-drag",
-      eligible: isEligibleNow(),
-      metrics: toScrollMetrics(nativeEvent),
-    });
-    stateRef.current = next.state;
-    if (!wasDragging) {
-      resetVisualsImmediately();
-    }
+  const keyboardMoving = () => {
+    const value = keyboardProgress.get();
+    return value > 0 && value < 1;
   };
-
-  const onScroll = (nativeEvent: NativeScrollEvent) => {
-    if (!isIos || !stateRef.current.dragging) return;
-    const next = transitionPullNewChat(stateRef.current, {
-      type: "scroll",
-      eligible: isEligibleNow(),
-      metrics: toScrollMetrics(nativeEvent),
-    });
-    stateRef.current = next.state;
-    if (!next.state.dragging) {
-      resetVisualsImmediately();
-      return;
-    }
-    cancelAnimation(progress);
-    cancelAnimation(overscroll);
-    overscroll.set(next.state.overscroll);
-    progress.set(next.state.progress);
-    armed.set(next.state.armed);
-  };
-
-  const onScrollEndDrag = (nativeEvent?: NativeScrollEvent) => {
-    if (!isIos) return;
-    const hadVisual =
-      stateRef.current.overscroll > 0 || stateRef.current.progress > 0 || stateRef.current.armed;
-    const next = transitionPullNewChat(stateRef.current, {
-      type: "end-drag",
-      eligible: isEligibleNow(),
-      ...(nativeEvent ? { metrics: toScrollMetrics(nativeEvent) } : {}),
-    });
-    stateRef.current = next.state;
-    if (next.action === "open-new-chat") {
-      fadeOutVisuals(true);
-      triggerPullNewChatHaptic();
-      startNewTask();
-      return;
-    }
-    if (hadVisual) {
-      fadeOutVisuals(false);
-    }
-  };
-
-  const onMomentumScrollBegin = () => {
-    if (!isIos) return;
-    const wasDragging = stateRef.current.dragging;
-    stateRef.current = transitionPullNewChat(stateRef.current, { type: "momentum-begin" }).state;
-    if (wasDragging) {
-      fadeOutVisuals(false);
-    }
-  };
-
   return {
-    visuals: { progress, overscroll, armed },
-    onScrollBeginDrag,
-    onScroll,
-    onScrollEndDrag,
-    onMomentumScrollBegin,
+    overscroll,
+    onMomentumScrollBegin: drag.cancel,
+    onScrollBeginDrag(event: NativeScrollEvent) {
+      if (enabled && !keyboardMoving()) {
+        overscroll.set(0);
+        drag.begin(event);
+      }
+    },
+    onScroll(event: NativeScrollEvent) {
+      if (!enabled) return;
+      const distance = drag.move(event);
+      if (distance > 0) overscroll.set(distance);
+      else if (draggingPull.current) overscroll.set(0);
+      draggingPull.current = distance > 0;
+    },
+    onScrollEndDrag(event: NativeScrollEvent) {
+      if (!enabled) return;
+      const open = drag.release(event) && !keyboardMoving();
+      if (draggingPull.current) {
+        draggingPull.current = false;
+        overscroll.set(options.reduceMotion ? 0 : withTiming(0, { duration: RELEASE_FADE_MS }));
+      }
+      if (open && startNewTask() === "draft") {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      }
+    },
   };
 }
 
 export const HaloPullNewChatOverlay = memo(function HaloPullNewChatOverlay(props: {
-  readonly visuals: HaloPullNewChatVisuals;
+  readonly overscroll: SharedValue<number>;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
   readonly contentLeftInset: number;
@@ -304,7 +123,8 @@ export const HaloPullNewChatOverlay = memo(function HaloPullNewChatOverlay(props
   const gt = useGT();
   const { height: keyboardTranslation, progress: keyboardProgress } =
     useReanimatedKeyboardAnimation();
-  const { progress, overscroll, armed } = props.visuals;
+  const { overscroll } = props;
+  const armed = useDerivedValue(() => overscroll.value >= PULL_NEW_CHAT_THRESHOLD);
   const { contentInsetEndAdjustment, keyboardOffset, reduceMotion } = props;
 
   const ringColor = props.themeAppearance === "dark" ? BLUE_DARK : BLUE_LIGHT;
@@ -338,7 +158,8 @@ export const HaloPullNewChatOverlay = memo(function HaloPullNewChatOverlay(props
   }, [keyboardOffset, reduceMotion]);
 
   const progressCircleProps = useAnimatedProps(() => ({
-    strokeDashoffset: RING_CIRCUMFERENCE * (1 - progress.value),
+    strokeDashoffset:
+      RING_CIRCUMFERENCE * (1 - Math.min(1, overscroll.value / PULL_NEW_CHAT_THRESHOLD)),
   }));
 
   const filledBadgeStyle = useAnimatedStyle(() => {

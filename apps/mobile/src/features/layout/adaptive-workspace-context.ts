@@ -14,7 +14,7 @@ import {
 
 /** The workspace's actions; their identities never change. */
 export interface AdaptiveWorkspaceActions {
-  readonly startNewTask: () => void;
+  readonly startNewTask: () => "draft" | void;
   /** Starts a chat in one of the project's machines, ahead of any remembered project. */
   readonly startNewTaskIn: (project: HomeProjectScope) => void;
   /** Use `useSelectWorkspaceDetail`, which also works outside the layout. */

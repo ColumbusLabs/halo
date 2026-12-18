@@ -5672,7 +5672,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         </View>
         {Platform.OS === "ios" ? (
           <HaloPullNewChatOverlay
-            visuals={pullNewChat.visuals}
+            overscroll={pullNewChat.overscroll}
             contentInsetEndAdjustment={props.contentInsetEndAdjustment}
             keyboardOffset={props.keyboardOffset}
             contentLeftInset={contentLeftInset}

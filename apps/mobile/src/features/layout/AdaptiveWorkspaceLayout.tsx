@@ -706,6 +706,7 @@ function AdaptiveWorkspaceLayoutContent(
       return;
     }
     handleSelectThreadRoute(destination);
+    return "draft" as const;
   };
 
   useHardwareKeyboardCommand("newTask", () => {
