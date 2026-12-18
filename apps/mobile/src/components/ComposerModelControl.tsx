@@ -1,10 +1,8 @@
 import type { ModelSelection, ProviderDriverKind } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import Animated from "react-native-reanimated";
-import {
-  buildTraitsTriggerDisplay,
-  getPromptControlledTraits,
-} from "@t3tools/client-runtime/model-traits";
+import { getPromptControlledTraits } from "@t3tools/client-runtime/model-traits";
+import { composerTraitsLabel } from "./composerTraits.halo";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
@@ -36,7 +34,7 @@ export function ComposerModelControl(props: {
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
   const summary = props.provider
-    ? buildTraitsTriggerDisplay(
+    ? composerTraitsLabel(
         {
           descriptors,
           primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
@@ -45,7 +43,7 @@ export function ComposerModelControl(props: {
           reportedModelSelection: props.reportedSelection,
         },
         m,
-      ).label
+      )
     : "";
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
