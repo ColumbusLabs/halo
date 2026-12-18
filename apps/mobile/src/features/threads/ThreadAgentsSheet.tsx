@@ -10,6 +10,7 @@ import {
   type ThreadTurnSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
 import type { SubagentWorkflowGroup } from "@t3tools/client-runtime/state/subagentRuntime";
+import { threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import {
   isOrchestrationV2WorkActive,
   type EnvironmentId,
@@ -301,6 +302,9 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const [filter, setFilter] = useHaloAgentsFilter(target);
 
   useMountThreadFamily(target, "sheet");
+  const familyReadState = threadFamilyRead(
+    useAtomValue(threadFamilies.familyAtom(target.environmentId, target.threadId)),
+  );
 
   const liveSubagentsSource = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
   const subagentsSource = useHaloThreadAgentSource(target, filter, liveSubagentsSource);
@@ -326,6 +330,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
     currentThreadId: target.threadId,
     projection: subagentsSource,
     shells: descendantShells,
+    childShellsComplete: familyReadState === "settled",
     resolve: messages,
   });
   const visibleRows = filterHaloAgentRows(overview.rows, filter);

@@ -76,7 +76,7 @@ describe("a leading byte-order mark", () => {
   });
 });
 
-describe("bare URLs next to CJK text", () => {
+describe("bare URLs", () => {
   it.each([
     [
       "参考链接：https://github.com/pingdotgg/t3code",
@@ -90,8 +90,13 @@ describe("bare URLs next to CJK text", () => {
     ["见https://example.com/a?b=1。", "见<https://example.com/a?b=1>。"],
     [
       "**https://example.com**，和 https://a.com，https://b.com",
-      "**https://example.com**，和 <https://a.com>，<https://b.com>",
+      "**<https://example.com>**，和 <https://a.com>，<https://b.com>",
     ],
+    [
+      "Control: see https://github.com/pingdotgg/t3code here",
+      "Control: see <https://github.com/pingdotgg/t3code> here",
+    ],
+    ["中文 https://example.com 中文", "中文 <https://example.com> 中文"],
     [
       "| 链接 |\n| - |\n| 见：https://example.com |",
       "| 链接 |\n| - |\n| 见：<https://example.com> |",
@@ -101,8 +106,6 @@ describe("bare URLs next to CJK text", () => {
   });
 
   it.each([
-    "Control: see https://github.com/pingdotgg/t3code here",
-    "中文 https://example.com 中文",
     "参考：<https://example.com>",
     "参考：[link](https://example.com)",
     "参考：`https://example.com`",
@@ -113,7 +116,7 @@ describe("bare URLs next to CJK text", () => {
     "\\(\\text{参考：https://example.com } + x\\)",
     "\\[\\text{参考：https://example.com } + x\\]",
     "\\[\n\\text{参考：https://example.com } + x\n\\]",
-  ])("are left alone when md4c already decides them: %s", (markdown) => {
+  ])("are left alone in links, code and math: %s", (markdown) => {
     expect(render(markdown)).toBe(markdown);
   });
 });
