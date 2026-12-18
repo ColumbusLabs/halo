@@ -16,7 +16,7 @@ import {
   threadLinkContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 
-import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
+import { restorePastedMarkdownLinks } from "@t3tools/shared/markdownClipboard";
 import { haloStripOnlyContextIds, rememberHaloStrippedChip } from "./chat/haloComposerMedia.halo";
 import { readThreadShell } from "~/state/entities";
 

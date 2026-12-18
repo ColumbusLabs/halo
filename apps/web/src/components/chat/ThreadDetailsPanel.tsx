@@ -358,6 +358,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               {visible.usage ? (
                 <HaloThreadUsageCard
                   environmentId={props.environmentId}
+                  cwd={props.gitCwd}
                   usage={props.usage}
                   density={density}
                 />
