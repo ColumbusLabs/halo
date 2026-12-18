@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
   type EnvironmentId,
@@ -20,7 +22,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
@@ -79,16 +81,22 @@ function providerDisplayName(provider: ServerProvider): string {
 /** The mobile usage card, sized for the thread details card and pinned under its blocks. */
 export function HaloThreadUsageCard({
   environmentId,
+  cwd,
   usage,
   density: _density,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
   readonly usage: ThreadDetailsUsageInput;
   readonly density?: "full" | "compact" | "essential";
 }) {
   const gt = useGT();
   const [prefs, setPrefs] = useHaloUsageLimitsPreferences();
-  const { providerInstanceId, model, providers, sources } = usage;
+  const { providerInstanceId, model, sources } = usage;
+  const providers = resolveProvidersForCwd(
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
+    cwd,
+  );
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
@@ -187,7 +195,9 @@ export function HaloThreadUsageCard({
               </Button>
             </div>
           ) : null}
-          {currentFallback ? <ThreadDetailsUsage {...usage} environmentId={environmentId} /> : null}
+          {currentFallback ? (
+            <ThreadDetailsUsage {...usage} environmentId={environmentId} cwd={cwd} />
+          ) : null}
         </div>
       </AnimatedHeight>
     </div>

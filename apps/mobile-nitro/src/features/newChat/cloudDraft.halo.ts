@@ -10,10 +10,10 @@ import { msg } from "gt-i18n";
 import { m } from "../../i18n/messages.ts";
 import { randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import { discardAttachmentFiles } from "../../state/attachmentCache.ts";
 import {
   type DraftAttachment,
   readDraftAttachments,
-  discardAttachmentFiles,
   removePendingUpload,
   uploadPendingImage,
 } from "../../state/composerAttachments.ts";

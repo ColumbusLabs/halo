@@ -1,19 +1,37 @@
 import "~/index.css";
+import { RegistryContext } from "@effect/atom-react";
 import {
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import type { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-const state = vi.hoisted(() => ({ refresh: vi.fn() }));
+const state = vi.hoisted(() => ({
+  refresh: vi.fn(),
+  providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
+}));
 
 vi.mock(import("../../state/use-atom-command"), () => ({
   useAtomCommand: (() => state.refresh) as never,
 }));
+vi.mock(import("../../state/server"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      providersValueAtom: (() => state.providers) as never,
+    } as never,
+  };
+});
 
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { render } from "../../../test/render";
 import { HaloThreadUsageCard } from "./HaloThreadUsageCard.halo";
 import { HALO_USAGE_AUTO_REFRESH_MS } from "./haloThreadUsageRefresh.halo";
@@ -68,20 +86,26 @@ function provider(checkedAt: string): ServerProvider {
   };
 }
 
-function card(density: "full" | "compact" | "essential", checkedAt = ago(2 * MINUTE)) {
+/** The card as the thread details panel shows it, reading these providers from the server. */
+function usageCard(
+  providers: ReadonlyArray<ServerProvider>,
+  density: "full" | "compact" | "essential" = "full",
+) {
+  appAtomRegistry.set(state.providers, providers);
   return (
-    <HaloThreadUsageCard
-      environmentId={EnvironmentId.make("usage-card")}
-      density={density}
-      usage={{
-        providerInstanceId: instanceId,
-        model: null,
-        providers: [provider(checkedAt)],
-        sources: [],
-        contextWindow: null,
-      }}
-    />
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <HaloThreadUsageCard
+        environmentId={EnvironmentId.make("usage-card")}
+        cwd={null}
+        density={density}
+        usage={{ providerInstanceId: instanceId, model: null, sources: [], contextWindow: null }}
+      />
+    </RegistryContext.Provider>
   );
+}
+
+function card(density: "full" | "compact" | "essential", checkedAt = ago(2 * MINUTE)) {
+  return usageCard([provider(checkedAt)], density);
 }
 
 it("fills in the ring, each window and its pace", async () => {
@@ -152,19 +176,7 @@ it("draws a card for every connected provider", async () => {
     instanceId: ProviderInstanceId.make("codex"),
     driver: ProviderDriverKind.make("codex"),
   };
-  await using screen = await render(
-    <HaloThreadUsageCard
-      environmentId={EnvironmentId.make("usage-card")}
-      density="full"
-      usage={{
-        providerInstanceId: instanceId,
-        model: null,
-        providers: [codex, provider(ago(2 * MINUTE))],
-        sources: [],
-        contextWindow: null,
-      }}
-    />,
-  );
+  await using screen = await render(usageCard([codex, provider(ago(2 * MINUTE))]));
 
   await expect.element(screen.getByText("Claude Code", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Codex", { exact: true })).toBeVisible();
@@ -179,23 +191,13 @@ it("keeps the thread's unreadable limits beside the other providers' cards", asy
   };
   const claude = provider(ago(2 * MINUTE));
   await using screen = await render(
-    <HaloThreadUsageCard
-      environmentId={EnvironmentId.make("usage-card")}
-      density="full"
-      usage={{
-        providerInstanceId: instanceId,
-        model: null,
-        providers: [
-          codex,
-          {
-            ...claude,
-            usageLimits: { ...claude.usageLimits!, unavailable: { reason: "probeFailed" } },
-          },
-        ],
-        sources: [],
-        contextWindow: null,
-      }}
-    />,
+    usageCard([
+      codex,
+      {
+        ...claude,
+        usageLimits: { ...claude.usageLimits!, unavailable: { reason: "probeFailed" } },
+      },
+    ]),
   );
 
   await expect.element(screen.getByText("Codex", { exact: true })).toBeVisible();
@@ -209,19 +211,7 @@ it("customizes 5-hour visibility, individual windows, provider order, and resets
     instanceId: ProviderInstanceId.make("codex"),
     driver: ProviderDriverKind.make("codex"),
   };
-  await using screen = await render(
-    <HaloThreadUsageCard
-      environmentId={EnvironmentId.make("usage-card")}
-      density="full"
-      usage={{
-        providerInstanceId: instanceId,
-        model: null,
-        providers: [codex, provider(ago(2 * MINUTE))],
-        sources: [],
-        contextWindow: null,
-      }}
-    />,
-  );
+  await using screen = await render(usageCard([codex, provider(ago(2 * MINUTE))]));
 
   await userEvent.click(screen.getByRole("button", { name: "Customize limits" }));
   await expect.element(page.getByRole("switch", { name: "Show 5-hour limits" })).toBeVisible();
@@ -259,19 +249,7 @@ it("customizes 5-hour visibility, individual windows, provider order, and resets
 
 it("still renders the Usage link when no provider reports limits", async () => {
   setup();
-  await using screen = await render(
-    <HaloThreadUsageCard
-      environmentId={EnvironmentId.make("usage-card")}
-      density="full"
-      usage={{
-        providerInstanceId: instanceId,
-        model: null,
-        providers: [],
-        sources: [],
-        contextWindow: null,
-      }}
-    />,
-  );
+  await using screen = await render(usageCard([]));
 
   await expect
     .element(screen.getByRole("link", { name: "Usage" }))
