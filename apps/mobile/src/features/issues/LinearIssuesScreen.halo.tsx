@@ -64,7 +64,7 @@ export function LinearIssuesScreen() {
     setError("");
     try {
       const next = await connectLinear(trimmed);
-      notifyHaloLinearConnected(trimmed);
+      notifyHaloLinearConnected();
       setToken("");
       setClient(next);
     } catch (e) {

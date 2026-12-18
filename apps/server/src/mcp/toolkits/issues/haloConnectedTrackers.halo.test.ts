@@ -195,6 +195,14 @@ const makeHarness = Effect.fn("makeHaloConnectedTrackersHarness")(function* (opt
         ),
       ),
     getComments: () => Effect.succeed({ comments: [], nextCursor: null }),
+    create: ({ scope, title }) =>
+      record({ tracker: "github", op: "create", scope, accountId: null, title }).pipe(
+        Effect.as({
+          key: "202",
+          displayKey: "#202",
+          url: `https://github.com/${scope}/issues/202`,
+        }),
+      ),
   };
 
   const linear: StandaloneIssueTrackerApi = {
@@ -653,6 +661,39 @@ describe("Halo connected standalone trackers", () => {
           ]);
           expect(yield* Ref.get(harness.calls)).toEqual([]);
           expect(yield* Ref.get(harness.probeCalls)).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "targets GitHub cleanly on a Linear-bound project when tracker: github is requested",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            connectFirst: "primary-token",
+            bind: { scope: "ENG" },
+            scopesByToken: {
+              "primary-token": [{ key: "ENG", name: "Engineering" }],
+            },
+          });
+
+          const githubOnly = yield* harness.call("list_issues", { tracker: GITHUB });
+          expect(githubOnly.issues.map((issue) => [issue.tracker, issue.key])).toEqual([
+            ["github", "101"],
+          ]);
+          const listCalls = (yield* Ref.get(harness.calls)).filter((c) => c.op === "listIssues");
+          expect(listCalls.map((c) => c.tracker)).toEqual(["github"]);
+
+          const created = yield* harness.call("create_issue", {
+            tracker: GITHUB,
+            title: "GitHub issue on Linear-bound repo",
+          });
+          expect(created).toMatchObject({
+            tracker: "github",
+            scope: "pingdotgg/t3code",
+            key: "202",
+          });
         }),
       ),
   );

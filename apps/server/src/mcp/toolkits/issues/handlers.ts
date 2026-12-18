@@ -1,11 +1,11 @@
 import {
   IssueOperationError,
+  IssueTrackerKind,
   threadIssueKeysEqual,
   type IssueDetail,
   type IssueListEntry,
   type IssueRef,
   type IssueTrackerAccountId,
-  type IssueTrackerKind,
   type OrchestrationV2ThreadShell,
   type ProjectId,
   type ThreadId,
@@ -19,6 +19,7 @@ import * as IssueService from "../../../issue/IssueService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import { sourceControlDefinitions } from "../../../sourceControl/sourceControlDefinitions.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -382,7 +383,19 @@ const make = Effect.gen(function* () {
           }
 
           yield* requireProjectScope(projectId);
-          const result = yield* issues.list(listParams);
+          const shell = yield* projectShell(projectId);
+          const gitHosts = [
+            ...new Set(
+              sourceControlDefinitions
+                .issueBindings(shell?.repositoryIdentity)
+                .filter((binding) => IssueTrackerKind.make(binding.tracker) === input.tracker)
+                .map((binding) => binding.host),
+            ),
+          ];
+          const result = yield* issues.list({
+            ...listParams,
+            ...(gitHosts.length === 1 ? { host: gitHosts[0] } : {}),
+          });
           const matchingCursorKeys = new Set(
             (result.scopes ?? [])
               .filter((scope) => scope.tracker === input.tracker)
@@ -401,9 +414,14 @@ const make = Effect.gen(function* () {
         }
 
         const baseResult = yield* issues.list(listParams).pipe(Effect.result);
+        const hasBaseProjectTracker = (res: typeof baseResult) =>
+          res._tag === "Success" &&
+          ((res.success.scopes ?? []).length > 0 ||
+            res.success.entries.length > 0 ||
+            res.success.trackers.length > 0);
         if (!connected.enabled) {
           if (baseResult._tag === "Failure") return yield* baseResult.failure;
-          if ((baseResult.success.scopes ?? []).length === 0) {
+          if (!hasBaseProjectTracker(baseResult)) {
             return yield* new IssueProjectNotFoundError({ projectId });
           }
           return {
@@ -428,7 +446,7 @@ const make = Effect.gen(function* () {
         const unboundProbeErrors = probeErrors.filter((error) => !boundKinds.has(error.tracker));
 
         if (
-          (baseOk === undefined || (baseOk.scopes ?? []).length === 0) &&
+          !hasBaseProjectTracker(baseResult) &&
           unboundScopes.length === 0 &&
           unboundProbeErrors.length === 0
         ) {
@@ -522,6 +540,15 @@ const make = Effect.gen(function* () {
           const scoped = yield* issues
             .projectScope(projectId, { scope: input.scope })
             .pipe(Effect.result);
+          const shell = yield* projectShell(projectId);
+          const gitHostMatch = sourceControlDefinitions
+            .issueBindings(shell?.repositoryIdentity)
+            .filter((candidate) => IssueTrackerKind.make(candidate.tracker) === input.tracker)
+            .find(
+              (candidate) =>
+                input.scope === undefined ||
+                candidate.scope.toLowerCase() === input.scope.trim().toLowerCase(),
+            );
           if (
             scoped._tag === "Success" &&
             scoped.success.tracker === input.tracker &&
@@ -529,6 +556,13 @@ const make = Effect.gen(function* () {
               scoped.success.scope.toLowerCase() === input.scope.trim().toLowerCase())
           ) {
             createTarget = scoped.success;
+          } else if (gitHostMatch !== undefined) {
+            createTarget = {
+              projectId,
+              tracker: input.tracker,
+              host: gitHostMatch.host,
+              scope: gitHostMatch.scope,
+            };
           } else if (connected.enabled) {
             const matched =
               input.scope !== undefined

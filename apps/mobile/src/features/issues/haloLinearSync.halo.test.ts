@@ -1,4 +1,3 @@
-// oxlint-disable t3code/no-mock-soup-in-tests -- haloLinearSync.halo.ts co-locates the React Native hook with its pure sync helpers; stub RN and mobile state imports so the pure helpers run in Node.
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -7,37 +6,13 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-vi.mock("react-native", () => ({
-  AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
-  Platform: { OS: "ios" },
-}));
-vi.mock("../../state/atom-registry", () => ({
-  appAtomRegistry: { get: vi.fn(), update: vi.fn() },
-}));
-vi.mock("../../state/issueTrackers", () => ({
-  issueTrackerEnvironment: { connections: vi.fn(), connect: {} },
-}));
-vi.mock("../../state/server", () => ({
-  environmentServerConfigsAtom: {},
-}));
-vi.mock("../../state/session", () => ({
-  readEnvironmentScope: vi.fn(),
-  useEnvironmentsWithScope: vi.fn(() => new Set()),
-}));
-vi.mock("../../state/use-remote-environment-registry", () => ({
-  useRemoteConnections: vi.fn(() => ({ connectedEnvironments: [] })),
-}));
-vi.mock("./linearStorage.halo", () => ({
-  restoreLinearToken: vi.fn(async () => null),
-}));
-
 import {
   fingerprintLinearToken,
   HALO_LINEAR_TRACKER,
   isLinearConnectedOnServer,
   syncLinearTokenToEnvironments,
   type SyncLinearTokenDeps,
-} from "./haloLinearSync.halo";
+} from "./haloLinearSyncLogic.halo";
 
 const envA = EnvironmentId.make("env-a");
 const envB = EnvironmentId.make("env-b");
@@ -373,6 +348,46 @@ describe("haloLinearSync", () => {
       expect(listConnections).toHaveBeenCalledTimes(1);
       expect(connectTracker).toHaveBeenCalledTimes(1);
       expect(connectTracker).toHaveBeenCalledWith(envA, "lin_api_cancel");
+    });
+
+    it("tracks replaceEpoch per environment so a cancelled replace retries unfinished servers without repeating finished ones", async () => {
+      let cancelled = false;
+      const replacedEpochs = new Map<EnvironmentId, number>();
+      const connectTracker = vi
+        .fn<SyncLinearTokenDeps["connectTracker"]>()
+        .mockImplementationOnce(async () => {
+          cancelled = true;
+          return { ok: true };
+        })
+        .mockResolvedValueOnce({ ok: true });
+      const { deps, listConnections } = makeDeps({ connectTracker, replacedEpochs });
+
+      await syncLinearTokenToEnvironments(
+        {
+          token: "lin_api_rotated",
+          environmentIds: [envA, envB],
+          mode: "replace",
+          replaceEpoch: 1,
+          isCancelled: () => cancelled,
+        },
+        deps,
+      );
+      expect(connectTracker).toHaveBeenCalledTimes(1);
+      expect(connectTracker).toHaveBeenCalledWith(envA, "lin_api_rotated");
+
+      // Re-run after cancellation with both environments still eligible: envA is skipped, envB completes replace.
+      await syncLinearTokenToEnvironments(
+        {
+          token: "lin_api_rotated",
+          environmentIds: [envA, envB],
+          mode: "replace",
+          replaceEpoch: 1,
+        },
+        deps,
+      );
+      expect(listConnections).not.toHaveBeenCalled();
+      expect(connectTracker).toHaveBeenCalledTimes(2);
+      expect(connectTracker).toHaveBeenLastCalledWith(envB, "lin_api_rotated");
     });
   });
 });
