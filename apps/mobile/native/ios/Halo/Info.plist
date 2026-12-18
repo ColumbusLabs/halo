@@ -160,6 +160,13 @@
 		<string>DMSans_400Regular.ttf</string>
 		<string>DMSans_500Medium.ttf</string>
 		<string>DMSans_700Bold.ttf</string>
+		<string>InstrumentSans_400Regular.ttf</string>
+		<string>InstrumentSans_400Regular_Italic.ttf</string>
+		<string>InstrumentSans_500Medium.ttf</string>
+		<string>InstrumentSans_600SemiBold.ttf</string>
+		<string>InstrumentSans_600SemiBold_Italic.ttf</string>
+		<string>MesloLGS-NF-Regular.ttf</string>
+		<string>MesloLGS-NF-Bold.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

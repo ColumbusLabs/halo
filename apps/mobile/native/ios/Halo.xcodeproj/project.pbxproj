@@ -30,6 +30,13 @@
 		ECE0294FE8C8E7E913837FE8 /* libPods-Halo.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 6C79B53B53C8716548E5173C /* libPods-Halo.a */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748432D0307B40044C1D9 /* SceneDelegate.swift */; };
+		3C0D45C62BDB4BD2BE20BA82 /* InstrumentSans_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 241BEED0731443928BB6DE23 /* InstrumentSans_400Regular.ttf */; };
+		1D6D0A87F2CB463695CD231E /* InstrumentSans_400Regular_Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CBB6E897B2E74864ADD634D2 /* InstrumentSans_400Regular_Italic.ttf */; };
+		D6CE91C1F8B64B1F9630801E /* InstrumentSans_500Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 03ADA815AF0C463CA363F019 /* InstrumentSans_500Medium.ttf */; };
+		613B5CA5805F4F66BA91BBC8 /* InstrumentSans_600SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F678248E0FD34E46BD09F8F5 /* InstrumentSans_600SemiBold.ttf */; };
+		ECEE0EEA7CEE475BAEE67B7D /* InstrumentSans_600SemiBold_Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2F76729429D4B7390995E27 /* InstrumentSans_600SemiBold_Italic.ttf */; };
+		EE9F9AA61BB741E8A08121C7 /* MesloLGS-NF-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2894A3727F8C4D7484524111 /* MesloLGS-NF-Regular.ttf */; };
+		957EBFB87E884AD48C98474E /* MesloLGS-NF-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0EABEE2DD1C04F89886CE291 /* MesloLGS-NF-Bold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -101,6 +108,13 @@
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Halo/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748432D0307B40044C1D9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = Halo/SceneDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* Halo-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "Halo-Bridging-Header.h"; path = "Halo/Halo-Bridging-Header.h"; sourceTree = "<group>"; };
+		241BEED0731443928BB6DE23 /* InstrumentSans_400Regular.ttf */ = {isa = PBXFileReference; name = "InstrumentSans_400Regular.ttf"; path = "../node_modules/@expo-google-fonts/instrument-sans/400Regular/InstrumentSans_400Regular.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		CBB6E897B2E74864ADD634D2 /* InstrumentSans_400Regular_Italic.ttf */ = {isa = PBXFileReference; name = "InstrumentSans_400Regular_Italic.ttf"; path = "../node_modules/@expo-google-fonts/instrument-sans/400Regular_Italic/InstrumentSans_400Regular_Italic.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		03ADA815AF0C463CA363F019 /* InstrumentSans_500Medium.ttf */ = {isa = PBXFileReference; name = "InstrumentSans_500Medium.ttf"; path = "../node_modules/@expo-google-fonts/instrument-sans/500Medium/InstrumentSans_500Medium.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		F678248E0FD34E46BD09F8F5 /* InstrumentSans_600SemiBold.ttf */ = {isa = PBXFileReference; name = "InstrumentSans_600SemiBold.ttf"; path = "../node_modules/@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		E2F76729429D4B7390995E27 /* InstrumentSans_600SemiBold_Italic.ttf */ = {isa = PBXFileReference; name = "InstrumentSans_600SemiBold_Italic.ttf"; path = "../node_modules/@expo-google-fonts/instrument-sans/600SemiBold_Italic/InstrumentSans_600SemiBold_Italic.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		2894A3727F8C4D7484524111 /* MesloLGS-NF-Regular.ttf */ = {isa = PBXFileReference; name = "MesloLGS-NF-Regular.ttf"; path = "../assets/fonts/MesloLGS-NF-Regular.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
+		0EABEE2DD1C04F89886CE291 /* MesloLGS-NF-Bold.ttf */ = {isa = PBXFileReference; name = "MesloLGS-NF-Bold.ttf"; path = "../assets/fonts/MesloLGS-NF-Bold.ttf"; sourceTree = SOURCE_ROOT; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -259,6 +273,13 @@
 				17567DF5C54A421ABB2A90B9 /* DMSans_400Regular.ttf */,
 				3252FF0A2E714D3AA6B948BC /* DMSans_500Medium.ttf */,
 				A6EDB0B6CB9F4820836F1509 /* DMSans_700Bold.ttf */,
+				241BEED0731443928BB6DE23 /* InstrumentSans_400Regular.ttf */,
+				CBB6E897B2E74864ADD634D2 /* InstrumentSans_400Regular_Italic.ttf */,
+				03ADA815AF0C463CA363F019 /* InstrumentSans_500Medium.ttf */,
+				F678248E0FD34E46BD09F8F5 /* InstrumentSans_600SemiBold.ttf */,
+				E2F76729429D4B7390995E27 /* InstrumentSans_600SemiBold_Italic.ttf */,
+				2894A3727F8C4D7484524111 /* MesloLGS-NF-Regular.ttf */,
+				0EABEE2DD1C04F89886CE291 /* MesloLGS-NF-Bold.ttf */,
 			);
 			name = Resources;
 			path = "";
@@ -404,6 +425,13 @@
 				4DEAEE4D934A45D6BC23D10C /* DMSans_500Medium.ttf in Resources */,
 				AD4DF218BC064460BA7C0324 /* DMSans_700Bold.ttf in Resources */,
 				2444FD0FFBB425EAD518A0B3 /* PrivacyInfo.xcprivacy in Resources */,
+				3C0D45C62BDB4BD2BE20BA82 /* InstrumentSans_400Regular.ttf in Resources */,
+				1D6D0A87F2CB463695CD231E /* InstrumentSans_400Regular_Italic.ttf in Resources */,
+				D6CE91C1F8B64B1F9630801E /* InstrumentSans_500Medium.ttf in Resources */,
+				613B5CA5805F4F66BA91BBC8 /* InstrumentSans_600SemiBold.ttf in Resources */,
+				ECEE0EEA7CEE475BAEE67B7D /* InstrumentSans_600SemiBold_Italic.ttf in Resources */,
+				EE9F9AA61BB741E8A08121C7 /* MesloLGS-NF-Regular.ttf in Resources */,
+				957EBFB87E884AD48C98474E /* MesloLGS-NF-Bold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -807,7 +835,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Halo/Halo.entitlements;
-
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Halo/Info.plist;
@@ -826,7 +853,6 @@
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.columbuslabs.halo;
 				PRODUCT_NAME = Halo;
-
 				SWIFT_OBJC_BRIDGING_HEADER = "Halo/Halo-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -840,7 +866,6 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ExpoWidgetsTarget/ExpoWidgetsTarget.entitlements;
-
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -852,7 +877,6 @@
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.columbuslabs.halo.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1038,7 +1062,6 @@
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CODE_SIGN_ENTITLEMENTS = "expo-sharing-extension/expo-sharing-extension.entitlements";
-
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
@@ -1060,7 +1083,6 @@
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.columbuslabs.halo.sharing;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
