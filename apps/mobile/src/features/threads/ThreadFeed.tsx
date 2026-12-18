@@ -351,6 +351,7 @@ import {
   resolveExpandedReasoningCollapseTarget,
 } from "./reasoningCollapse.halo";
 import { HaloFeedScrollSmootherHost, HaloGlidingFeedScrollView } from "./feedEndGlide.halo";
+import { HaloPullNewChatOverlay, useHaloPullNewChat } from "./PullNewChatOverlay.halo";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -4808,6 +4809,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       }
     });
   });
+  const pullNewChat = useHaloPullNewChat({
+    threadKey: feedThreadKey,
+    focused,
+    ready:
+      props.contentPresentation.kind === "ready" &&
+      !settling &&
+      loadedListKey === feedThreadKey &&
+      jumpToMessageId === null,
+    hasConversation: presentedFeed.length > 0,
+    reduceMotion,
+  });
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { nativeEvent } = event;
     reportHeaderMaterialVisibility(
@@ -4830,6 +4842,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         nativeEvent,
       );
     }
+    pullNewChat.onScroll(nativeEvent);
   };
   const handleTotalSizeChange = () => {
     handleMetricsChange();
@@ -5597,11 +5610,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   cancelAnimationFrame(reflowSettleFrameRef.current);
                   reflowSettleFrameRef.current = null;
                 }
+                pullNewChat.onScrollBeginDrag(event.nativeEvent);
               }}
-              onScrollEndDrag={() => {
+              onScrollEndDrag={(event) => {
                 isDraggingRef.current = false;
                 keyboardDismissDragOriginRef.current = null;
+                pullNewChat.onScrollEndDrag(event.nativeEvent);
               }}
+              onMomentumScrollBegin={pullNewChat.onMomentumScrollBegin}
               scrollEventThrottle={16}
               ListHeaderComponent={
                 <>
@@ -5654,6 +5670,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             />
           </HaloRevealVisitProvider>
         </View>
+        {Platform.OS === "ios" ? (
+          <HaloPullNewChatOverlay
+            visuals={pullNewChat.visuals}
+            contentInsetEndAdjustment={props.contentInsetEndAdjustment}
+            keyboardOffset={props.keyboardOffset}
+            contentLeftInset={contentLeftInset}
+            contentRightInset={contentRightInset}
+            themeAppearance={themeAppearance}
+            reduceMotion={reduceMotion}
+          />
+        ) : null}
         {presentedFeed.length === 0 &&
         !props.worktreeSetup &&
         props.activeWorkStartedAt === null &&
