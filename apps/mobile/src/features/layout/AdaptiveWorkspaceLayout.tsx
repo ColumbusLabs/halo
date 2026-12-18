@@ -146,6 +146,7 @@ import { workspaceRoutesOf } from "./workspace-overlay-routes";
 import { SettingsWorkspaceLayout } from "../settings/SettingsWorkspaceLayout";
 import { WorkspaceThreadSidebar } from "./workspace/WorkspaceThreadSidebar";
 import { HALO_PHONE_TABS } from "./workspace/halo-phone-tabs-platform";
+import { haloPhoneCurrentTab, haloPhoneTabState } from "./workspace/haloPhoneTabPages.halo";
 
 export { useAdaptiveWorkspaceLayout, useWorkspacePaneState };
 
@@ -572,12 +573,15 @@ function AdaptiveWorkspaceLayoutContent(
    */
   const openWorkspaceTab = (
     tab: WorkspaceTab | "settings",
-    options?: { readonly columns?: boolean },
+    options?: {
+      readonly columns?: boolean;
+      readonly isTabActive?: (tab: WorkspaceTab) => boolean;
+    },
   ) => {
     const state = rootStackState(navigation);
     if (!state) return;
     const { workspace, overlays } = workspaceRoutesOf(state.routes.slice(0, state.index + 1));
-    const next = workspaceTabNavigationState(
+    const listed = workspaceTabNavigationState(
       { ...state, routes: workspace },
       tab,
       currentWorkspaceSelections(),
@@ -588,6 +592,15 @@ function AdaptiveWorkspaceLayoutContent(
         seedPullRequest: withKnownPullRequestSummary,
       },
     );
+    const next = phoneTabs
+      ? haloPhoneTabState(listed, {
+          current: haloPhoneCurrentTab(workspace, options?.isTabActive),
+          target: tab,
+          workspace,
+          overlays,
+          threadOpens: workspaceSelectionCheck.thread,
+        })
+      : listed;
     if (tab === "threads") {
       const reopened = threadReopenedByTab(workspace, next.routes, currentWorkspaceSelections());
       if (reopened !== "unchanged") markWorkspaceThreadReopened(reopened);

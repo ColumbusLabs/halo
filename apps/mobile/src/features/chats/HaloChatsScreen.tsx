@@ -12,7 +12,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { SearchField } from "../../components/ui/SearchField";
 import { Toolbar } from "../../components/ui/Toolbar";
-import { createNativeHeaderMenu } from "../../components/ui/nativeHeaderMenu.ios";
 import { useNowMinuteMs } from "../../lib/clock";
 import type { DrawerOrganization, Preferences } from "../../persistence/mobile-preferences";
 import { useProjects, useThreadShells } from "../../state/entities";
@@ -30,7 +29,7 @@ import {
   useWorkspaceTabControls,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useBarInset } from "../../components/ui/useBarInset";
-import { ThreadHeaderUsageRing } from "../threads/ThreadHeaderUsageRing";
+import { HaloChatsHeaderActions } from "./HaloChatsHeaderActions.halo";
 import { armNewChatAutoFocus } from "../threads/newChatAutoFocus.halo";
 import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
 import { refreshEnvironmentLimits } from "../usage/usageLimitsRefresh";
@@ -139,34 +138,24 @@ export function HaloChatsScreen() {
     <View className="flex-1 bg-drawer">
       <Toolbar placement="right">
         <Toolbar.Custom>
-          <ThreadHeaderUsageRing
+          <HaloChatsHeaderActions
             percent={usage?.percent ?? null}
             windowLabel={usage?.windowLabel}
             driver={usage?.driver}
-            onPress={() => openUsageLimitsQuickSheet(navigation)}
+            onOpenUsage={() => openUsageLimitsQuickSheet(navigation)}
+            onSearch={() => {
+              setSearching(true);
+              searchInputRef.current?.focus();
+            }}
+            organization={organization}
+            organizations={ORGANIZATIONS.map((mode) => ({
+              id: mode,
+              title: organizationTitles[mode],
+              icon: organizationIcons[mode],
+            }))}
+            onOrganize={(mode) => void savePreferences({ drawerOrganization: mode })}
           />
         </Toolbar.Custom>
-        <Toolbar.Button
-          identifier="halo-chats-search"
-          accessibilityLabel={gt`Search threads`}
-          icon="magnifyingglass"
-          onPress={() => {
-            setSearching(true);
-            searchInputRef.current?.focus();
-          }}
-        />
-        {createNativeHeaderMenu({
-          title: gt`Organize chats`,
-          icon: "ellipsis",
-          separateBackground: false,
-          items: ORGANIZATIONS.map((mode) => ({
-            id: mode,
-            title: organizationTitles[mode],
-            icon: organizationIcons[mode],
-            selected: mode === organization,
-            onPress: () => void savePreferences({ drawerOrganization: mode }),
-          })),
-        })}
       </Toolbar>
       {searchOpen ? (
         // The header is transparent, so the field starts below it.

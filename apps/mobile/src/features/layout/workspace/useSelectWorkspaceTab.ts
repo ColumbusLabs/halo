@@ -6,11 +6,11 @@ import type { WorkspaceTab } from "./workspace-tabs-state";
 
 /** Opens a workspace tab, Settings included, from a tab bar, rail, toolbar or command. */
 export function useSelectWorkspaceTab() {
-  const dispatch = useWorkspaceTabControls()?.dispatch;
+  const controls = useWorkspaceTabControls();
   const { openWorkspaceTab } = useAdaptiveWorkspaceLayout();
   return (tab: WorkspaceTab | "settings") => {
     Keyboard.dismiss();
-    openWorkspaceTab(tab);
-    if (tab !== "settings") dispatch?.({ type: "select", tab });
+    openWorkspaceTab(tab, { isTabActive: controls?.isTabActive });
+    if (tab !== "settings") controls?.dispatch({ type: "select", tab });
   };
 }

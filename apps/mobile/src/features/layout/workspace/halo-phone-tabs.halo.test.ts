@@ -29,7 +29,7 @@ describe("Halo iPhone tabs", () => {
     expect(resolveWorkspaceTabOrder(undefined)).not.toContain("workspace");
   });
 
-  it("never reopens a chat when tapping a bottom tab on Halo iPhone", () => {
+  it("a tab opens on its list when nothing was left open", () => {
     const home = { key: "home", name: "Home" };
     const thread = {
       key: "thread",
