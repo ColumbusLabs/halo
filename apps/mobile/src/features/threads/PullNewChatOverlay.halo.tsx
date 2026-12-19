@@ -1,17 +1,13 @@
-import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { memo } from "react";
+import { StyleSheet, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
-  runOnJS,
   type SharedValue,
   useAnimatedProps,
-  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
-  useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
@@ -19,8 +15,7 @@ import Svg, { Circle } from "react-native-svg";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
-import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
-import { createNewChatPull, PULL_NEW_CHAT_THRESHOLD } from "./pullNewChat.halo";
+import { PULL_NEW_CHAT_THRESHOLD } from "./pullNewChat.halo";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -35,81 +30,6 @@ const BLUE_DARK = "#0A84FF";
 const FADE_IN_START_PT = 10;
 const FADE_IN_SPAN_PT = 32;
 const MAX_PULL_LIFT_PT = 128;
-const RELEASE_FADE_MS = 150;
-
-export function useHaloPullNewChat(options: {
-  readonly threadKey: string;
-  readonly focused: boolean;
-  readonly ready: boolean;
-  readonly hasConversation: boolean;
-  readonly reduceMotion: boolean;
-}) {
-  const { startNewTask } = useAdaptiveWorkspaceLayout();
-  const enabled =
-    Platform.OS === "ios" && options.focused && options.ready && options.hasConversation;
-  const activeThread = enabled ? options.threadKey : null;
-  const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
-  const [drag] = useState(createNewChatPull);
-  const overscroll = useSharedValue(0);
-  const draggingPull = useRef(false);
-  const cancel = useCallback(() => {
-    drag.cancel();
-    draggingPull.current = false;
-    overscroll.set(0);
-  }, [drag, overscroll]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- interrupt native drags on background, blur and route replacement
-  useEffect(() => {
-    if (activeThread === null) return;
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") cancel();
-    });
-    return () => {
-      subscription.remove();
-      cancel();
-    };
-  }, [activeThread, cancel]);
-
-  useAnimatedReaction(
-    () => enabled && keyboardProgress.value > 0 && keyboardProgress.value < 1,
-    (moving, previous) => {
-      if (moving && !previous) runOnJS(cancel)();
-    },
-  );
-
-  const keyboardMoving = () => {
-    const value = keyboardProgress.get();
-    return value > 0 && value < 1;
-  };
-  return {
-    overscroll,
-    onMomentumScrollBegin: drag.cancel,
-    onScrollBeginDrag(event: NativeScrollEvent) {
-      if (enabled && !keyboardMoving()) {
-        overscroll.set(0);
-        drag.begin(event);
-      }
-    },
-    onScroll(event: NativeScrollEvent) {
-      if (!enabled) return;
-      const distance = drag.move(event);
-      if (distance > 0) overscroll.set(distance);
-      else if (draggingPull.current) overscroll.set(0);
-      draggingPull.current = distance > 0;
-    },
-    onScrollEndDrag(event: NativeScrollEvent) {
-      if (!enabled) return;
-      const open = drag.release(event) && !keyboardMoving();
-      if (draggingPull.current) {
-        draggingPull.current = false;
-        overscroll.set(options.reduceMotion ? 0 : withTiming(0, { duration: RELEASE_FADE_MS }));
-      }
-      if (open && startNewTask() === "draft") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-      }
-    },
-  };
-}
 
 export const HaloPullNewChatOverlay = memo(function HaloPullNewChatOverlay(props: {
   readonly overscroll: SharedValue<number>;

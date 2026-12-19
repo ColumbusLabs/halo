@@ -463,6 +463,169 @@ export function advanceRevealState(state: RevealState, dtMs: number): RevealStat
   };
 }
 
+export interface NativeRevealCompletePayload {
+  readonly rowKey: string;
+  readonly visitId: number;
+  readonly revision: number;
+  readonly revealedOffset: number;
+  readonly completed: boolean;
+}
+
+export interface NativeRevealSession {
+  readonly rowKey: string;
+  readonly visitId: number;
+  readonly target: string;
+  readonly streaming: boolean;
+  readonly reduceMotion: boolean;
+  readonly revision: number;
+  readonly initialOffset: number;
+  readonly stops: ReadonlyArray<RevealStop>;
+  readonly revealing: boolean;
+  readonly nativeEnabled: boolean;
+}
+
+export function createNativeRevealSession(input: {
+  readonly rowKey: string;
+  readonly visitId: number;
+  readonly target: string;
+  readonly streaming: boolean;
+  readonly animateInitial: boolean;
+  readonly reduceMotion: boolean;
+  readonly resumeOffset?: number | undefined;
+  readonly revision: number;
+}): NativeRevealSession {
+  if (input.reduceMotion) {
+    return {
+      rowKey: input.rowKey,
+      visitId: input.visitId,
+      target: input.target,
+      streaming: input.streaming,
+      reduceMotion: true,
+      revision: input.revision,
+      initialOffset: input.target.length,
+      stops: EMPTY_STOPS,
+      revealing: false,
+      nativeEnabled: false,
+    };
+  }
+  const computedStops =
+    input.animateInitial && input.resumeOffset === undefined
+      ? computeRevealStops(input.target)
+      : undefined;
+  const rawOffset =
+    computedStops !== undefined
+      ? (computedStops[0]?.end ?? 0)
+      : (input.resumeOffset ?? input.target.length);
+  const initialOffset = Math.min(Math.max(rawOffset, 0), input.target.length);
+  const revealing = initialOffset < input.target.length;
+  const stops = revealing ? (computedStops ?? computeRevealStops(input.target)) : EMPTY_STOPS;
+  return {
+    rowKey: input.rowKey,
+    visitId: input.visitId,
+    target: input.target,
+    streaming: input.streaming,
+    reduceMotion: false,
+    revision: input.revision,
+    initialOffset,
+    stops,
+    revealing,
+    nativeEnabled: input.streaming || revealing,
+  };
+}
+
+export function syncNativeRevealSession(
+  previous: NativeRevealSession,
+  input: {
+    readonly target: string;
+    readonly streaming: boolean;
+    readonly reduceMotion: boolean;
+  },
+): NativeRevealSession {
+  if (input.reduceMotion) {
+    if (
+      previous.reduceMotion &&
+      previous.target === input.target &&
+      previous.streaming === input.streaming &&
+      !previous.revealing &&
+      !previous.nativeEnabled
+    ) {
+      return previous;
+    }
+    return {
+      ...previous,
+      target: input.target,
+      streaming: input.streaming,
+      reduceMotion: true,
+      revision: previous.revision + 1,
+      initialOffset: input.target.length,
+      stops: EMPTY_STOPS,
+      revealing: false,
+      nativeEnabled: false,
+    };
+  }
+  if (
+    previous.target === input.target &&
+    previous.streaming === input.streaming &&
+    previous.reduceMotion === input.reduceMotion
+  ) {
+    return previous;
+  }
+  const targetChanged = previous.target !== input.target;
+  if (previous.revealing) {
+    const stops = targetChanged
+      ? computeRevealStops(input.target)
+      : previous.stops.length > 0
+        ? previous.stops
+        : computeRevealStops(input.target);
+    return {
+      ...previous,
+      target: input.target,
+      streaming: input.streaming,
+      reduceMotion: false,
+      revision: previous.revision + 1,
+      stops,
+      revealing: true,
+      nativeEnabled: true,
+    };
+  }
+  const reconciled = reconcileRevealOffset(previous.target, input.target, previous.target.length);
+  const revealing = reconciled < input.target.length;
+  return {
+    ...previous,
+    target: input.target,
+    streaming: input.streaming,
+    reduceMotion: false,
+    revision: previous.revision + 1,
+    initialOffset: revealing ? reconciled : input.target.length,
+    stops: revealing ? computeRevealStops(input.target) : EMPTY_STOPS,
+    revealing,
+    nativeEnabled: input.streaming || revealing,
+  };
+}
+
+export function applyNativeRevealComplete(
+  session: NativeRevealSession,
+  event: NativeRevealCompletePayload,
+): NativeRevealSession {
+  if (
+    event.rowKey !== session.rowKey ||
+    event.visitId !== session.visitId ||
+    event.revision !== session.revision
+  ) {
+    return session;
+  }
+  if (!session.revealing && session.nativeEnabled === session.streaming) {
+    return session;
+  }
+  return {
+    ...session,
+    revealing: false,
+    stops: EMPTY_STOPS,
+    initialOffset: session.target.length,
+    nativeEnabled: session.streaming,
+  };
+}
+
 export interface RevealProgress {
   readonly revealedOffset: number;
   readonly completed: boolean;

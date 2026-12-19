@@ -2,7 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   advanceRevealState,
+  applyNativeRevealComplete,
   computeRevealStops,
+  createNativeRevealSession,
   createRevealProgressCache,
   createRevealState,
   EMPTY_LIVE_REVEAL_BASELINE,
@@ -12,6 +14,7 @@ import {
   resolveHaloMarkdownStreamingConfig,
   REVEAL_TICK_MS,
   shouldAnimateLiveMessageReveal,
+  syncNativeRevealSession,
   syncRevealTarget,
   updateLiveRevealBaseline,
   type LiveRevealBaseline,
@@ -615,5 +618,155 @@ describe("live reveal baseline", () => {
         threadStartedEmpty: true,
       }),
     ).toBe(false);
+  });
+});
+
+describe("native reveal session", () => {
+  it("starts with the first word immediately, bumps revision per target burst, and ignores stale completion events", () => {
+    const first = words(20, "a");
+    let session = createNativeRevealSession({
+      rowKey: "row-1",
+      visitId: 7,
+      target: first,
+      streaming: true,
+      animateInitial: true,
+      reduceMotion: false,
+      revision: 1,
+    });
+    expect(session.nativeEnabled).toBe(true);
+    expect(session.revealing).toBe(true);
+    expect(session.initialOffset).toBe(session.stops[0]?.end);
+    expect(session.stops.at(-1)?.end).toBe(first.length);
+
+    const second = `${first}\n\n${words(20, "b")}`;
+    const synced = syncNativeRevealSession(session, {
+      target: second,
+      streaming: true,
+      reduceMotion: false,
+    });
+    expect(synced.revision).toBe(2);
+    expect(synced.revealing).toBe(true);
+    expect(synced.stops.at(-1)?.end).toBe(second.length);
+
+    // Stale revision 1 completion must be ignored.
+    expect(
+      applyNativeRevealComplete(synced, {
+        rowKey: "row-1",
+        visitId: 7,
+        revision: 1,
+        revealedOffset: first.length,
+        completed: false,
+      }),
+    ).toBe(synced);
+
+    // Wrong rowKey or visitId must be ignored.
+    expect(
+      applyNativeRevealComplete(synced, {
+        rowKey: "row-2",
+        visitId: 7,
+        revision: 2,
+        revealedOffset: second.length,
+        completed: false,
+      }),
+    ).toBe(synced);
+    expect(
+      applyNativeRevealComplete(synced, {
+        rowKey: "row-1",
+        visitId: 8,
+        revision: 2,
+        revealedOffset: second.length,
+        completed: false,
+      }),
+    ).toBe(synced);
+
+    // Stream ends while revealing: reuses precomputed stops and keeps revealing until native drains.
+    const draining = syncNativeRevealSession(synced, {
+      target: second,
+      streaming: false,
+      reduceMotion: false,
+    });
+    expect(draining.revision).toBe(3);
+    expect(draining.streaming).toBe(false);
+    expect(draining.revealing).toBe(true);
+    expect(draining.stops).toBe(synced.stops);
+
+    // Matching revision 3 completion settles the row and turns native pacing off.
+    const settled = applyNativeRevealComplete(draining, {
+      rowKey: "row-1",
+      visitId: 7,
+      revision: 3,
+      revealedOffset: second.length,
+      completed: true,
+    });
+    expect(settled.revealing).toBe(false);
+    expect(settled.nativeEnabled).toBe(false);
+    expect(settled.initialOffset).toBe(second.length);
+  });
+
+  it("paces only newly appended text on an already-streaming reply and skips in-place edits on settled rows", () => {
+    const existing = words(15, "pre");
+    let session = createNativeRevealSession({
+      rowKey: "row-stream",
+      visitId: 2,
+      target: existing,
+      streaming: true,
+      animateInitial: false,
+      reduceMotion: false,
+      revision: 1,
+    });
+    expect(session.revealing).toBe(false);
+    expect(session.nativeEnabled).toBe(true);
+    expect(session.initialOffset).toBe(existing.length);
+
+    const appended = `${existing} ${words(10, "new")}`;
+    session = syncNativeRevealSession(session, {
+      target: appended,
+      streaming: true,
+      reduceMotion: false,
+    });
+    expect(session.revealing).toBe(true);
+    expect(session.initialOffset).toBe(existing.length);
+    expect(session.stops.at(-1)?.end).toBe(appended.length);
+
+    // Settled history message getting an in-place link label update stays settled.
+    const history = createNativeRevealSession({
+      rowKey: "row-hist",
+      visitId: 2,
+      target: "See [abc](t3://thread/1) done.",
+      streaming: false,
+      animateInitial: false,
+      reduceMotion: false,
+      revision: 1,
+    });
+    expect(history.nativeEnabled).toBe(false);
+    const updatedHistory = syncNativeRevealSession(history, {
+      target: "See [Fix login](t3://thread/1) done.",
+      streaming: false,
+      reduceMotion: false,
+    });
+    expect(updatedHistory.revealing).toBe(false);
+    expect(updatedHistory.nativeEnabled).toBe(false);
+  });
+
+  it("immediately settles and disables native pacing when reduce motion turns on", () => {
+    const target = words(25);
+    const active = createNativeRevealSession({
+      rowKey: "row-rm",
+      visitId: 3,
+      target,
+      streaming: true,
+      animateInitial: true,
+      reduceMotion: false,
+      revision: 1,
+    });
+    expect(active.revealing).toBe(true);
+    const reduced = syncNativeRevealSession(active, {
+      target,
+      streaming: true,
+      reduceMotion: true,
+    });
+    expect(reduced.revealing).toBe(false);
+    expect(reduced.nativeEnabled).toBe(false);
+    expect(reduced.initialOffset).toBe(target.length);
   });
 });

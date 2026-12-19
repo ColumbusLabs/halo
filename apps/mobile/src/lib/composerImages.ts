@@ -33,6 +33,7 @@ import {
   renderPhotoFile,
 } from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";
+import { isHaloNativePastedImageAvailable, prepareNativePastedImage } from "./pastedImage.halo";
 import { uuidv4 } from "./uuid";
 import { writeFileAtomically } from "./atomic-file";
 
@@ -780,53 +781,85 @@ export async function convertPastedImagesToAttachments(input: {
       const file = new File(uri);
       const reportedMimeType = file.type;
       const originalName = input.previewNames?.[index];
-      const previewBase64 = originalName === undefined ? undefined : await file.base64();
-      const sourceMimeType =
-        previewBase64 !== undefined
-          ? (imageMimeTypeFromBytes(
-              Uint8Array.from(atob(previewBase64.slice(0, 16)), (byte) => byte.charCodeAt(0)),
-            ) ?? "image/*")
-          : reportedMimeType?.startsWith("image/")
-            ? reportedMimeType
-            : mimeTypeFromUri(uri);
-      let mimeType = isProviderSendTurnSupportedImageMimeType(sourceMimeType)
-        ? sourceMimeType
-        : "image/jpeg";
-      const rendered =
-        mimeType === sourceMimeType
-          ? null
-          : await renderPhoto(uri, "jpeg", { resize: input.resizeImages });
-      const pastedBase64 = rendered?.base64 ?? previewBase64 ?? (await file.base64());
-      const fitted =
-        rendered ??
-        (await fitComposerImage({
-          uri,
-          mimeType,
-          base64: pastedBase64,
-          resize: input.resizeImages,
-        }));
-      if (fitted !== null) {
-        temporaryUris.push(fitted.uri);
-      }
-      let base64 = fitted?.base64 ?? pastedBase64;
-      let sourceUri = fitted?.uri ?? uri;
-      if (
-        rendered === null &&
-        estimateBase64ByteSize(base64) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-      ) {
-        const jpeg = await renderPhoto(uri, "jpeg", { resize: input.resizeImages });
-        temporaryUris.push(jpeg.uri);
-        mimeType = "image/jpeg";
-        base64 = jpeg.base64;
-        sourceUri = jpeg.uri;
-      }
-      const sizeBytes = estimateBase64ByteSize(base64);
-      if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
-        error =
-          sizeBytes > 0
-            ? m(msg("A pasted image exceeds the 10 MB attachment limit."))
-            : m(msg("Could not read a pasted image."));
-        continue;
+      let sourceMimeType: string;
+      let mimeType: string;
+      let sourceUri: string;
+      let contentDigest: string;
+
+      const prepared = isHaloNativePastedImageAvailable(uri)
+        ? await prepareNativePastedImage({
+            uri,
+            reportedMimeType,
+            fallbackMimeType: mimeTypeFromUri(uri),
+            isPreviewCopy: originalName !== undefined,
+            resizeImages: input.resizeImages,
+            temporaryUris,
+          })
+        : null;
+
+      if (prepared !== null) {
+        if (prepared.kind !== "ready") {
+          error =
+            prepared.kind === "oversized"
+              ? m(msg("A pasted image exceeds the 10 MB attachment limit."))
+              : m(msg("Could not read a pasted image."));
+          continue;
+        }
+        sourceMimeType = prepared.sourceMimeType;
+        mimeType = prepared.mimeType;
+        sourceUri = prepared.sourceUri;
+        contentDigest = prepared.contentDigest;
+      } else {
+        const previewBase64 = originalName === undefined ? undefined : await file.base64();
+        sourceMimeType =
+          previewBase64 !== undefined
+            ? (imageMimeTypeFromBytes(
+                Uint8Array.from(atob(previewBase64.slice(0, 16)), (byte) => byte.charCodeAt(0)),
+              ) ?? "image/*")
+            : reportedMimeType?.startsWith("image/")
+              ? reportedMimeType
+              : mimeTypeFromUri(uri);
+        mimeType = isProviderSendTurnSupportedImageMimeType(sourceMimeType)
+          ? sourceMimeType
+          : "image/jpeg";
+        const rendered =
+          mimeType === sourceMimeType
+            ? null
+            : await renderPhoto(uri, "jpeg", { resize: input.resizeImages });
+        const pastedBase64 = rendered?.base64 ?? previewBase64 ?? (await file.base64());
+        const fitted =
+          rendered ??
+          (await fitComposerImage({
+            uri,
+            mimeType,
+            base64: pastedBase64,
+            resize: input.resizeImages,
+          }));
+        if (fitted !== null) {
+          temporaryUris.push(fitted.uri);
+        }
+        let base64 = fitted?.base64 ?? pastedBase64;
+        sourceUri = fitted?.uri ?? uri;
+        if (
+          rendered === null &&
+          estimateBase64ByteSize(base64) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+        ) {
+          const jpeg = await renderPhoto(uri, "jpeg", { resize: input.resizeImages });
+          temporaryUris.push(jpeg.uri);
+          mimeType = "image/jpeg";
+          base64 = jpeg.base64;
+          sourceUri = jpeg.uri;
+        }
+        const sizeBytes = estimateBase64ByteSize(base64);
+        if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+          error =
+            sizeBytes > 0
+              ? m(msg("A pasted image exceeds the 10 MB attachment limit."))
+              : m(msg("Could not read a pasted image."));
+          continue;
+        }
+        const { CryptoDigestAlgorithm, digestStringAsync } = await import("expo-crypto");
+        contentDigest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, base64);
       }
       const extension = mimeType.split("/")[1] ?? "png";
       const name = originalName
@@ -834,8 +867,6 @@ export async function convertPastedImagesToAttachments(input: {
           ? originalName
           : `${originalName.replace(/\.[^.]+$/, "")}.${extension}`
         : `pasted-image.${extension}`;
-      const { CryptoDigestAlgorithm, digestStringAsync } = await import("expo-crypto");
-      const contentDigest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, base64);
       const fileUri = await persistComposerAttachmentFile(
         sourceUri,
         name,

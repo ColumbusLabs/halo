@@ -4,6 +4,16 @@ import UIKit
 @ExpoModule("HaloNativeControls")
 public final class HaloNativeControlsModule: Module {
   public func definition() -> ModuleDefinition {
+    Constant("nativeMarkdownPacing") {
+      true
+    }
+
+    AsyncFunction("inspectPastedImage") { (uri: String, computeDigest: Bool) async throws -> [String: Any] in
+      try await Task.detached(priority: .userInitiated) {
+        try HaloPastedImage.inspect(uri: uri, computeDigest: computeDigest).toDictionary()
+      }.value
+    }
+
     View(HaloSheetFitView.self) {
       ViewName("SheetFit")
       Prop("contentHeight") { (view: HaloSheetFitView, height: Double) in
