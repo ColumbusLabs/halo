@@ -552,6 +552,15 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
+  it.each([
+    ["bad.v:3: syntax error", "bad.v:3"],
+    ["top.sv:2: error: Could not find variable ``x'' in ``top''", "top.sv:2"],
+  ])("opens the Verilog file of the Icarus Verilog error %j at its line", (line, text) => {
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text, start: 0, end: text.length },
+    ]);
+  });
+
   it("leaves a bare name before other text after a line number unlinked", () => {
     expect(extractTerminalLinks("notes.md:3: parser error in the plan")).toEqual([]);
   });
@@ -661,6 +670,19 @@ describe("extractTerminalLinks", () => {
     expect(extractTerminalLinks(line)).toEqual([
       { kind: "path", text, start: 0, end: text.length },
     ]);
+  });
+
+  it.each([
+    ["    t.exs:4: (file)", "t.exs:4"],
+    ["    foo.ex:3: Foo.run/1", "foo.ex:3"],
+  ])("opens the Elixir script in the stack frame %j at its line", (line, text) => {
+    const start = line.indexOf(text);
+    expect(extractTerminalLinks(line)).toContainEqual({
+      kind: "path",
+      text,
+      start,
+      end: start + text.length,
+    });
   });
 
   it.each([
@@ -1032,20 +1054,20 @@ describe("extractTerminalLinks", () => {
     },
   );
 
-  it.each([["./src/a.js:1:function inner() {", "./src/a.js:1:function", "./src/a.js:1"]])(
-    "keeps %s whole and offers its location as the fallback",
-    (line, text, fallback) => {
-      expect(extractTerminalLinks(line)).toEqual([
-        {
-          kind: "path",
-          text,
-          start: 0,
-          end: text.length,
-          fallback: { text: fallback, end: fallback.length },
-        },
-      ]);
-    },
-  );
+  it.each([
+    ["./src/a.js:1:function inner() {", "./src/a.js:1:function", "./src/a.js:1"],
+    ["./src/data.csv:12:5:100", "./src/data.csv:12:5:100", "./src/data.csv:12:5"],
+  ])("keeps %s whole and offers its location as the fallback", (line, text, fallback) => {
+    expect(extractTerminalLinks(line)).toEqual([
+      {
+        kind: "path",
+        text,
+        start: 0,
+        end: text.length,
+        fallback: { text: fallback, end: fallback.length },
+      },
+    ]);
+  });
 
   it.each([
     ["./src/a.js:function inner() {", "./src/a.js:function", "./src/a.js"],
