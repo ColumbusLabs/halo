@@ -27,6 +27,8 @@ import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
 import { useAuth } from "@clerk/expo";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
 import { environmentCatalog } from "./connection/catalog";
 import { AccountSheetHost } from "./features/layout/account-presentation";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
@@ -56,8 +58,17 @@ import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./
 import { I18nProvider } from "./i18n/I18nProvider";
 import { appAtomRegistry } from "./state/atom-registry";
 import { haloResumeCountAtom } from "./state/resumeQuiet.halo";
-import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
-import { environmentThreadShells, foregroundReturnsAtom, threadEnvironment } from "./state/threads";
+import {
+  moveComposerDraftContent,
+  subscribeComposerDraftModelReconciliation,
+  unsentComposerDraftKeysAtom,
+} from "./state/use-composer-drafts";
+import {
+  environmentThreadShells,
+  foregroundReturnsAtom,
+  installIdleThreadPages,
+  threadEnvironment,
+} from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
 import { useControlTheme } from "./components/ui/useControlTheme";
@@ -66,6 +77,7 @@ import {
   consumeInitialAppURL,
   restoreDraftLinkState,
   shouldHandleAppLink,
+  takeCachedAndroidNotificationPath,
   withoutReviewRepositoryTarget,
 } from "./lib/appLinking";
 import { consumeAndroidLaunchIntent } from "./native/androidLaunchIntent";
@@ -179,6 +191,15 @@ const appLinking = {
   ],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
+  ...(Platform.OS === "android" && {
+    subscribe(listener: (url: string) => void) {
+      const subscription = Linking.addEventListener("url", ({ url }) => {
+        if (rootNavigationRef.isReady()) takeCachedAndroidNotificationPath(Linking, url);
+        listener(url);
+      });
+      return () => subscription.remove();
+    },
+  }),
   getInitialURL: async () =>
     (await consumeInitialAppURL({
       getInitialURL: () => Linking.getInitialURL(),
@@ -236,6 +257,11 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
 function handleNavigationReady(): void {
   handleNavigationStateChange(rootNavigationRef.getRootState());
   flushRootNavigationQueue();
+  if (Platform.OS === "android") {
+    // Expo caches a tap even when the URL event arrives before navigation mounts.
+    const path = takeCachedAndroidNotificationPath(Linking);
+    if (path) linkToAppPath(path);
+  }
 }
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
@@ -263,11 +289,20 @@ const appServiceDisposers = [
     shellStateAtom: environmentShell.stateAtom,
     pendingThreadIdsAtom: threadEnvironment.pendingThreadIdsAtom,
   }),
+  subscribeMovedThreadDrafts({
+    registry: appAtomRegistry,
+    draftKeysAtom: unsentComposerDraftKeysAtom,
+    threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+    threadRefsAtom: environmentThreadShells.threadRefsAtom,
+    catalogValueAtom: environmentCatalog.catalogValueAtom,
+    move: (from, to) => moveComposerDraftContent(scopedThreadKey(from), scopedThreadKey(to)),
+  }),
   installAppearanceRuntime(),
   installAgentThreadRowLayout(),
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
+  installIdleThreadPages(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),

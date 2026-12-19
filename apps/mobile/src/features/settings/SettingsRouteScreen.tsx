@@ -34,13 +34,13 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
-import { filterSettingsSections } from "./settings-search";
+import { filterSettingsSections, type SettingsSearchRow } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
 import { haloPhoneSettingsSections } from "./haloSettingsSections";
 import { useHaloMacAgentAutoSync } from "../mac-control/useMacControl.halo";
 import { usePendingHaloProviderUpdateCountForTargets } from "./haloProviderUpdatesAtom.halo";
-import { part, plural, useGT, useMessages } from "gt-react-native";
+import { msg, part, plural, useGT, useMessages } from "gt-react-native";
 import { openAccount } from "../layout/account-presentation";
 
 export function SettingsRouteScreen() {
@@ -111,7 +111,7 @@ export function SettingsListScreen(props: {
   );
 }
 
-type SettingsListRow = ComponentProps<typeof SettingsRow> & { readonly id: string };
+type SettingsListRow = ComponentProps<typeof SettingsRow> & SettingsSearchRow;
 
 interface SettingsListSection {
   readonly title?: string;
@@ -366,7 +366,17 @@ function useSettingsIndexSections(connections: readonly SettingsListRow[]): Sett
     },
     {
       rows: [
-        page("SettingsAdvanced", "wrench.and.screwdriver", gt`Advanced`),
+        {
+          // Halo folds Maintenance into Advanced, so its agent feedback keyword lands here.
+          ...page("SettingsAdvanced", "wrench.and.screwdriver", gt`Advanced`),
+          terms:
+            selectedProjectKey === null &&
+            selectedTargets.some(
+              (target) => target.serverConfig.environment.capabilities.agentFeedback,
+            )
+              ? [msg({ context: "settings search keyword" })`agent feedback`]
+              : [],
+        },
         page("SettingsAbout", "info.circle", gt`About`),
       ],
     },
