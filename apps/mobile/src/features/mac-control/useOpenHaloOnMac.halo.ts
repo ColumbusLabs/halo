@@ -5,7 +5,7 @@ import { msg } from "gt-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { m } from "../../i18n/messages";
-import { useAppActive } from "../../lib/appState";
+import { useAppForeground } from "../../lib/appState";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { fetchMacAgentStatus, runMacAgentAppAction } from "./macAgentApi.halo";
@@ -41,7 +41,8 @@ export function useOpenHaloOnMac(
   const agentBaseUrl = credentials?.baseUrl;
   const agentToken = credentials?.token;
   const eligible = shouldOfferOpenHaloOnMac({ credentialsState, environmentId, phase });
-  const appActive = useAppActive();
+  // Control Center or a system prompt leaves the app inactive; only the background pauses checks.
+  const appForeground = useAppForeground();
   const [closed, setClosed] = useState(false);
   const available = eligible && closed;
 
@@ -79,7 +80,8 @@ export function useOpenHaloOnMac(
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the Mac agent over the network whether Halo is running while the phone cannot reach it.
   useEffect(() => {
-    if (!eligible || !appActive || agentBaseUrl === undefined || agentToken === undefined) return;
+    if (!eligible || !appForeground || agentBaseUrl === undefined || agentToken === undefined)
+      return;
     const stop = watchHaloClosedOnMac({
       readStatus: (signal) =>
         fetchMacAgentStatus({ baseUrl: agentBaseUrl, token: agentToken }, signal),
@@ -89,7 +91,7 @@ export function useOpenHaloOnMac(
       stop();
       setClosed(false);
     };
-  }, [agentBaseUrl, agentToken, appActive, eligible]);
+  }, [agentBaseUrl, agentToken, appForeground, eligible]);
 
   const open = useCallback(async () => {
     if (busyRef.current || !available || !credentials) return;
