@@ -275,6 +275,7 @@ import { useHaloTimelineVisibleTurnItems } from "../../state/timelineVisibleTurn
 import { HaloBottomEdgeScrim, HaloTopEdgeScrim } from "./edgeScrims.halo";
 import { haloComposerOverlayInset } from "./composerOverlayInset.halo";
 import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
+import { haloChatPromptPhase, haloResumeQuietAtom } from "../../state/resumeQuiet.halo";
 import { threadOpens } from "../../state/threadOpens";
 
 export interface ThreadDetailScreenProps {
@@ -1005,11 +1006,15 @@ function ThreadDetailBody(
     setGoalSheetThreadKey(null);
   }
   const goalSheetOpen = goalSheetThreadKey === selectedThreadKey && goalPresentation !== null;
+  const chatPromptConnectionPhase = haloChatPromptPhase(
+    props.connectionStateLabel,
+    useAtomValue(haloResumeQuietAtom),
+  );
   const floatingStatus = ((): FloatingWorkingStatus | null => {
     const connectionStatus = connectionFloatingStatus(
       {
         connectionError: props.connectionError,
-        connectionState: props.connectionStateLabel,
+        connectionState: chatPromptConnectionPhase,
         environmentLabel: props.environmentLabel,
         onReconnect: props.onReconnectEnvironment,
       },
@@ -2374,7 +2379,7 @@ function ThreadDetailBody(
                         <OpenHaloOnMacButton
                           className="pb-1"
                           environmentId={props.environmentId}
-                          phase={props.connectionStateLabel}
+                          phase={chatPromptConnectionPhase}
                         />
                       </View>
                       <ThreadComposer

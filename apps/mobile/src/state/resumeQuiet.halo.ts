@@ -35,6 +35,17 @@ export function haloQuietPhase(
   return quiet && isRoutineReconnect(phase) ? "connected" : phase;
 }
 
+/**
+ * Chat disconnect prompts also quiet `"available"`, because `useRouteConnectionState` falls back
+ * to `"available"` while the runtime loads on launch or resume.
+ */
+export function haloChatPromptPhase(
+  phase: EnvironmentConnectionPhase,
+  quiet: boolean,
+): EnvironmentConnectionPhase {
+  return quiet && phase === "available" ? "connected" : haloQuietPhase(phase, quiet);
+}
+
 /** Whether the status the workspace would show is routine progress, not a failure. */
 export function haloQuietsWorkspaceStatus(state: WorkspaceState): boolean {
   return (

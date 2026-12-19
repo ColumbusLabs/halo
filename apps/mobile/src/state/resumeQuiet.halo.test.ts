@@ -3,8 +3,12 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { shouldOfferOpenHaloOnMac } from "../features/mac-control/openHaloOnMacLogic.halo";
+import type { MacAgentCredentialsState } from "../features/mac-control/macAgentStorage.halo";
+import { connectionFloatingStatus } from "../features/threads/floating-working-status";
 import {
   HALO_RESUME_QUIET_MS,
+  haloChatPromptPhase,
   haloQuietConnectionPhaseAtom,
   haloQuietPhase,
   haloQuietsWorkspaceStatus,
@@ -41,6 +45,168 @@ describe("haloQuietPhase", () => {
       expect(haloQuietPhase(phase, false)).toBe(phase);
     },
   );
+});
+
+describe("haloChatPromptPhase", () => {
+  const macCredentialsState: MacAgentCredentialsState = {
+    status: "ready",
+    credentials: {
+      baseUrl: "https://workstation.tail1234.ts.net/_halo-mac",
+      token: "0123456789abcdef0123456789abcdef",
+      environmentId: ID,
+      source: "auto",
+    },
+    dismissedTokenHashes: [],
+  };
+
+  function chatPrompts(
+    phase: EnvironmentConnectionPhase,
+    quiet: boolean,
+    error: string | null = null,
+  ) {
+    const promptPhase = haloChatPromptPhase(phase, quiet);
+    return {
+      promptPhase,
+      floatingStatus: connectionFloatingStatus({
+        connectionError: error,
+        connectionState: promptPhase,
+        environmentLabel: "Mac",
+        onReconnect: () => {},
+      }),
+      offersOpenHaloOnMac: shouldOfferOpenHaloOnMac({
+        credentialsState: macCredentialsState,
+        environmentId: ID,
+        phase: promptPhase,
+      }),
+    };
+  }
+
+  it.each(["available", "connecting", "reconnecting"] as const)(
+    "hides %s only while quiet",
+    (phase) => {
+      expect(haloChatPromptPhase(phase, true)).toBe("connected");
+      expect(haloChatPromptPhase(phase, false)).toBe(phase);
+    },
+  );
+
+  it.each(["offline", "error", "unsupported", "connected"] as const)(
+    "never changes %s",
+    (phase) => {
+      expect(haloChatPromptPhase(phase, true)).toBe(phase);
+      expect(haloChatPromptPhase(phase, false)).toBe(phase);
+    },
+  );
+
+  it("suppresses launch disconnect prompts while runtime falls back to available or links", () => {
+    using scope = makeRegistry();
+    const quiet = () => scope.registry.get(haloResumeQuietAtom);
+
+    for (const phase of ["available", "connecting", "reconnecting"] as const) {
+      const result = chatPrompts(phase, quiet());
+      expect(result.promptPhase).toBe("connected");
+      expect(result.floatingStatus).toBeNull();
+      expect(result.offersOpenHaloOnMac).toBe(false);
+    }
+  });
+
+  it("stays quiet through successful linking during launch and after the window expires", () => {
+    using scope = makeRegistry();
+    const quiet = () => scope.registry.get(haloResumeQuietAtom);
+
+    expect(chatPrompts("available", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+    vi.advanceTimersByTime(1_000);
+    expect(chatPrompts("connecting", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+    vi.advanceTimersByTime(1_000);
+    expect(chatPrompts("connected", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+
+    vi.advanceTimersByTime(HALO_RESUME_QUIET_MS);
+    expect(quiet()).toBe(false);
+    expect(chatPrompts("connected", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+  });
+
+  it("re-suppresses available and reconnecting prompts on resume from the background", () => {
+    using scope = makeRegistry();
+    const quiet = () => scope.registry.get(haloResumeQuietAtom);
+
+    expect(quiet()).toBe(true);
+    vi.advanceTimersByTime(HALO_RESUME_QUIET_MS);
+    expect(quiet()).toBe(false);
+    expect(chatPrompts("available", quiet())).toMatchObject({
+      floatingStatus: { kind: "connection", label: "Mac is not connected" },
+      offersOpenHaloOnMac: true,
+    });
+
+    scope.registry.update(haloResumeCountAtom, (count) => count + 1);
+    expect(quiet()).toBe(true);
+    expect(chatPrompts("available", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+    expect(chatPrompts("reconnecting", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+  });
+
+  it("recovers normal disconnect prompts when disconnection persists past the quiet window", () => {
+    using scope = makeRegistry();
+    const quiet = () => scope.registry.get(haloResumeQuietAtom);
+
+    expect(quiet()).toBe(true);
+    vi.advanceTimersByTime(HALO_RESUME_QUIET_MS - 1);
+    expect(chatPrompts("available", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+    expect(chatPrompts("reconnecting", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: false,
+    });
+
+    vi.advanceTimersByTime(1);
+    expect(quiet()).toBe(false);
+    expect(chatPrompts("available", quiet())).toMatchObject({
+      floatingStatus: { kind: "connection", label: "Mac is not connected" },
+      offersOpenHaloOnMac: true,
+    });
+    expect(chatPrompts("reconnecting", quiet())).toMatchObject({
+      floatingStatus: null,
+      offersOpenHaloOnMac: true,
+    });
+  });
+
+  it("passes real failures through immediately even during the quiet window", () => {
+    using scope = makeRegistry();
+    expect(scope.registry.get(haloResumeQuietAtom)).toBe(true);
+
+    expect(chatPrompts("error", true, "Timed out")).toMatchObject({
+      promptPhase: "error",
+      floatingStatus: { kind: "connection", label: "Failed to connect to Mac: Timed out" },
+      offersOpenHaloOnMac: true,
+    });
+    expect(chatPrompts("offline", true)).toMatchObject({
+      promptPhase: "offline",
+      floatingStatus: { kind: "connection", label: "You are offline" },
+      offersOpenHaloOnMac: false,
+    });
+    expect(chatPrompts("unsupported", true)).toMatchObject({
+      promptPhase: "unsupported",
+      floatingStatus: { kind: "connection", label: "Client not supported" },
+      offersOpenHaloOnMac: false,
+    });
+  });
 });
 
 describe("haloQuietsWorkspaceStatus", () => {
