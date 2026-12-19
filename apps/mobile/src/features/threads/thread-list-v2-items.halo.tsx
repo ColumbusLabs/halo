@@ -214,7 +214,6 @@ export function HaloCompactThreadRowContent(props: {
   readonly regeneratingTitle: boolean;
   readonly appearance: {
     readonly foregroundClassName: string;
-    readonly mutedForegroundClassName: string;
   };
   readonly tone: { readonly icon: string; readonly text: string };
   readonly woke: boolean;
@@ -246,9 +245,9 @@ export function HaloCompactThreadRowContent(props: {
             phoneDrawer ? "text-lg" : "text-sm",
             selected
               ? selectedThreadRowColors.foregroundClassName
-              : props.recede
-                ? props.appearance.mutedForegroundClassName
-                : props.appearance.foregroundClassName,
+              : props.appearance.foregroundClassName,
+            // Weight marks unread chats; greying read titles left a caught-up list hard to read.
+            !props.recede && "font-t3-medium",
             props.regeneratingTitle && "opacity-55",
           )}
           numberOfLines={1}

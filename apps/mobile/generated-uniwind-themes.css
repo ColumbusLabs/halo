@@ -175,8 +175,8 @@
       --color-thread-canvas: #191919;
       --color-thread-selected: #262626;
       --color-thread-selected-foreground: #ececec;
-      --color-thread-selected-foreground-muted: #9d9d9d;
-      --color-thread-hover: #1d1d1d;
+      --color-thread-selected-foreground-muted: #b4b4b4;
+      --color-thread-hover: #222222;
       --color-row-hover: #262626;
       --color-composer-panel: rgba(25, 25, 25, 0.92);
       --color-composer-surface: rgba(38, 38, 38, 0.9);
@@ -217,7 +217,7 @@
       --color-update-foreground: #51a2ff;
       --color-input: #212121;
       --color-input-border: #323234;
-      --color-sidebar-search: #1e1e1e;
+      --color-sidebar-search: #242424;
       --color-placeholder: #949494;
       --color-icon: #ececec;
       --color-icon-muted: #949494;
@@ -246,10 +246,10 @@
       --color-user-bubble-foreground-muted: rgba(236, 236, 236, 0.78);
       --color-user-bubble-skill-foreground: #5281f3;
       --color-backdrop: rgba(0, 0, 0, 0.48);
-      --color-drawer: #141414;
+      --color-drawer: #191919;
       --color-drawer-foreground: #ececec;
-      --color-drawer-foreground-muted: #9d9d9d;
-      --color-drawer-border: #262626;
+      --color-drawer-foreground-muted: #b4b4b4;
+      --color-drawer-border: #2c2c2e;
       --color-drawer-shadow: rgba(0, 0, 0, 0.32);
       --color-dot-separator: rgba(148, 148, 148, 0.35);
       --color-wordmark: #ececec;

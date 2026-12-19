@@ -80,7 +80,7 @@ export function HaloPhoneTabBar(props?: {
             <SymbolView
               name={icon}
               size={21}
-              tintColorClassName={active ? "accent-foreground" : "accent-foreground-muted"}
+              tintColorClassName={active ? "accent-foreground" : "accent-drawer-foreground-muted"}
             />
           </HaloAnimatedTabButton>
         );

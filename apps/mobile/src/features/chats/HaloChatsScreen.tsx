@@ -255,7 +255,10 @@ export function HaloChatsScreen() {
               }}
               className="h-full flex-1 flex-row items-center gap-2 pr-2 active:opacity-60"
             >
-              <Text className="min-w-0 flex-1 text-[17px] text-foreground-muted" numberOfLines={1}>
+              <Text
+                className="min-w-0 flex-1 text-[17px] text-drawer-foreground-muted"
+                numberOfLines={1}
+              >
                 {lastProject ? gt`New chat in ${{ project: lastProject.title }}` : gt`New chat`}
               </Text>
               <View className="h-9 w-9 items-center justify-center rounded-full bg-subtle">
