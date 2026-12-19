@@ -125,7 +125,7 @@ export function extractStandaloneKeyPrefix(key: string): string | null {
   return match?.[1] ?? null;
 }
 
-export function scopeCursorKey(
+function scopeCursorKey(
   scope: Pick<ConnectedStandaloneScope, "host" | "accountId" | "scope">,
 ): string {
   const normalized = scope.scope.toLowerCase();
@@ -156,7 +156,7 @@ function toIssueError(operation: string): (error: IssueTrackerError) => IssueErr
 const unsupported = (operation: string, what: string) =>
   new IssueOperationError({ operation, detail: `This tracker does not support ${what}.` });
 
-export function toIssueDetail(
+function toIssueDetail(
   target: Pick<
     ConnectedStandaloneTarget,
     "projectId" | "tracker" | "host" | "scope" | "writable" | "standaloneApi"
