@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { IssuesPage } from "../components/issue/IssuesPage";
+import { HaloLinearIssuesPage } from "../components/issue/HaloLinearIssuesPage.halo";
 import { issuesSearchFromUrl } from "../components/issue/issuesSearch.logic";
 
 export const Route = createFileRoute("/_chat/issues")({
   validateSearch: issuesSearchFromUrl,
-  component: IssuesPage,
+  component: HaloLinearIssuesPage,
 });

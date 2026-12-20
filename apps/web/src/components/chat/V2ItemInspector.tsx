@@ -40,6 +40,7 @@ import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPa
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ShellCommandBlock } from "./ShellCommandBlock";
+import { HaloToolOutputCopyButton } from "./HaloCopyActions.halo";
 import type { TurnItemSource } from "./timelineRowContext";
 import {
   fileChangeInspectorPaths,
@@ -231,7 +232,12 @@ export function TurnItemDetailStatus(props: {
 
 function ToolOutput(props: ToolOutputState) {
   return props.output ? (
-    <StructuredValue value={props.output} highlightJson />
+    <div className="group/tool-output relative">
+      <div className="absolute top-0 right-0 z-10 opacity-0 transition-opacity group-hover/tool-output:opacity-100 group-focus-within/tool-output:opacity-100 pointer-coarse:opacity-100">
+        <HaloToolOutputCopyButton text={props.output} />
+      </div>
+      <StructuredValue value={props.output} highlightJson />
+    </div>
   ) : props.pending ? (
     <div className="text-muted-foreground italic">
       <T>Loading output…</T>

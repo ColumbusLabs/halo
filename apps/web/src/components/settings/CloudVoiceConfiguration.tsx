@@ -3,6 +3,10 @@ import { cloudSpeechDisclosure } from "@t3tools/shared/speechCopy";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
   configuredSecretSources,
   secretRequestReference,
 } from "@t3tools/client-runtime/secret-request";
@@ -16,6 +20,7 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   CloudSpeechApiKey,
+  CloudSpeechError,
   DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
   CLOUD_SPEECH_LABELS,
   CLOUD_SPEECH_PROVIDER_NAMES,
@@ -43,7 +48,9 @@ import {
   useAudioChoice,
 } from "../../speech/voiceConsent";
 import type { EnvironmentPresentation } from "../../state/environments";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { CatalogCombobox } from "./CatalogCombobox";
 import {
@@ -57,6 +64,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Switch } from "../ui/switch";
 import { HaloGeminiUnavailable } from "./HaloGeminiUnavailable.halo";
 import { OpenRouterSignIn } from "./OpenRouterSignIn";
 import { SecretInput } from "./SecretInput";
@@ -78,6 +86,7 @@ export function useCloudRead<A, E>(
   return [useAtomValue(current.atom), useAtomRefresh(current.atom)] as const;
 }
 const isApiKey = Schema.is(CloudSpeechApiKey);
+const isCloudSpeechError = Schema.is(CloudSpeechError);
 type CloudDestination = Extract<VoiceTranscriptionDestination, { kind: "cloud" }>;
 
 /** Chooses the OpenRouter model dictation transcribes with. */
@@ -196,7 +205,21 @@ export function CloudVoiceConfiguration({
       : undefined;
   const [remove, setRemove] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savingSmartCleanup, setSavingSmartCleanup] = useState(false);
   const [error, setError] = useState("");
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "server settings update",
+    reportFailure: false,
+  });
+  const savedSmartCleanup = environment.serverConfig?.settings?.haloGeminiSmartCleanup === true;
+  const [smartCleanupDraft, setSmartCleanupDraft] = useState<{
+    readonly base: boolean;
+    readonly value: boolean;
+  } | null>(null);
+  const smartCleanup =
+    smartCleanupDraft !== null && smartCleanupDraft.base === savedSmartCleanup
+      ? smartCleanupDraft.value
+      : savedSmartCleanup;
   const saved = AsyncResult.isSuccess(presence) ? presence.value?.[provider] : undefined;
   const existing = environment.serverConfig?.settings?.cloudSpeechCredentials?.[provider];
   const sources =
@@ -238,9 +261,58 @@ export function CloudVoiceConfiguration({
           environmentId: id,
           model: currentModel ?? DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
         }
-      : { kind: "cloud", provider: provider as "openai" | "xai", environmentId: id };
+      : {
+          kind: "cloud",
+          provider: provider as "openai" | "xai" | "elevenlabs" | "gemini",
+          environmentId: id,
+        };
   const enable = () => chooseAudioDestination(destination());
   const canSubmit = routed ? keyReady && (!active || keyChanged) : credential !== undefined;
+
+  const setGeminiSmartCleanup = async (next: boolean) => {
+    if (!connected || !canManage || busy || savingSmartCleanup) return;
+    setError("");
+    const entry = { base: savedSmartCleanup, value: next };
+    setSmartCleanupDraft(entry);
+    setSavingSmartCleanup(true);
+    const result = await updateSettings({
+      environmentId: id,
+      input: { patch: { haloGeminiSmartCleanup: next } },
+    });
+    setSavingSmartCleanup(false);
+    if (result._tag === "Failure") {
+      setSmartCleanupDraft((current) => (current === entry ? null : current));
+      if (!isAtomCommandInterrupted(result)) {
+        const failure = squashAtomCommandFailure(result);
+        setError(
+          failure instanceof Error && failure.message
+            ? failure.message
+            : gt`Couldn’t save this change. Check your connection and try again.`,
+        );
+      }
+    }
+  };
+
+  const formatSaveKeyError = (cause: unknown, savingValue: SettingsSecretValue | null) => {
+    if (isCloudSpeechError(cause)) {
+      if (cause.provider === "gemini") {
+        if (cause.reason === "rejected-key") {
+          return gt`Google rejected this key. Check that you copied all of it.`;
+        }
+        if (cause.reason === "model-unavailable") {
+          return gt`This key can’t use ${{ model: "Gemini Transcribe" }}. Check its project in Google AI Studio.`;
+        }
+        if (cause.reason === "unavailable") {
+          return gt`Couldn’t reach Google to verify this API key. Check your connection and try again.`;
+        }
+      }
+      return cause.message;
+    }
+    if (provider === "gemini" && savingValue !== null) {
+      return gt`Couldn’t verify this Gemini API key. Check that you copied all of it, that Gemini Transcribe is enabled for its project, and that your server can reach Google.`;
+    }
+    return gt`Couldn’t save this change. Check your connection and try again.`;
+  };
 
   const saveKey = async (value: SettingsSecretValue | null, thenEnable: boolean) => {
     if (!connected || !canManage || busy) return;
@@ -252,8 +324,8 @@ export function CloudVoiceConfiguration({
       refresh();
       commit?.();
       close();
-    } catch {
-      setError(gt`Couldn’t save this change. Check your connection and try again.`);
+    } catch (cause) {
+      setError(formatSaveKeyError(cause, value));
     }
     setBusy(false);
   };
@@ -423,16 +495,34 @@ export function CloudVoiceConfiguration({
                 </form>
               </div>
             ) : editingKey ? (
-              <form
-                id={formId}
-                className="grid gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  submit();
-                }}
-              >
-                {keyField}
-              </form>
+              <div className="grid gap-4">
+                <form
+                  id={formId}
+                  className="grid gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    submit();
+                  }}
+                >
+                  {keyField}
+                </form>
+                {provider === "gemini" && canManage ? (
+                  <div className="flex items-start justify-between gap-3 border-t border-border/70 pt-3">
+                    <div className="grid gap-0.5">
+                      <Label htmlFor="voice-gemini-smart-cleanup">{gt`Smart cleanup`}</Label>
+                      <p className="text-xs text-muted-foreground">
+                        {gt`Removes filler words and applies spoken corrections. It may also act on phrases like “delete the last sentence.”`}
+                      </p>
+                    </div>
+                    <Switch
+                      id="voice-gemini-smart-cleanup"
+                      checked={smartCleanup}
+                      disabled={busy || savingSmartCleanup}
+                      onCheckedChange={(checked) => void setGeminiSmartCleanup(checked)}
+                    />
+                  </div>
+                ) : null}
+              </div>
             ) : !saved ? (
               <p>
                 <T>

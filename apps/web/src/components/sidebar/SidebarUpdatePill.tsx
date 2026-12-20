@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { type DesktopBridge, type DesktopUpdateState } from "@t3tools/contracts";
-import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
+import { haloDesktopDownloadUrl } from "../../branding";
 import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { getMessages, msg, T, useGT, useMessages } from "gt-react";
@@ -265,7 +265,9 @@ function ManualUpdateNotice({
             </Button>
             <Button
               size="sm"
-              onClick={() => void ensureLocalApi().shell.openExternal(desktopDownloadPage(channel))}
+              onClick={() =>
+                void ensureLocalApi().shell.openExternal(haloDesktopDownloadUrl(channel))
+              }
             >
               <T>Open downloads</T>
             </Button>

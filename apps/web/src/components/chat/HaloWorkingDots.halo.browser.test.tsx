@@ -102,9 +102,10 @@ it("shows moving dots on the thinking row while the model works", async () => {
   await vi.waitFor(() => expect(screen.text()).toContain("Thinking"));
   const dots = screen.dots()!;
   const dotElements = [...dots.querySelectorAll<HTMLElement>("[data-halo-dot]")];
-  expect(dotElements).toHaveLength(3);
+  expect(dotElements).toHaveLength(4);
   expect(screen.brain()).toBeNull();
-  // The row is on screen, so its pause variable lets the dots run.
+  // The dots run only on screen in a focused window, and a test frame may not hold focus.
+  window.dispatchEvent(new Event("focus"));
   await vi.waitFor(() => {
     const style = getComputedStyle(dotElements[0]!);
     expect(style.animationName).toBe("halo-working-dot-0");
@@ -121,8 +122,8 @@ it("moves the dots while a thought is streaming and shows an ellipsis once it is
 
   await using settled = await renderTimeline([userMessage, reasoning("completed")], false);
 
-  // A settled turn folds; opening it lists the finished thought without a brain icon.
-  await settled.getByRole("button", { name: /^Worked for/ }).click();
+  // A settled reasoning-only turn folds as Thought; opening it lists the finished thought without a brain icon.
+  await settled.getByRole("button", { name: /^Thought/ }).click();
   await vi.waitFor(() => expect(settled.ellipsis()).not.toBeNull());
   expect(settled.brain()).toBeNull();
   expect(settled.dots()).toBeNull();
@@ -221,7 +222,7 @@ it("does not render a duplicate Thinking row beneath a live thought with detail,
     [userMessage, reasoning("completed"), activeCommand],
     true,
   );
-  await vi.waitFor(() => expect(withTool.text()).toContain("Running bun"));
+  await vi.waitFor(() => expect(withTool.text()).toContain("Running tests"));
   expect(withTool.text()).toContain("Checking how the header lays out");
-  expect(withTool.text()).toContain("Running bun");
+  expect(withTool.text()).toContain("Running tests");
 });

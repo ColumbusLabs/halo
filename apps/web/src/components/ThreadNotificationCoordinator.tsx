@@ -8,7 +8,13 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
@@ -24,7 +30,7 @@ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings
 import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
-import { environmentThreadShells } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -73,6 +79,44 @@ interface WatchedEnvironment {
   readonly gate: ReturnType<typeof createThreadNotificationGate<ThreadId>>;
 }
 
+interface HaloMacNotificationBridge {
+  readonly showMacNotification?: (input: {
+    readonly tag: string;
+    readonly title: string;
+    readonly body: string;
+    readonly environmentId: string;
+    readonly threadId: string;
+    readonly approvalRequestId?: string | null;
+    readonly approveLabel?: string;
+    readonly denyLabel?: string;
+  }) => Promise<boolean>;
+  readonly closeMacNotification?: (tag: string) => Promise<void>;
+  readonly onMacNotificationEvent?: (
+    listener: (event: HaloMacNotificationEventPayload) => void,
+  ) => () => void;
+}
+
+type HaloMacNotificationEventPayload =
+  | {
+      readonly type: "click";
+      readonly tag: string;
+      readonly environmentId: string;
+      readonly threadId: string;
+    }
+  | {
+      readonly type: "approval";
+      readonly tag: string;
+      readonly environmentId: string;
+      readonly threadId: string;
+      readonly requestId: string;
+      readonly decision: "accept" | "decline";
+    };
+
+function readHaloMacNotificationBridge(): HaloMacNotificationBridge | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (window as { haloDesktopBridge?: HaloMacNotificationBridge }).haloDesktopBridge;
+}
+
 /**
  * Turns thread status transitions in every connected environment into sounds, in-app toasts,
  * and desktop notifications, and keeps the dock badge in step with the unread ones.
@@ -86,8 +130,10 @@ export function startThreadNotifications(
     {
       environmentId: EnvironmentId;
       threadId: ThreadId;
-      notification: Notification;
+      close: () => void;
       visitedAtMs: number;
+      isApproval: boolean;
+      requestId: string | null;
     }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
@@ -101,24 +147,44 @@ export function startThreadNotifications(
   const trackNotification = (
     environmentId: EnvironmentId,
     thread: EnvironmentThreadShell,
-    notification: Notification,
+    close: () => void,
+    options: { readonly isApproval: boolean; readonly requestId: string | null },
   ) => {
     const tag = threadNotificationTag(environmentId, thread.id);
-    pending.get(tag)?.notification.close();
+    pending.get(tag)?.close();
     pending.set(tag, {
       environmentId,
       threadId: thread.id,
-      notification,
+      close,
       visitedAtMs: visitedAtMs(thread),
+      isApproval: options.isApproval,
+      requestId: options.requestId,
     });
     setNotificationBadge(pending.size);
   };
-  // Visits are only recorded while a window is focused, so a later visit means another client read it.
-  const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
-    const tag = threadNotificationTag(environmentId, thread.id);
+  const closePendingTag = (tag: string) => {
     const entry = pending.get(tag);
-    if (entry === undefined || !(visitedAtMs(thread) > entry.visitedAtMs)) return;
-    entry.notification.close();
+    if (entry === undefined) return;
+    entry.close();
+    pending.delete(tag);
+    setNotificationBadge(pending.size);
+  };
+  // Visits are only recorded while a window is focused, so a later visit means another client read it.
+  // Pending approvals also clear once their approval request resolves.
+  const closeVisitedOrResolvedPending = (
+    environmentId: EnvironmentId,
+    state: NotificationState,
+  ) => {
+    const tag = threadNotificationTag(environmentId, state.thread.id);
+    const entry = pending.get(tag);
+    if (entry === undefined) return;
+    const visited = visitedAtMs(state.thread) > entry.visitedAtMs;
+    const approvalResolved =
+      entry.isApproval &&
+      (state.status !== "approval" ||
+        (entry.requestId !== null && state.requestId !== entry.requestId));
+    if (!visited && !approvalResolved) return;
+    entry.close();
     pending.delete(tag);
     setNotificationBadge(pending.size);
   };
@@ -141,11 +207,25 @@ export function startThreadNotifications(
       environmentId?: EnvironmentId;
       threadId?: ThreadId;
     };
+  // Focusing the window or opening a thread clears only that thread's non-approval notification,
+  // preserving unread badges for unvisited threads and active pending approvals.
+  const clearActiveThreadCompletionPending = () => {
+    if (document.visibilityState !== "visible" || !document.hasFocus()) return;
+    const { environmentId, threadId } = activeThread();
+    if (environmentId === undefined || threadId === undefined) return;
+    const tag = threadNotificationTag(environmentId, threadId);
+    const entry = pending.get(tag);
+    if (entry === undefined || entry.isApproval) return;
+    entry.close();
+    pending.delete(tag);
+    setNotificationBadge(pending.size);
+  };
   const closeOpenedThreadToasts = () => {
     const { environmentId, threadId } = activeThread();
     if (environmentId === undefined || threadId === undefined) return;
     const opened = threadKey({ environmentId, threadId });
     closeToasts((key) => key === opened);
+    clearActiveThreadCompletionPending();
   };
   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
   // one whose thread left the live list (archived) cannot be judged, so it closes too.
@@ -167,13 +247,13 @@ export function startThreadNotifications(
     const count = pending.size;
     for (const [tag, entry] of pending) {
       if (!shouldClose(threadKey(entry))) continue;
-      entry.notification.close();
+      entry.close();
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);
   };
   const clearPending = () => {
-    for (const { notification } of pending.values()) notification.close();
+    for (const { close } of pending.values()) close();
     pending.clear();
     setNotificationBadge(0);
   };
@@ -275,37 +355,81 @@ export function startThreadNotifications(
     }
     if (
       !hasDesktopNotifications(mode) ||
-      (document.visibilityState === "visible" && document.hasFocus()) ||
-      typeof Notification === "undefined" ||
-      Notification.permission !== "granted"
+      (document.visibilityState === "visible" && document.hasFocus())
     )
       return;
-    const windows = isWindowsPlatform(navigator.platform);
     const tag = threadNotificationTag(environmentId, thread.id);
-    try {
-      const notification = new Notification(title, {
-        body,
-        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
-        // trackNotification closes the thread's previous one instead.
-        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
-        silent: true,
-        // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && windows,
-      });
-      trackNotification(environmentId, thread, notification);
-      notification.addEventListener("click", () => {
-        notification.close();
-        if (revealThreadPopout(threadRef)) return;
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        void router.navigate({
-          to: "/$environmentId/$threadId",
-          params: { environmentId, threadId: thread.id },
+    const isApproval = status === "approval";
+    const showBrowserNotification = () => {
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      const windows = isWindowsPlatform(navigator.platform);
+      try {
+        const notification = new Notification(title, {
+          body,
+          // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+          // trackNotification closes the thread's previous one instead.
+          tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
+          silent: true,
+          // Windows drops clicks after a toast moves into Notification Center.
+          requireInteraction: kind === "completion" && windows,
         });
-      });
-    } catch {
-      // Some browsers expose Notification but reject desktop presentation.
+        trackNotification(environmentId, thread, () => notification.close(), {
+          isApproval,
+          requestId: state.requestId,
+        });
+        notification.addEventListener("click", () => {
+          notification.close();
+          if (!isApproval) closePendingTag(tag);
+          if (revealThreadPopout(threadRef)) return;
+          window.focus();
+          void window.desktopBridge?.revealWindow().catch(() => undefined);
+          void router.navigate({
+            to: "/$environmentId/$threadId",
+            params: { environmentId, threadId: thread.id },
+          });
+        });
+      } catch {
+        // Some browsers expose Notification but reject desktop presentation.
+      }
+    };
+
+    const haloBridge = readHaloMacNotificationBridge();
+    if (typeof haloBridge?.showMacNotification === "function") {
+      trackNotification(
+        environmentId,
+        thread,
+        () => {
+          void haloBridge.closeMacNotification?.(tag).catch(() => undefined);
+        },
+        {
+          isApproval,
+          requestId: state.requestId,
+        },
+      );
+      void haloBridge
+        .showMacNotification({
+          tag,
+          title,
+          body,
+          environmentId,
+          threadId: thread.id,
+          approvalRequestId: isApproval ? state.requestId : null,
+          approveLabel: m(msg("Approve")),
+          denyLabel: m(msg("Deny")),
+        })
+        .then((shown) => {
+          if (shown) return;
+          closePendingTag(tag);
+          showBrowserNotification();
+        })
+        .catch(() => {
+          closePendingTag(tag);
+          showBrowserNotification();
+        });
+      return;
     }
+
+    showBrowserNotification();
   };
 
   const observeThreads = (
@@ -376,7 +500,7 @@ export function startThreadNotifications(
       };
       next.set(thread.id, state);
       changed.push([prior, state]);
-      closeVisitedPending(environmentId, thread);
+      closeVisitedOrResolvedPending(environmentId, state);
     }
     entry.reconnecting = false;
     entry.previous = next;
@@ -478,7 +602,7 @@ export function startThreadNotifications(
     const count = pending.size;
     for (const [tag, entry] of pending) {
       if (activeIds.has(entry.environmentId)) continue;
-      entry.notification.close();
+      entry.close();
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);
@@ -496,10 +620,47 @@ export function startThreadNotifications(
     const stops: Array<() => void> = [];
     if (hasDesktopNotifications(nextMode)) {
       const unsubscribeBadgeClear = window.desktopBridge?.onNotificationBadgeClear(clearPending);
-      window.addEventListener("focus", clearPending);
+      const unsubscribeMacEvents = readHaloMacNotificationBridge()?.onMacNotificationEvent?.(
+        (event) => {
+          if (event.type === "click") {
+            const existing = pending.get(event.tag);
+            if (existing && !existing.isApproval) closePendingTag(event.tag);
+            const ref = {
+              environmentId: EnvironmentId.make(event.environmentId),
+              threadId: ThreadId.make(event.threadId),
+            };
+            if (revealThreadPopout(ref)) return;
+            window.focus();
+            void window.desktopBridge?.revealWindow().catch(() => undefined);
+            void router.navigate({
+              to: "/$environmentId/$threadId",
+              params: ref,
+            });
+            return;
+          }
+          if (event.type === "approval") {
+            closePendingTag(event.tag);
+            void runAtomCommand(
+              registry,
+              threadEnvironment.respondToApproval,
+              {
+                environmentId: EnvironmentId.make(event.environmentId),
+                input: {
+                  threadId: ThreadId.make(event.threadId),
+                  requestId: RuntimeRequestId.make(event.requestId),
+                  decision: event.decision,
+                },
+              },
+              { label: "mac notification approval response", reportFailure: false },
+            );
+          }
+        },
+      );
+      window.addEventListener("focus", clearActiveThreadCompletionPending);
       stops.push(() => {
         unsubscribeBadgeClear?.();
-        window.removeEventListener("focus", clearPending);
+        unsubscribeMacEvents?.();
+        window.removeEventListener("focus", clearActiveThreadCompletionPending);
         clearPending();
       });
     }

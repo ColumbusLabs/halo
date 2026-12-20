@@ -15,9 +15,14 @@ import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { resolveHaloDefaultModelSelection } from "./defaultModelPreset.halo";
 import {
   currentHaloPresetStop,
+  defaultModelPresetSelection,
+  describeModelPresetOptions,
+  haloModelAccentColor,
+  haloModelBrandDiffersFromProvider,
   haloPresetModels,
   haloPresetStops,
   modelBrand,
+  modelSupportsPresetRuntime,
   resolveModelPreset,
   suggestedModelPresets,
 } from "./modelPresets.halo";
@@ -133,6 +138,77 @@ describe("haloPresetStops", () => {
     expect(currentHaloPresetStop(list, models, selection("gpt-5"))).toBe("high");
     expect(currentHaloPresetStop(list, models, selection("gpt-mini"))).toBeUndefined();
   });
+  it("prefers the default stop when two stops resolve to the same model and options", () => {
+    const models = modelsOf([provider()]);
+    const list = haloPresetStops({
+      presets: [
+        preset("first", selection("gpt-5", "high")),
+        preset("second", selection("gpt-5"), { isDefault: true }),
+      ],
+      models,
+      runtimeMode: "full-access",
+    });
+    expect(currentHaloPresetStop(list, models, selection("gpt-5", "high"))).toBe("second");
+  });
+
+  it("includes non-default non-reasoning traits in stop effort and omits Standard/Normal", () => {
+    const fastProvider = provider({
+      models: [
+        {
+          slug: "gpt-5",
+          name: "GPT-5",
+          isCustom: false,
+          isDefault: true,
+          capabilities: {
+            optionDescriptors: [
+              effort,
+              { type: "boolean", id: "fastMode", label: "Fast Mode" },
+              {
+                type: "select",
+                id: "serviceTier",
+                label: "Speed",
+                options: [
+                  { id: "standard", label: "Standard", isDefault: true },
+                  { id: "fast", label: "Fast" },
+                ],
+              },
+              {
+                type: "select",
+                id: "contextWindow",
+                label: "Context",
+                options: [
+                  { id: "200k", label: "200K", isDefault: true },
+                  { id: "1m", label: "1M" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const models = modelsOf([fastProvider]);
+    const model = models[0]!;
+    expect(
+      describeModelPresetOptions(
+        model,
+        createModelSelection(codex, "gpt-5", [
+          { id: "reasoningEffort", value: "high" },
+          { id: "fastMode", value: false },
+          { id: "serviceTier", value: "standard" },
+        ]),
+      ),
+    ).toBe("High");
+    expect(
+      describeModelPresetOptions(
+        model,
+        createModelSelection(codex, "gpt-5", [
+          { id: "reasoningEffort", value: "high" },
+          { id: "fastMode", value: true },
+          { id: "contextWindow", value: "1m" },
+        ]),
+      ),
+    ).toBe("High · Fast · 1M");
+  });
 });
 
 describe("suggestedModelPresets", () => {
@@ -143,12 +219,45 @@ describe("suggestedModelPresets", () => {
       ),
     ).toEqual([selection("gpt-5", "high"), selection("gpt-5", "low"), selection("gpt-mini")]);
   });
+
+  it("drops models whose provider does not support the active runtime mode when filtered first", () => {
+    const restricted = provider({
+      instanceId: ProviderInstanceId.make("codex-restricted"),
+      supportedRuntimeModes: ["approval-required"],
+      models: [{ slug: "gpt-locked", name: "GPT Locked", isCustom: false, capabilities: {} }],
+    });
+    const filtered = modelsOf([provider(), restricted]).filter((model) =>
+      modelSupportsPresetRuntime(model, "full-access"),
+    );
+    expect(
+      suggestedModelPresets(selection("gpt-5", "high"), filtered).map(
+        (item) => item.selection.model,
+      ),
+    ).not.toContain("gpt-locked");
+  });
+});
+
+describe("defaultModelPresetSelection", () => {
+  it("seeds the default reasoning option when creating or switching to a reasoning model", () => {
+    const models = modelsOf([provider()]);
+    expect(defaultModelPresetSelection(codex, "gpt-5", models)).toEqual(selection("gpt-5", "high"));
+    expect(defaultModelPresetSelection(codex, "gpt-mini", models)).toEqual(selection("gpt-mini"));
+  });
 });
 
 describe("modelBrand", () => {
   it("prefers the model's family over the provider that serves it", () => {
     expect(modelBrand("gpt-5", "cursor")).toBe("openai");
     expect(modelBrand("auto", "claudeAgent")).toBe("anthropic");
+  });
+
+  it("detects when a model brand differs from its hosting provider and preserves custom accents", () => {
+    expect(haloModelBrandDiffersFromProvider("gpt-5", "cursor")).toBe(true);
+    expect(haloModelBrandDiffersFromProvider("claude-opus-4", "antigravity")).toBe(true);
+    expect(haloModelBrandDiffersFromProvider("gemini-2.5-pro", "antigravity")).toBe(true);
+    expect(haloModelBrandDiffersFromProvider("gpt-5", "codex")).toBe(false);
+    expect(haloModelBrandDiffersFromProvider("claude-opus-4", "claudeAgent")).toBe(false);
+    expect(haloModelAccentColor("deepseek-r1", "opencode", "#ff00aa")).toBe("#ff00aa");
   });
 });
 

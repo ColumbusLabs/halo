@@ -9,9 +9,15 @@ import {
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
 } from "@t3tools/contracts";
+import {
+  HALO_DEFAULT_PROMPT_FONT_SIZE,
+  HALO_SYSTEM_SANS_FONT_STACK,
+  withHaloDefaultSansStack,
+} from "./haloFonts.halo";
 
-export const DEFAULT_SANS_FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+export const DEFAULT_SANS_FONT_STACK = withHaloDefaultSansStack(
+  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif',
+);
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.
 export const DEFAULT_CODE_FONT_STACK =
@@ -101,7 +107,9 @@ export function applyAppearanceFontVariables(
   root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;
   root.style.setProperty(
     "--font-size-prompt",
-    preferences.separate ? `${clampPromptFontSize(preferences.sizePrompt)}px` : "var(--text-sm)",
+    preferences.separate
+      ? `${clampPromptFontSize(preferences.sizePrompt)}px`
+      : HALO_DEFAULT_PROMPT_FONT_SIZE,
   );
   const code = clampCodeFontSize(preferences.sizeCode);
   root.style.setProperty("--font-size-code", `${code}px`);
@@ -283,7 +291,7 @@ export function displayFontFamily(family: string): string {
     .replace(/^(['"])(.*)\1$/, "$2")
     .trim()
     .toLowerCase();
-  if (label === "sf pro") return appearanceFontStack(family, DEFAULT_SANS_FONT_STACK);
+  if (label === "sf pro") return appearanceFontStack(family, HALO_SYSTEM_SANS_FONT_STACK);
   if (label === "sf mono") return DEFAULT_CODE_FONT_STACK;
   return cssFontFamilies(family) ?? "";
 }

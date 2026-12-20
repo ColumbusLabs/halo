@@ -55,6 +55,10 @@ import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
 import { pickCustomFrontend } from "../../window/DesktopFrontendPicker.ts";
+import {
+  HALO_SET_WINDOW_THEME_CHANNEL,
+  persistHaloWindowTheme,
+} from "../../window/haloWindowTheme.halo.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
@@ -156,6 +160,39 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
           ),
       }),
     );
+    const environmentOption = yield* Effect.serviceOption(DesktopEnvironment.DesktopEnvironment);
+    const electronThemeOption = yield* Effect.serviceOption(ElectronTheme.ElectronTheme);
+    const desktopWindowOption = yield* Effect.serviceOption(DesktopWindow.DesktopWindow);
+    if (
+      Option.isSome(environmentOption) &&
+      Option.isSome(electronThemeOption) &&
+      Option.isSome(desktopWindowOption)
+    ) {
+      const environment = environmentOption.value;
+      const electronTheme = electronThemeOption.value;
+      const desktopWindow = desktopWindowOption.value;
+      yield* ipc.handle(
+        DesktopIpc.makeIpcMethod({
+          channel: HALO_SET_WINDOW_THEME_CHANNEL,
+          payload: Schema.Struct({
+            themeSource: DesktopThemeSchema,
+            backgroundColor: Schema.NullOr(Schema.String),
+          }),
+          result: Schema.Void,
+          handler: Effect.fn("desktop.ipc.window.setHaloWindowTheme")(function* (input) {
+            yield* electronTheme.setSource(input.themeSource);
+            const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+            persistHaloWindowTheme({
+              stateDir: environment.stateDir,
+              themeSource: input.themeSource,
+              backgroundColor: input.backgroundColor,
+              shouldUseDarkColors,
+            });
+            yield* desktopWindow.syncAppearance;
+          }),
+        }),
+      );
+    }
   },
 );
 
@@ -419,6 +456,16 @@ export const setTheme = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.setTheme")(function* (theme) {
     const electronTheme = yield* ElectronTheme.ElectronTheme;
     yield* electronTheme.setSource(theme);
+    const environmentOption = yield* Effect.serviceOption(DesktopEnvironment.DesktopEnvironment);
+    if (Option.isSome(environmentOption)) {
+      const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+      persistHaloWindowTheme({
+        stateDir: environmentOption.value.stateDir,
+        themeSource: theme,
+        backgroundColor: null,
+        shouldUseDarkColors,
+      });
+    }
   }),
 });
 

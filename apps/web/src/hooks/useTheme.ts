@@ -37,6 +37,12 @@ type ThemeSnapshot = {
 };
 
 type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
+interface HaloWindowThemeBridge {
+  readonly setWindowTheme?: (input: {
+    readonly themeSource: "light" | "dark" | "system";
+    readonly backgroundColor: string | null;
+  }) => Promise<void>;
+}
 
 const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
@@ -127,6 +133,7 @@ const isDesktopThemeSyncError = Schema.is(DesktopThemeSyncError);
 let listeners: Array<() => void> = [];
 let lastSnapshot: ThemeSnapshot | null = null;
 let lastDesktopTheme: "light" | "dark" | "system" | null = null;
+let lastHaloWindowThemeSignature: string | null = null;
 let lastAppliedTheme: ThemeSnapshot | null = null;
 let loggedThemeReadFailure = false;
 
@@ -282,8 +289,8 @@ function resolveBrowserChromeSurface(): HTMLElement {
   );
 }
 
-export function syncBrowserChromeTheme() {
-  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return;
+export function syncBrowserChromeTheme(): string | null {
+  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return null;
   const rootStyles = getComputedStyle(document.documentElement);
   const themeChromeColor = document.documentElement.dataset.themeId
     ? normalizeThemeColor(rootStyles.getPropertyValue("--app-chrome-background"))
@@ -293,7 +300,7 @@ export function syncBrowserChromeTheme() {
   );
   const fallbackColor = normalizeThemeColor(getComputedStyle(document.body).backgroundColor);
   const backgroundColor = themeChromeColor ?? surfaceColor ?? fallbackColor;
-  if (!backgroundColor) return;
+  if (!backgroundColor) return null;
 
   document.documentElement.style.backgroundColor = backgroundColor;
   document.body.style.backgroundColor = backgroundColor;
@@ -302,11 +309,12 @@ export function syncBrowserChromeTheme() {
   );
   if (themeColorMetas.length === 0) {
     ensureThemeColorMetaTag().setAttribute("content", backgroundColor);
-    return;
+    return backgroundColor;
   }
   for (const element of themeColorMetas) {
     element.setAttribute("content", backgroundColor);
   }
+  return backgroundColor;
 }
 
 function applyTheme(
@@ -319,7 +327,7 @@ function applyTheme(
   }
   const { theme, resolvedTheme, themeHalves } = snapshot;
   if (lastAppliedTheme === snapshot) {
-    syncDesktopTheme(snapshot);
+    syncDesktopTheme(snapshot, syncBrowserChromeTheme());
     return;
   }
 
@@ -329,8 +337,8 @@ function applyTheme(
   applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedTheme), resolvedTheme);
   document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
   lastAppliedTheme = snapshot;
-  syncBrowserChromeTheme();
-  syncDesktopTheme(snapshot);
+  const backgroundColor = syncBrowserChromeTheme();
+  syncDesktopTheme(snapshot, backgroundColor);
   if (suppressTransitions) {
     // Force a reflow so the no-transitions class takes effect before removal
     void document.documentElement.offsetHeight;
@@ -354,15 +362,25 @@ async function syncDesktopThemePreference(
   }
 }
 
-function syncDesktopTheme({
-  theme,
-  followSystem,
-  appearanceMode,
-  themeHalves: halves,
-}: ThemeSnapshot) {
+function syncDesktopTheme(
+  { theme, followSystem, appearanceMode, themeHalves: halves }: ThemeSnapshot,
+  backgroundColor: string | null = null,
+) {
   if (typeof window === "undefined") return;
-  const bridge = window.desktopBridge;
   const desktopTheme = resolveDesktopTheme(theme, followSystem, appearanceMode, halves);
+  const haloBridge = (window as { haloDesktopBridge?: HaloWindowThemeBridge }).haloDesktopBridge;
+  if (typeof haloBridge?.setWindowTheme === "function") {
+    const signature = `${desktopTheme}|${backgroundColor ?? ""}`;
+    if (lastHaloWindowThemeSignature !== signature) {
+      lastHaloWindowThemeSignature = signature;
+      void haloBridge.setWindowTheme({ themeSource: desktopTheme, backgroundColor }).catch(() => {
+        if (lastHaloWindowThemeSignature === signature) {
+          lastHaloWindowThemeSignature = null;
+        }
+      });
+    }
+  }
+  const bridge = window.desktopBridge;
   if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === desktopTheme) {
     return;
   }

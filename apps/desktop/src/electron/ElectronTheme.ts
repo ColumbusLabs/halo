@@ -9,6 +9,7 @@ import * as Scope from "effect/Scope";
 import * as Electron from "electron";
 
 import { watchLinuxColorScheme, type LinuxColorScheme } from "./LinuxColorScheme.ts";
+import { setLiveHaloWindowThemeSource } from "../window/haloWindowTheme.halo.ts";
 
 export class ElectronThemeSetSourceError extends Schema.TaggedError<ElectronThemeSetSourceError>()(
   "ElectronThemeSetSourceError",
@@ -68,6 +69,7 @@ export const makeWith = Effect.fn("ElectronTheme.make")(function* (
       return Effect.try({
         try: () => {
           source = theme;
+          setLiveHaloWindowThemeSource(theme);
           apply();
         },
         catch: (cause) => new ElectronThemeSetSourceError({ source: theme, cause }),

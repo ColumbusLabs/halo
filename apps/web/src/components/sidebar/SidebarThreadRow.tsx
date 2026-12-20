@@ -173,6 +173,10 @@ import {
 } from "./sidebarRowLayout";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import {
+  haloSuppressesRowConnectionStatus,
+  useHaloResumeQuiet,
+} from "../../state/haloResumeQuiet.halo";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
@@ -831,9 +835,15 @@ export function resolveSidebarThreadStatus(
   lastVisitedAt: string | undefined,
   wokeAt: string | null,
   gt: ReturnType<typeof useGT>,
+  quietResume = false,
 ) {
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
-  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const rawStatus = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const status =
+    (rawStatus === "connecting" || rawStatus === "reconnecting") &&
+    haloSuppressesRowConnectionStatus(rawStatus, quietResume)
+      ? resolveThreadListRowStatus({ ...thread, connectionPhase: "connected", lastVisitedAt })
+      : rawStatus;
   const wokeAtDate = wokeAt === null ? null : parseTimestampDate(wokeAt);
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const isWoke =
@@ -1136,11 +1146,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
+  const quietResume = useHaloResumeQuiet(
+    thread.connectionPhase === "connecting" || thread.connectionPhase === "reconnecting",
+  );
   const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
     thread,
     lastVisitedAt,
     props.wokeAt,
     gt,
+    quietResume,
   );
   const shouldRecede = shouldRecedeThreadListRow({
     status,
@@ -1423,11 +1437,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           ? "relative truncate text-muted-foreground"
           : cn(
               titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
-              shouldRecede
-                ? "text-sidebar-foreground/85 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
-                : status === "failed" && !isUnread && !isWoke
-                  ? "text-sidebar-foreground/95"
-                  : "text-sidebar-foreground",
+              "text-sidebar-foreground",
             ),
       )}
       dir={textDirection(thread.title)}

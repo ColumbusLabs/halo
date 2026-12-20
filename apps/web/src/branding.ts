@@ -1,10 +1,14 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
+import type { DesktopAppBranding, DesktopUpdateChannel } from "@t3tools/contracts";
+import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import {
   formatAppDisplayName,
   resolveHostedAppChannelLabel,
   resolveWebAppStageLabel,
 } from "./branding.logic";
 import { haloBaseName } from "./haloBranding.halo";
+import { isHaloApp } from "./i18n/haloProductName.halo";
+
+const HALO_DESKTOP_RELEASES_URL = "https://github.com/ColumbusLabs/halo/releases";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {
@@ -31,6 +35,13 @@ export const APP_DISPLAY_NAME =
   injectedDesktopAppBranding?.displayName ??
   formatAppDisplayName({ baseName: APP_BASE_NAME, stageLabel: APP_STAGE_LABEL });
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
-export const DESKTOP_DOWNLOAD_URL = "https://t3.codes/download";
+export const DESKTOP_DOWNLOAD_URL =
+  APP_BASE_NAME === "Halo" ? HALO_DESKTOP_RELEASES_URL : "https://t3.codes/download";
 // Redirects to the App Store or Google Play to match the phone that opens it.
 export const MOBILE_APP_URL = "https://t3.codes/mobile";
+
+export function haloDesktopDownloadUrl(channel: DesktopUpdateChannel): string {
+  return isHaloApp() || APP_BASE_NAME === "Halo"
+    ? HALO_DESKTOP_RELEASES_URL
+    : desktopDownloadPage(channel);
+}

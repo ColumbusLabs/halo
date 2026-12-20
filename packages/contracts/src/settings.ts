@@ -1525,6 +1525,8 @@ export const ServerSettings = Schema.Struct({
       Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "" }),
     ),
   ),
+  // Halo: enables Gemini Transcribe's smart cleanup mode (default false = verbatim).
+  haloGeminiSmartCleanup: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
   ),
@@ -2344,6 +2346,8 @@ export const ServerSettingsPatch = Schema.Struct({
       gemini: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
+  // Halo: enables Gemini Transcribe's smart cleanup mode.
+  haloGeminiSmartCleanup: Schema.optionalKey(Schema.Boolean),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),

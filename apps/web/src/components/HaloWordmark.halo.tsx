@@ -12,8 +12,12 @@ export function HaloGlyph(props: SVGProps<SVGSVGElement>) {
 }
 
 export function HaloWordmark({ className }: { readonly className?: string }) {
+  const useDefaultSize = !className || /\btext-sm\b/.test(className);
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+    <span
+      data-halo-wordmark={useDefaultSize ? "default" : "sized"}
+      className={cn("inline-flex min-w-0 items-center gap-1.5 leading-none", className)}
+    >
       <HaloGlyph className="size-4 shrink-0" aria-hidden />
       <span className="truncate font-medium tracking-tight">{"Halo"}</span>
     </span>

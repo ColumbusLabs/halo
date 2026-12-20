@@ -1,0 +1,377 @@
+/* Halo web & desktop theme: Instrument Sans, neutral charcoal dark default,
+   corrected typography scale, and calm matte surfaces. Imported right after
+   ./index.css so Halo overrides stay out of upstream stylesheets. */
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_400Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_400Regular_Italic.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_500Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_500Medium_Italic.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_600SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_600SemiBold_Italic.ttf") format("truetype");
+}
+
+/* Map 700 bold onto 600 SemiBold to match Halo's mobile weight hierarchy. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_600SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/halo/fonts/InstrumentSans_600SemiBold_Italic.ttf") format("truetype");
+}
+
+:root {
+  --font-sans:
+    "Instrument Sans", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui,
+    sans-serif;
+  --halo-sidebar-font-size: 0.875rem;
+  --font-size-prompt: 0.9375rem;
+  --workspace-titlebar-scroll-fade-height: 2rem;
+}
+
+/* Default Halo theme drops procedural grain noise for clean matte surfaces. */
+:root:not([data-theme-id]),
+:root[data-theme-id=""],
+:root[data-theme-id="halo-charcoal"] {
+  --surface-grain: none;
+}
+
+/* Calm monochrome Send CTA on default Halo light. */
+:root:not(.dark):is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"]) {
+  --message-action: #27272a;
+  --message-action-foreground: #fcfcfc;
+  --message-action-hover: #3f3f46;
+}
+
+/* Default dark theme IS Halo Charcoal (and legacy halo-charcoal keeps exact parity). */
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"]) {
+  --background: #191919;
+  --app-chrome-background: #191919;
+  --toolbar-background: #191919;
+  --toolbar-foreground: #ececec;
+  --toolbar-border: #2c2c2e;
+  --toolbar-control: #212121;
+  --toolbar-control-foreground: #ececec;
+  --toolbar-control-hover: #262626;
+  --surface-raised: #212121;
+  --card: #212121;
+  --card-foreground: #ececec;
+  --popover: #212121;
+  --popover-foreground: #ececec;
+  --foreground: #ececec;
+  --secondary: #212121;
+  --secondary-foreground: #ececec;
+  --muted: #212121;
+  --muted-foreground: #949494;
+  --placeholder: #949494;
+  --secondary-label: #949494;
+  --icon-muted: #949494;
+  --accent: #262626;
+  --accent-foreground: #ececec;
+  --message-surface: #18202b;
+  --message-foreground: #ececec;
+  --message-action: #ececec;
+  --message-action-foreground: #191919;
+  --message-action-hover: #d8d8d8;
+  --border: #2c2c2e;
+  --input: #323234;
+  --sidebar: #161616;
+  --sidebar-foreground: #ececec;
+  --sidebar-muted-foreground: #b4b4b4;
+  --sidebar-control-surface: #242424;
+  --sidebar-row-hover: #222222;
+  --sidebar-row-active: #262626;
+  --sidebar-row-selected: #262626;
+  --sidebar-border: #262626;
+  --sidebar-stage-fade: #161616;
+  --code-background: #212121;
+  --code-foreground: #ececec;
+  --terminal-background: #191919;
+  --terminal-foreground: #ececec;
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-app-sidebar] {
+  --background: #191919;
+  --foreground: #ececec;
+  --card: #212121;
+  --card-foreground: #ececec;
+  --accent: #262626;
+  --accent-foreground: #ececec;
+  --muted: #212121;
+  --muted-foreground: #949494;
+  --secondary-label: #949494;
+  --border: #2c2c2e;
+  --input: #323234;
+  --sidebar: #161616;
+  --sidebar-foreground: #ececec;
+  --sidebar-muted-foreground: #b4b4b4;
+  --sidebar-control-surface: #242424;
+  --sidebar-row-hover: #222222;
+  --sidebar-row-active: #262626;
+  --sidebar-row-selected: #262626;
+  --sidebar-border: #262626;
+  --sidebar-stage-fade: #161616;
+  border-color: var(--contrast-sidebar-border);
+}
+
+/* Match code block surfaces to --code-background (#212121) on default Halo dark. */
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  :is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock {
+  background-color: var(--code-background);
+  border-color: var(--contrast-border);
+  color: var(--code-foreground);
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  .chat-markdown
+  pre {
+  background-color: var(--code-background);
+  color: var(--code-foreground);
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  :is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock
+  pre {
+  background-color: transparent;
+}
+
+/* Typography scale: 15px/24px full-contrast chat prose above 14px sidebar rows. */
+div.chat-markdown.text-sm {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+div.chat-markdown:not(.user-message-markdown)[class*="text-foreground/[calc(90%"] {
+  color: var(--contrast-foreground);
+}
+
+.chat-markdown strong {
+  font-weight: 600;
+}
+
+:is(.chat-markdown, .composer-tiptap) h1 {
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+:is(.chat-markdown, .composer-tiptap) h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+:is(.chat-markdown, .composer-tiptap) h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+:is(.chat-markdown, .composer-tiptap) h4,
+:is(.chat-markdown, .composer-tiptap) h5,
+:is(.chat-markdown, .composer-tiptap) h6 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Full foreground brightness for read sidebar titles and folder names. */
+[data-app-sidebar]
+  :is(.text-sidebar-foreground\/85, .text-sidebar-foreground\/90, .text-sidebar-foreground\/95) {
+  color: var(--color-sidebar-foreground);
+}
+
+/* Quiet inline code: replace heavy 10% box fill with a whisper-subtle tint. */
+.chat-markdown :not(pre) > code {
+  background: color-mix(in srgb, var(--contrast-foreground) 4%, transparent);
+  color: color-mix(in srgb, var(--contrast-foreground) 92%, var(--background));
+  font-size: 0.88em;
+}
+
+.chat-markdown.user-message-markdown :not(pre) > code {
+  background: color-mix(in srgb, var(--contrast-message-foreground) 6%, transparent);
+  color: var(--contrast-message-foreground);
+}
+
+/* Softer user message bubbles, preserving tight inner corners on grouped turns. */
+[data-user-message-bubble].rounded-2xl {
+  border-radius: 1.1875rem;
+}
+
+[data-user-message-bubble].rounded-tr-md {
+  border-top-right-radius: var(--radius-md);
+}
+
+[data-user-message-bubble].rounded-br-md {
+  border-bottom-right-radius: var(--radius-md);
+}
+
+[data-user-message-bubble].p-3 {
+  padding-inline: 1rem;
+  padding-block: 0.625rem;
+}
+
+/* Borderless fold and working rows in the messages timeline. */
+:is(
+    [data-timeline-row-kind="turn-fold"],
+    [data-timeline-row-kind="attempt-fold"],
+    [data-timeline-row-kind="working"]
+  )
+  > .border-b {
+  border-bottom-width: 0;
+}
+
+/* Soft bottom edge scrim behind the docked composer (skip centered draft hero overlay). */
+[data-chat-composer-overlay="true"].bottom-0::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: -2rem;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--background) 38%, transparent) 1rem,
+    color-mix(in srgb, var(--background) 82%, transparent) 2rem,
+    var(--background) 3.25rem
+  );
+}
+
+/* Single-border matte composer tray: calm recessed shell and glare-free editor card. */
+[data-slot="composer-shell"] {
+  --halo-composer-tray-surface: color-mix(
+    in srgb,
+    var(--chat-composer-glass-surface) 65%,
+    var(--background)
+  );
+}
+
+:root:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: #ffffff;
+  --chat-composer-outline: rgb(0 0 0 / 10%);
+  --chat-composer-highlight: transparent;
+  --halo-composer-tray-surface: #f4f4f5;
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: #212121;
+  --chat-composer-outline: #2c2c2e;
+  --chat-composer-highlight: transparent;
+  --halo-composer-tray-surface: #1b1b1b;
+}
+
+:root:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-slot="composer-shell"]::before,
+:root:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-slot="composer-shell"]
+  [data-slot="composer-host"]::before {
+  background: var(--chat-composer-glass-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Calm monochrome Send CTA: drop colored glow shadow and hover bounce scale. */
+:root:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  button.bg-message-action:not(:focus-visible) {
+  box-shadow: none;
+}
+
+:root:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  button.bg-message-action:hover {
+  scale: 1;
+}
+
+/* Secondary matte surfaces on default Halo dark: SettingsGroup cards and dialogs/popovers. */
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-slot="settings-group"].border {
+  background-color: #212121;
+  border-color: #2c2c2e;
+  box-shadow: none;
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  [data-provider-detail]
+  [data-slot="settings-group"].border {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  .dialog-glass {
+  background: #212121;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: #2c2c2e;
+  box-shadow: 0 20px 48px -20px rgb(0 0 0 / 60%);
+}
+
+:root.dark:is(:not([data-theme-id]), [data-theme-id=""], [data-theme-id="halo-charcoal"])
+  .dropdown-glass {
+  background: #262626;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: #2c2c2e;
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 55%);
+}
+
+/* Optically balance the sidebar wordmark at 15px with tight tracking. */
+[data-halo-wordmark="default"] {
+  font-size: 0.9375rem;
+}
+[data-halo-wordmark="default"] > svg {
+  width: 17px;
+  height: 17px;
+}
+[data-halo-wordmark="default"] > span {
+  letter-spacing: -0.02em;
+}

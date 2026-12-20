@@ -49,6 +49,7 @@ import {
   geminiAudioBody,
   geminiAudioTooLarge,
   readGeminiTranscription,
+  verifyGeminiKey,
 } from "./geminiSpeech.halo.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
 import { alignedWords, mp3Duration, type CharacterAlignment } from "./synthesisTimings.ts";
@@ -307,7 +308,7 @@ export class CloudSpeech extends Context.Service<
     readonly setKey: (
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
-    ) => Effect.Effect<void, ServerSettingsError>;
+    ) => Effect.Effect<void, ServerSettingsError | CloudSpeechError>;
     readonly transcribe: (
       provider: CloudSpeechProvider,
       pcm: Uint8Array,
@@ -797,6 +798,20 @@ export const layer = Layer.effect(
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) {
+      if (provider === "gemini" && key !== null) {
+        if (Redacted.isRedacted(key)) {
+          const rawKey = Redacted.value(key);
+          if (rawKey.trim().length > 0) {
+            yield* verifyGeminiKey(rawKey, execute);
+          }
+        } else {
+          const resolvedKey = yield* resolveKey(
+            key,
+            (reason, cause) => new CloudSpeechError({ provider: "gemini", reason, cause }),
+          );
+          yield* verifyGeminiKey(resolvedKey, execute);
+        }
+      }
       yield* settings.updateSettings({
         cloudSpeechCredentials: {
           [provider]: Redacted.isRedacted(key) ? Redacted.value(key) : (key ?? ""),
@@ -844,10 +859,14 @@ export const layer = Layer.effect(
             byteLength: pcm.byteLength,
             message: "This recording is too long for Gemini. Keep it under about seven minutes.",
           });
+        const geminiSmart =
+          provider === "gemini"
+            ? (options.geminiSmartCleanup ?? (yield* settings.getSettings).haloGeminiSmartCleanup)
+            : false;
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           authorize(provider, key),
           provider === "gemini"
-            ? geminiAudioBody(audio, language)
+            ? geminiAudioBody(audio, language, geminiSmart)
             : provider === "openrouter"
               ? openRouterBody(model!, audio, language)
               : provider === "elevenlabs"

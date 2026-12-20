@@ -13,6 +13,7 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isHaloSettingVisible } from "./haloHiddenSettings.halo";
 import {
   persistClientSettingsUpdate,
   useClientSettings,
@@ -116,13 +117,17 @@ function LabsSettings() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt`Beta`}>
-        <BoringSidebarRow />
-        <ThreadGroupsRow />
-        <ThreadGroupTintRow />
+        {isHaloSettingVisible("boring-sidebar") ? <BoringSidebarRow /> : null}
+        {isHaloSettingVisible("thread-groups") ? <ThreadGroupsRow /> : null}
+        {isHaloSettingVisible("thread-group-tint") ? <ThreadGroupTintRow /> : null}
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        {hasCloudPublicConfig() ? (
+          <GuestLinksRowWithSignIn />
+        ) : isHaloSettingVisible("guest-links") ? (
+          <GuestLinksRow />
+        ) : null}
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />

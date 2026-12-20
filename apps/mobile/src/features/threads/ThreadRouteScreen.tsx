@@ -103,6 +103,7 @@ import {
   resolvePreferredThreadWorktreePath,
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
+import { liveCheckoutStatus } from "./liveCheckoutStatus.halo";
 import { threadCommitPush } from "./threadCommitPush.halo";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
@@ -942,7 +943,7 @@ function ThreadRouteContent(
       : null,
   );
   const canReviewChanges = routeConnectionState === "connected" && canReadThreadFiles;
-  const rootStatus = gitStatus.error === null && !gitStatus.isPending ? gitStatus.data : null;
+  const rootStatus = liveCheckoutStatus(gitStatus);
   const tracksRepositories = (selectedThreadProject?.trackedFolders?.length ?? 0) > 0;
   const checkTrackedRepositories =
     canReviewChanges &&

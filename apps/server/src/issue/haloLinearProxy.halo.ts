@@ -1,0 +1,248 @@
+/**
+ * Authenticated HTTP proxy for Halo's direct Linear issues surface.
+ * Injects the ServerSecretStore Linear token server-side so raw keys never reach the browser.
+ */
+import {
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  IssueTrackerAccountId,
+  IssueTrackerKind,
+} from "@t3tools/contracts";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  HttpClient,
+  HttpClientRequest,
+  HttpMiddleware,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerRespondable,
+  HttpServerResponse,
+} from "effect/http";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import {
+  failEnvironmentAuthInvalid,
+  failEnvironmentInternal,
+  failEnvironmentScopeRequired,
+} from "../auth/http.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { API_MAX_BODY_BYTES } from "../http.ts";
+import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
+import { decodeIssueTrackerCredential, issueTrackerSecretName } from "./IssueTrackerHostLive.ts";
+
+export const HALO_LINEAR_GRAPHQL_PATH = "/api/halo/linear/graphql";
+export const HALO_LINEAR_STATUS_PATH = "/api/halo/linear/status";
+
+const DEFAULT_LINEAR_API_URL = "https://api.linear.app/graphql";
+const LINEAR_KIND = IssueTrackerKind.make("linear");
+const LINEAR_UPSTREAM_TIMEOUT_MS = 25_000;
+
+const NO_STORE_HEADERS = {
+  "cache-control": "private, no-store",
+  "x-content-type-options": "nosniff",
+} as const;
+
+const LinearProxyConfig = Config.all({
+  apiUrl: Config.String("T3CODE_LINEAR_API_URL").pipe(Config.withDefault(DEFAULT_LINEAR_API_URL)),
+});
+
+const HaloLinearGraphqlBody = Schema.Struct({
+  query: Schema.String,
+  variables: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  operationName: Schema.optional(Schema.NullOr(Schema.String)),
+  accountId: Schema.optional(Schema.NullOr(IssueTrackerAccountId)),
+});
+
+const decodeGraphqlBody = Schema.decodeUnknownEffect(HaloLinearGraphqlBody);
+
+/**
+ * True when any operation in the document could be a mutation, since `operationName` can select a
+ * later one. The keyword inside a comment or string also counts, which only asks for more access.
+ */
+export function isGraphqlMutation(query: string): boolean {
+  return /\bmutation\b/u.test(query);
+}
+
+const authenticateRawRouteWithScope = Effect.fnUntraced(function* (
+  scope: typeof AuthOrchestrationReadScope | typeof AuthOrchestrationOperateScope,
+) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+  const session = yield* serverAuth.authenticateHttpRequest(request).pipe(
+    Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+      failEnvironmentAuthInvalid(
+        EnvironmentAuth.serverAuthCredentialReason(error),
+        EnvironmentAuth.serverAuthDpopFailureReason(error),
+        EnvironmentAuth.serverAuthCredentialFailureReason(error),
+      ),
+    ),
+    Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+      failEnvironmentInternal("internal_error", error),
+    ),
+  );
+  if (!session.scopes.includes(scope)) {
+    return yield* failEnvironmentScopeRequired(scope);
+  }
+});
+
+const readTokenForAccount = Effect.fn("haloLinearProxy.readTokenForAccount")(function* (
+  accountId: IssueTrackerAccountId | null,
+) {
+  const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const stored = yield* secrets.get(issueTrackerSecretName(LINEAR_KIND, accountId));
+  if (Option.isNone(stored)) return null;
+  const token = decodeIssueTrackerCredential(stored.value).token.trim();
+  return token.length > 0 ? token : null;
+});
+
+const resolveStoredLinearToken = Effect.fn("haloLinearProxy.resolveStoredLinearToken")(function* (
+  bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
+  accountId: IssueTrackerAccountId | null | undefined,
+) {
+  if (accountId !== undefined && accountId !== null) {
+    return yield* readTokenForAccount(accountId);
+  }
+  const primary = yield* readTokenForAccount(null);
+  if (primary !== null) return primary;
+
+  const accounts = yield* bindings.listAccounts.pipe(
+    Effect.orElseSucceed(
+      () => [] as ReadonlyArray<{ tracker: IssueTrackerKind; accountId: IssueTrackerAccountId }>,
+    ),
+  );
+  for (const account of accounts) {
+    if (account.tracker !== LINEAR_KIND) continue;
+    const token = yield* readTokenForAccount(account.accountId);
+    if (token !== null) return token;
+  }
+  return null;
+});
+
+const jsonResponse = (body: unknown, status: number) =>
+  HttpServerResponse.jsonUnsafe(body, {
+    status,
+    headers: NO_STORE_HEADERS,
+  });
+
+const makeStatusRoute = (
+  bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
+) =>
+  HttpRouter.add(
+    "GET",
+    HALO_LINEAR_STATUS_PATH,
+    Effect.gen(function* () {
+      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
+      const token = yield* resolveStoredLinearToken(bindings, null).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      return jsonResponse({ connected: token !== null }, 200);
+    }).pipe(
+      Effect.catchTags({
+        EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
+        EnvironmentInternalError: HttpServerRespondable.toResponse,
+        EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
+      }),
+    ),
+  );
+
+const makeGraphqlRoute = (
+  bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
+) =>
+  HttpRouter.add(
+    "POST",
+    HALO_LINEAR_GRAPHQL_PATH,
+    Effect.gen(function* () {
+      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const rawBody = yield* request.json.pipe(Effect.option);
+      if (Option.isNone(rawBody)) {
+        return jsonResponse(
+          { error: "invalid_request", message: "Request body must be valid JSON." },
+          400,
+        );
+      }
+
+      const decoded = yield* decodeGraphqlBody(rawBody.value).pipe(Effect.option);
+      if (Option.isNone(decoded) || decoded.value.query.trim().length === 0) {
+        return jsonResponse(
+          { error: "invalid_request", message: "A non-empty GraphQL query is required." },
+          400,
+        );
+      }
+
+      const { query, variables, operationName, accountId } = decoded.value;
+      if (isGraphqlMutation(query)) {
+        yield* authenticateRawRouteWithScope(AuthOrchestrationOperateScope);
+      }
+
+      const token = yield* resolveStoredLinearToken(bindings, accountId).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
+            reason: cause._tag,
+          }).pipe(Effect.as(null)),
+        ),
+      );
+      if (token === null) {
+        return jsonResponse(
+          { error: "linear_not_connected", message: "Linear is not connected on this server." },
+          404,
+        );
+      }
+
+      const { apiUrl } = yield* Effect.orElseSucceed(LinearProxyConfig, () => ({
+        apiUrl: DEFAULT_LINEAR_API_URL,
+      }));
+      const httpClient = yield* HttpClient.HttpClient;
+      const upstreamRequest = HttpClientRequest.post(apiUrl).pipe(
+        HttpClientRequest.setHeader("authorization", token),
+        HttpClientRequest.bodyJsonUnsafe({
+          query,
+          ...(variables !== undefined ? { variables } : {}),
+          ...(operationName !== undefined && operationName !== null ? { operationName } : {}),
+        }),
+      );
+
+      const upstreamResult = yield* httpClient.execute(upstreamRequest).pipe(
+        Effect.flatMap((response) =>
+          response.text.pipe(Effect.map((text) => ({ status: response.status, text }))),
+        ),
+        Effect.timeoutOption(LINEAR_UPSTREAM_TIMEOUT_MS),
+        Effect.catch((cause) =>
+          Effect.logWarning("Halo Linear proxy upstream request failed", {
+            reason: cause._tag,
+          }).pipe(Effect.as(Option.none())),
+        ),
+      );
+
+      if (Option.isNone(upstreamResult)) {
+        return jsonResponse(
+          { error: "linear_upstream_error", message: "Could not reach Linear." },
+          502,
+        );
+      }
+
+      return HttpServerResponse.text(upstreamResult.value.text, {
+        status: upstreamResult.value.status,
+        contentType: "application/json",
+        headers: NO_STORE_HEADERS,
+      });
+    }).pipe(
+      Effect.catchTags({
+        EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
+        EnvironmentInternalError: HttpServerRespondable.toResponse,
+        EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
+      }),
+      HttpMiddleware.decompression({ maxDecompressedSize: API_MAX_BODY_BYTES }),
+    ),
+  );
+
+export const layer = Layer.unwrap(
+  Effect.gen(function* () {
+    const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
+    return Layer.mergeAll(makeStatusRoute(bindings), makeGraphqlRoute(bindings));
+  }),
+);

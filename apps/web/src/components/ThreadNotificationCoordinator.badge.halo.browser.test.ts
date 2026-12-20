@@ -3,6 +3,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -20,6 +21,7 @@ const state = vi.hoisted(() => ({
   sound: vi.fn(),
   unlock: vi.fn(),
   badge: vi.fn(),
+  respondToApproval: vi.fn(),
   settingsListeners: new Set<() => void>(),
   reply: null as string | null,
 }));
@@ -71,6 +73,16 @@ vi.mock(import("../state/threads"), async (original) => {
       get delegatedUnderParentAtom() {
         return noDelegatedAtom as never;
       },
+    },
+    threadEnvironment: {
+      ...actual.threadEnvironment,
+      respondToApproval: {
+        label: "test:respond-to-approval",
+        run: (_registry: unknown, value: unknown) =>
+          Effect.sync(() => {
+            state.respondToApproval(value);
+          }),
+      } as never,
     },
   };
 });
@@ -539,4 +551,115 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
   );
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent.map(({ options }) => options.body)).toEqual(["Thread completed"]);
+});
+
+it("keeps unvisited thread badges and active pending approvals intact across window focus", async () => {
+  await using app = setup();
+  state.shells.set("one", shell({ id: "done-thread" }, { id: "approval-thread" }));
+  app.start();
+  state.shells.set(
+    "one",
+    shell(
+      {
+        id: "done-thread",
+        latestTurn: { turnId: "t1", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+      },
+      { id: "approval-thread", hasPendingApprovals: true, pendingRequestId: "req-1" },
+    ),
+  );
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
+  expect(state.badge).toHaveBeenLastCalledWith(2);
+
+  // Focusing the window on a different thread must NOT wipe unread notifications or badge.
+  focused = true;
+  app.openThread("one", "other-thread");
+  window.dispatchEvent(new Event("focus"));
+  expect(state.badge).toHaveBeenLastCalledWith(2);
+  expect(TestNotification.sent[0]!.close).not.toHaveBeenCalled();
+  expect(TestNotification.sent[1]!.close).not.toHaveBeenCalled();
+
+  // Opening the completed thread while focused clears ONLY that thread's notification.
+  app.openThread("one", "done-thread");
+  expect(TestNotification.sent[0]!.close).toHaveBeenCalled();
+  expect(TestNotification.sent[1]!.close).not.toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Opening the approval thread keeps its badge until the approval itself is resolved.
+  app.openThread("one", "approval-thread");
+  expect(TestNotification.sent[1]!.close).not.toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Resolving the approval clears its notification and badge.
+  state.shells.set(
+    "one",
+    shell(
+      {
+        id: "done-thread",
+        latestTurn: { turnId: "t1", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+      },
+      { id: "approval-thread", hasPendingApprovals: false },
+    ),
+  );
+  expect(TestNotification.sent[1]!.close).toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+});
+
+it("uses macOS main-process actionable approval notifications when haloDesktopBridge is present", async () => {
+  await using app = setup();
+  const macEventListeners = new Set<(event: unknown) => void>();
+  const showMacNotification = vi.fn().mockResolvedValue(true);
+  const closeMacNotification = vi.fn().mockResolvedValue(undefined);
+  (window as { haloDesktopBridge?: unknown }).haloDesktopBridge = {
+    showMacNotification,
+    closeMacNotification,
+    onMacNotificationEvent: (listener: (event: unknown) => void) => {
+      macEventListeners.add(listener);
+      return () => {
+        macEventListeners.delete(listener);
+      };
+    },
+  };
+  try {
+    app.start();
+    state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-42" }));
+    await vi.waitFor(() => expect(showMacNotification).toHaveBeenCalledTimes(1));
+    expect(TestNotification.sent).toHaveLength(0);
+    expect(state.badge).toHaveBeenLastCalledWith(1);
+    const call = showMacNotification.mock.calls[0]![0];
+    expect(call).toMatchObject({
+      title: "Test thread",
+      body: "Approval needed",
+      environmentId: "one",
+      threadId: "thread",
+      approvalRequestId: "req-42",
+      approveLabel: "Approve",
+      denyLabel: "Deny",
+    });
+
+    // Clicking Approve routes the decision back and clears the badge.
+    for (const listener of macEventListeners) {
+      listener({
+        type: "approval",
+        tag: call.tag,
+        environmentId: "one",
+        threadId: "thread",
+        requestId: "req-42",
+        decision: "accept",
+      });
+    }
+    expect(state.badge).toHaveBeenLastCalledWith(0);
+    expect(closeMacNotification).toHaveBeenCalledWith(call.tag);
+    await vi.waitFor(() =>
+      expect(state.respondToApproval).toHaveBeenCalledWith({
+        environmentId: EnvironmentId.make("one"),
+        input: {
+          threadId: "thread",
+          requestId: "req-42",
+          decision: "accept",
+        },
+      }),
+    );
+  } finally {
+    delete (window as { haloDesktopBridge?: unknown }).haloDesktopBridge;
+  }
 });
