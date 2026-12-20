@@ -292,6 +292,14 @@ vi.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("expo/fetch", () => ({}));
 vi.mock("react-native-svg", () => ({}));
+vi.mock("../features/threads/PullNewChatOverlay.halo", () => ({
+  HaloPullNewChatOverlay: () => null,
+}));
+vi.mock("../features/threads/feedGestures.halo", () => ({
+  HaloFeedGesturesProvider: ({ children }: { children?: ReactNode }) => children,
+  HaloFeedGesturesScrollView: () => null,
+  useHaloFeedGestures: () => ({ overscroll: { value: 0 }, controller: null }),
+}));
 vi.mock("uniwind", () => ({}));
 vi.mock("../components/ui/Dialog", () => ({}));
 vi.mock("../components/ui/Sheet", () => ({
