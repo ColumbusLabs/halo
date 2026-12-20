@@ -24,6 +24,7 @@ import {
   type ScheduledTaskSetEnabledInput,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
+  buildFixedTimeSchedule,
   managedPolicyDeniedMessage,
   scheduledTaskEffectiveSendMode,
   scheduledTaskThreadMode,
@@ -73,9 +74,9 @@ import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2Pe
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   currentFixedTimeSlot,
-  isMissedFixedTimeRun,
   isSameSchedule,
   nextScheduledRunAt,
+  resolveDueFixedTimeSlot,
 } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -1869,9 +1870,7 @@ export const layer = Layer.effect(
           ({ task, dueAt }) =>
             Effect.suspend(() => {
               // A missed slot does not skip a later one the server is back in time for.
-              const slot = isMissedFixedTimeRun(task.schedule, dueAt, now)
-                ? currentFixedTimeSlot(task.schedule, now)
-                : dueAt;
+              const slot = resolveDueFixedTimeSlot(task.schedule, dueAt, now);
               return slot === null
                 ? rescheduleMissedRun(
                     task,
@@ -2052,6 +2051,7 @@ export const layer = Layer.effect(
         Effect.map((tasks) => ({
           tasks,
           timeZone: DateTime.zoneToString(DateTime.zoneMakeLocal()),
+          supportsFixedTimes: true,
         })),
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
       );
@@ -2217,7 +2217,12 @@ export const layer = Layer.effect(
             }
           : input.schedule.type === "once"
             ? { type: "once", runAt: iso(DateTime.makeUnsafe(input.schedule.runAt)) }
-            : input.schedule;
+            : input.schedule.type === "fixed_times"
+              ? (buildFixedTimeSchedule(input.schedule.timesOfDay, input.schedule.weekdays) ??
+                (yield* taskError("Fixed times schedule must contain valid times.", {
+                  taskId: id,
+                })))
+              : input.schedule;
       const scheduleUnchanged =
         existingTask !== null &&
         existingTask.enabled === enabled &&

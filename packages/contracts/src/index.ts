@@ -34,6 +34,7 @@ export * from "./haloMacAgent.halo.ts";
 export * from "./haloPush.halo.ts";
 export * from "./haloModelPresets.halo.ts";
 export * from "./haloLatestReply.halo.ts";
+export * from "./fixedTimes.halo.ts";
 export * from "./managedPolicy.ts";
 export * from "./agentTools.ts";
 export * from "./git.ts";

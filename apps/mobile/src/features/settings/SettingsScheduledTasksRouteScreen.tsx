@@ -20,6 +20,7 @@ import type {
 import {
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
+  normalizeFixedTimesOfDay,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
@@ -84,6 +85,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveNewTaskBranchLabel } from "../threads/new-task-context-presentation";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
+import { HaloFixedTimesRows } from "./HaloFixedTimesControls.halo";
 import { ScheduledTaskPromptField } from "./components/ScheduledTaskPromptField";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -148,7 +150,11 @@ function describeSchedule(
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));
   const zone = scheduleTimeZoneLabel(timeZone, task.nextRunAt);
-  const time = formatTime(task.schedule.timeOfDay);
+  const rawTimes =
+    task.schedule.type === "fixed_times"
+      ? (normalizeFixedTimesOfDay(task.schedule.timesOfDay) ?? task.schedule.timesOfDay)
+      : [task.schedule.timeOfDay];
+  const time = rawTimes.map(formatTime).join(", ");
   return zone === undefined
     ? resolve(msg`${{ days }} at ${{ time }}`)
     : resolve(msg`${{ days }} at ${{ time }} ${{ zone }}`);
@@ -798,13 +804,14 @@ function TaskForm({
     reportFailure: false,
   });
   const submissionPending = useRef(false);
-  const [timePickerOpen, setTimePickerOpen] = useState(false);
+  const [openTimePickerId, setOpenTimePickerId] = useState<string | null>(null);
   const [runAtPicker, setRunAtPicker] = useState<"date" | "time" | null>(null);
   const taskMissing =
     draft.task !== null &&
     tasks.data !== null &&
     !tasks.data.tasks.some((task) => task.id === draft.task?.id);
   const runAtZone = scheduleTimeZoneLabel(tasks.data?.timeZone);
+  const supportsFixedTimes = tasks.data?.supportsFixedTimes === true;
   const environmentUnavailable = !availableTargets.some(
     (target) => target.environmentId === environmentId,
   );
@@ -858,6 +865,13 @@ function TaskForm({
       Dialog.alert(
         gt`Once is not available here`,
         gt`This environment runs an older ${{ product: "T3 Code" }}. Update it to schedule a one-time task, or pick another schedule.`,
+      );
+      return;
+    }
+    if (schedule?.type === "fixed_times" && !supportsFixedTimes) {
+      Dialog.alert(
+        gt`Multiple times are not available here`,
+        gt`This environment does not support multiple fixed times yet. Update it, or keep a single time.`,
       );
       return;
     }
@@ -1221,7 +1235,7 @@ function TaskForm({
               ]}
               selected={draft.schedule.mode}
               onSelect={(mode) => {
-                setTimePickerOpen(false);
+                setOpenTimePickerId(null);
                 setRunAtPicker(null);
                 setDraft((current) => ({
                   ...current,
@@ -1243,49 +1257,27 @@ function TaskForm({
           </View>
           {draft.schedule.mode === "fixed_time" ? (
             <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  runAtZone
-                    ? gt`Time, ${{ time: formatTime(draft.schedule.timeOfDay) }} ${{ zone: runAtZone }}`
-                    : gt`Time, ${{ time: formatTime(draft.schedule.timeOfDay) }}`
+              <HaloFixedTimesRows
+                timeOfDay={draft.schedule.timeOfDay}
+                extraTimesOfDay={draft.schedule.extraTimesOfDay ?? []}
+                runAtZone={runAtZone}
+                supportsFixedTimes={supportsFixedTimes}
+                disabled={saving}
+                openPickerId={openTimePickerId}
+                onOpenPickerIdChange={setOpenTimePickerId}
+                formatTime={formatTime}
+                timePickerValue={timePickerValue}
+                onChange={(next) =>
+                  setDraft((current) => ({
+                    ...current,
+                    schedule: {
+                      ...current.schedule,
+                      timeOfDay: next.timeOfDay,
+                      extraTimesOfDay: next.extraTimesOfDay,
+                    },
+                  }))
                 }
-                onPress={() => setTimePickerOpen((open) => !open)}
-                className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
-              >
-                <Text textRole="body" className="text-foreground">
-                  {gt({ context: "time of day" })`Time`}
-                </Text>
-                <Text
-                  textRole="footnote"
-                  className="min-w-0 flex-1 text-right text-foreground-muted"
-                >
-                  {formatTime(draft.schedule.timeOfDay)}
-                  {runAtZone ? ` ${runAtZone}` : ""}
-                </Text>
-                <SymbolView
-                  name="chevron.right"
-                  size={14}
-                  tintColorClassName="accent-chevron"
-                  type="monochrome"
-                />
-              </Pressable>
-              {timePickerOpen ? (
-                <DateTimePicker
-                  value={timePickerValue(draft.schedule.timeOfDay)}
-                  mode="time"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  onDismiss={() => setTimePickerOpen(false)}
-                  onValueChange={(_, selected) => {
-                    if (Platform.OS === "android") setTimePickerOpen(false);
-                    const timeOfDay = `${String(selected.getHours()).padStart(2, "0")}:${String(selected.getMinutes()).padStart(2, "0")}`;
-                    setDraft((current) => ({
-                      ...current,
-                      schedule: { ...current.schedule, timeOfDay },
-                    }));
-                  }}
-                />
-              ) : null}
+              />
               <SelectRow
                 label={gt({ context: "noun, which days a task repeats on" })`Repeat`}
                 value={repeatLabel(draft.schedule.weekdays, m, locale)}

@@ -1,0 +1,131 @@
+import {
+  ProjectId,
+  ProviderInstanceId,
+  ScheduledTaskId,
+  createFixedTimeDraftRow,
+  removeFixedTimeRow,
+  type ScheduledTask,
+} from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  scheduleDraftErrors,
+  scheduleFromDraft,
+  scheduleLabel,
+  taskToDraft,
+} from "./scheduledTasksSettings.logic";
+
+const baseTask: ScheduledTask = {
+  id: ScheduledTaskId.make("multi-task"),
+  title: "Daily summary",
+  prompt: "Summarize activity",
+  enabled: true,
+  schedule: { type: "fixed_times", timesOfDay: ["07:37", "14:37"] },
+  projectId: ProjectId.make("project"),
+  threadId: null,
+  sendMode: "queue",
+  workspaceStrategy: { type: "root" },
+  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  createdBy: "user",
+  creationSource: "web",
+  createdAt: "2026-07-01T00:00:00.000Z",
+  updatedAt: "2026-07-01T00:00:00.000Z",
+  nextRunAt: "2026-07-01T11:37:00.000Z",
+  lastRunAt: null,
+  lastRunStatus: "never",
+  lastRunError: null,
+  runCount: 0,
+};
+
+describe("web fixed_times draft and labels", () => {
+  it("round-trips multiple times with shared weekdays and collapses duplicates to fixed_time", () => {
+    const draft = taskToDraft({
+      ...baseTask,
+      schedule: {
+        type: "fixed_times",
+        timesOfDay: ["23:00", "05:00", "17:00", "11:00"],
+        weekdays: [1, 2, 3, 4, 5],
+      },
+    });
+    expect(draft.scheduleMode).toBe("fixed");
+    expect(draft.timeOfDay).toBe("05:00");
+    expect(draft.extraTimesOfDay?.map((row) => row.value)).toEqual(["11:00", "17:00", "23:00"]);
+    expect(scheduleFromDraft(draft)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["05:00", "11:00", "17:00", "23:00"],
+      weekdays: [1, 2, 3, 4, 5],
+    });
+
+    // Duplicate times collapse to a single fixed_time schedule.
+    const dupDraft = {
+      ...draft,
+      timeOfDay: "07:37",
+      extraTimesOfDay: [createFixedTimeDraftRow("7:37")],
+    };
+    expect(scheduleFromDraft(dupDraft)).toEqual({
+      type: "fixed_time",
+      timeOfDay: "07:37",
+      weekdays: [1, 2, 3, 4, 5],
+    });
+
+    // Removing down to one row emits fixed_time and keeps minimum one row.
+    const oneLeft = removeFixedTimeRow(dupDraft.timeOfDay, dupDraft.extraTimesOfDay, 1);
+    expect(oneLeft).toEqual({ timeOfDay: "07:37", extraTimesOfDay: [] });
+    expect(removeFixedTimeRow(oneLeft.timeOfDay, oneLeft.extraTimesOfDay, 0)).toEqual(oneLeft);
+  });
+
+  it("blocks incomplete extra rows from saving", () => {
+    const draft = taskToDraft(baseTask);
+    const incomplete = {
+      ...draft,
+      extraTimesOfDay: [createFixedTimeDraftRow("14:37"), createFixedTimeDraftRow("")],
+    };
+    expect(scheduleDraftErrors(incomplete)).toEqual([
+      { title: "Invalid run time", description: "Pick a time for each run." },
+    ]);
+    expect(scheduleFromDraft(incomplete)).toBeNull();
+  });
+
+  it("formats compact summaries of all times with shared weekdays and server time zone", () => {
+    const summerRun = "2026-07-01T11:37:00.000Z";
+    expect(
+      scheduleLabel(
+        { type: "fixed_times", timesOfDay: ["14:37", "07:37"] },
+        "24-hour",
+        "America/New_York",
+        summerRun,
+      ),
+    ).toBe("Daily at 07:37, 14:37 EDT");
+
+    expect(
+      scheduleLabel(
+        { type: "fixed_times", timesOfDay: ["05:00", "11:00", "17:00", "23:00"] },
+        "24-hour",
+        "America/New_York",
+        summerRun,
+      ),
+    ).toBe("Daily at 05:00, 11:00, 17:00, 23:00 EDT");
+
+    expect(
+      scheduleLabel(
+        { type: "fixed_times", timesOfDay: ["07:37", "14:37"], weekdays: [1, 2, 3, 4, 5] },
+        "24-hour",
+        "America/New_York",
+        summerRun,
+      ),
+    ).toBe("Weekdays at 07:37, 14:37 EDT");
+
+    expect(
+      scheduleLabel(
+        { type: "fixed_time", timeOfDay: "06:00", weekdays: [2] },
+        "24-hour",
+        "America/New_York",
+        summerRun,
+        undefined,
+        "en-US",
+      ),
+    ).toBe("Tue at 06:00 EDT");
+  });
+});

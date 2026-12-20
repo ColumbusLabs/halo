@@ -1,4 +1,10 @@
-import { MIN_SCHEDULED_TASK_INTERVAL_MS, type ScheduledTaskSchedule } from "@t3tools/contracts";
+import {
+  isFixedTimeSchedule,
+  MIN_SCHEDULED_TASK_INTERVAL_MS,
+  normalizeFixedTimeOfDay,
+  normalizeFixedTimesOfDay,
+  type ScheduledTaskSchedule,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
@@ -12,6 +18,29 @@ export function parseTimeOfDay(value: string): { hour: number; minute: number } 
 
 function effectiveIntervalMs(everyMs: number): number {
   return Math.max(everyMs, MIN_SCHEDULED_TASK_INTERVAL_MS);
+}
+
+function nextSingleFixedTimeAt(
+  timeOfDay: string,
+  weekdays: ReadonlySet<number> | null,
+  from: DateTime.DateTime,
+): DateTime.DateTime | null {
+  const time = parseTimeOfDay(timeOfDay);
+  if (time === null) return null;
+  const fromWeekday = DateTime.toParts(from).weekDay;
+  for (let offset = -1; offset <= 7; offset += 1) {
+    if (weekdays !== null && !weekdays.has((fromWeekday + offset + 7) % 7)) continue;
+    // Set day and time together so the zone resolves once, for the final wall time: an
+    // intermediate time in a DST gap could shift the weekday, and keeping the offset of
+    // `from` would pick the repeated fall-back hour twice.
+    const candidate = DateTime.mutate(from, (date) => {
+      date.setUTCDate(date.getUTCDate() + offset);
+      date.setUTCHours(time.hour, time.minute, 0, 0);
+    });
+    if (DateTime.toEpochMillis(candidate) <= DateTime.toEpochMillis(from)) continue;
+    return candidate;
+  }
+  return null;
 }
 
 export function nextScheduledRunAt(
@@ -38,30 +67,41 @@ export function nextScheduledRunAt(
     return DateTime.addDuration(from, interval - (elapsed % interval));
   }
 
-  const time = parseTimeOfDay(schedule.timeOfDay);
-  if (time === null) return null;
   const weekdays =
     schedule.weekdays && schedule.weekdays.length > 0 ? new Set(schedule.weekdays) : null;
-  const fromWeekday = DateTime.toParts(from).weekDay;
-  for (let offset = -1; offset <= 7; offset += 1) {
-    if (weekdays !== null && !weekdays.has((fromWeekday + offset + 7) % 7)) continue;
-    // Set day and time together so the zone resolves once, for the final wall time: an
-    // intermediate time in a DST gap could shift the weekday, and keeping the offset of
-    // `from` would pick the repeated fall-back hour twice.
-    const candidate = DateTime.mutate(from, (date) => {
-      date.setUTCDate(date.getUTCDate() + offset);
-      date.setUTCHours(time.hour, time.minute, 0, 0);
-    });
-    if (DateTime.toEpochMillis(candidate) <= DateTime.toEpochMillis(from)) continue;
-    return candidate;
+  if (schedule.type === "fixed_time") {
+    return nextSingleFixedTimeAt(schedule.timeOfDay, weekdays, from);
   }
-  return null;
+
+  const times = normalizeFixedTimesOfDay(schedule.timesOfDay);
+  if (times === null) return null;
+  let earliest: DateTime.DateTime | null = null;
+  let earliestMs = Infinity;
+  for (const timeOfDay of times) {
+    const candidate = nextSingleFixedTimeAt(timeOfDay, weekdays, from);
+    if (candidate === null) continue;
+    const candidateMs = DateTime.toEpochMillis(candidate);
+    if (candidateMs < earliestMs) {
+      earliest = candidate;
+      earliestMs = candidateMs;
+    }
+  }
+  return earliest;
 }
 
 function weekdayKey(weekdays: ReadonlyArray<number> | undefined): string {
   const unique = [...new Set(weekdays ?? [])].toSorted((x, y) => x - y);
   if (unique.length === 0 || unique.length === 7) return "daily";
   return unique.join(",");
+}
+
+function canonicalFixedTimesKey(schedule: ScheduledTaskSchedule): string | null {
+  if (schedule.type === "fixed_time") return normalizeFixedTimeOfDay(schedule.timeOfDay);
+  if (schedule.type === "fixed_times") {
+    const times = normalizeFixedTimesOfDay(schedule.timesOfDay);
+    return times === null ? null : times.join(",");
+  }
+  return null;
 }
 
 export function isSameSchedule(a: ScheduledTaskSchedule, b: ScheduledTaskSchedule): boolean {
@@ -72,15 +112,14 @@ export function isSameSchedule(a: ScheduledTaskSchedule, b: ScheduledTaskSchedul
   }
   if (a.type === "webhook") return b.type === "webhook";
   if (a.type === "once") return b.type === "once" && Date.parse(a.runAt) === Date.parse(b.runAt);
-  if (b.type !== "fixed_time") return false;
-  // Compare parsed times so padded-hour edits do not reschedule pending runs.
-  const aTime = parseTimeOfDay(a.timeOfDay);
-  const bTime = parseTimeOfDay(b.timeOfDay);
+  if (!isFixedTimeSchedule(b)) return false;
+  // Compare canonical times so padded-hour, order, or duplicate edits do not reschedule pending runs.
+  const aTimes = canonicalFixedTimesKey(a);
+  const bTimes = canonicalFixedTimesKey(b);
   return (
-    aTime !== null &&
-    bTime !== null &&
-    aTime.hour === bTime.hour &&
-    aTime.minute === bTime.minute &&
+    aTimes !== null &&
+    bTimes !== null &&
+    aTimes === bTimes &&
     weekdayKey(a.weekdays) === weekdayKey(b.weekdays)
   );
 }
@@ -92,23 +131,50 @@ export function isMissedFixedTimeRun(
   dueAt: DateTime.DateTime,
   now: DateTime.DateTime,
 ): boolean {
-  if (schedule.type !== "fixed_time") return false;
+  if (!isFixedTimeSchedule(schedule)) return false;
   return DateTime.toEpochMillis(now) - DateTime.toEpochMillis(dueAt) > MISSED_FIXED_TIME_GRACE_MS;
 }
 
 /**
- * The fixed-time slot that `now` is no more than the grace period past, if any. A server
+ * The latest fixed-time slot that `now` is no more than the grace period past, if any. A server
  * back after missing one slot can still be on time for a later one.
  */
 export function currentFixedTimeSlot(
   schedule: ScheduledTaskSchedule,
   now: DateTime.DateTime,
 ): DateTime.DateTime | null {
-  if (schedule.type !== "fixed_time") return null;
+  if (!isFixedTimeSchedule(schedule)) return null;
+  const nowMs = DateTime.toEpochMillis(now);
   // The search starts after `from`, so start just before the earliest slot still on time.
-  const slot = nextScheduledRunAt(
-    schedule,
-    DateTime.subtract(now, { milliseconds: MISSED_FIXED_TIME_GRACE_MS + 1 }),
-  );
-  return slot !== null && DateTime.toEpochMillis(slot) <= DateTime.toEpochMillis(now) ? slot : null;
+  let cursor: DateTime.DateTime = DateTime.subtract(now, {
+    milliseconds: MISSED_FIXED_TIME_GRACE_MS + 1,
+  });
+  let latest: DateTime.DateTime | null = null;
+  while (true) {
+    const candidate = nextScheduledRunAt(schedule, cursor);
+    if (candidate === null || DateTime.toEpochMillis(candidate) > nowMs) break;
+    latest = candidate;
+    cursor = candidate;
+  }
+  return latest;
+}
+
+/**
+ * Resolves the slot to fire for a due task at `now`. Single-time schedules keep their due slot
+ * while still within grace; multi-time schedules advance to any later slot already eligible in
+ * the inclusive grace window.
+ */
+export function resolveDueFixedTimeSlot(
+  schedule: ScheduledTaskSchedule,
+  dueAt: DateTime.DateTime,
+  now: DateTime.DateTime,
+): DateTime.DateTime | null {
+  if (isMissedFixedTimeRun(schedule, dueAt, now)) {
+    return currentFixedTimeSlot(schedule, now);
+  }
+  if (schedule.type !== "fixed_times") return dueAt;
+  const latest = currentFixedTimeSlot(schedule, now);
+  return latest !== null && DateTime.toEpochMillis(latest) > DateTime.toEpochMillis(dueAt)
+    ? latest
+    : dueAt;
 }

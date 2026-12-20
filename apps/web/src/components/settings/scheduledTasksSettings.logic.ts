@@ -1,6 +1,15 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { isWebhookDedupeTemplate } from "@t3tools/contracts";
+import {
+  buildFixedTimeSchedule,
+  draftFixedTimes,
+  isFixedTimeSchedule,
+  isWebhookDedupeTemplate,
+  normalizeFixedTimeOfDay,
+  normalizeFixedTimesOfDay,
+  splitFixedScheduleTimes,
+  type FixedTimeDraftRow,
+} from "@t3tools/contracts";
 import {
   EnvironmentId,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
@@ -68,7 +77,11 @@ export function scheduleLabel(
   const weekdays = [...new Set(schedule.weekdays ?? [])]
     .filter((day) => day >= 0 && day <= 6)
     .toSorted((a, b) => a - b);
-  const time = formatTimeOfDay(schedule.timeOfDay, timestampFormat);
+  const rawTimes =
+    schedule.type === "fixed_times"
+      ? (normalizeFixedTimesOfDay(schedule.timesOfDay) ?? schedule.timesOfDay)
+      : [schedule.timeOfDay];
+  const time = rawTimes.map((value) => formatTimeOfDay(value, timestampFormat)).join(", ");
   const zone = scheduleTimeZoneLabel(timeZone, runAt);
   if (weekdays.length === 0 || weekdays.length === 7) {
     return zone === undefined
@@ -130,6 +143,7 @@ export interface DraftState extends WebhookDedupeDraft {
   readonly scheduleMode: ScheduleMode;
   readonly intervalMinutes: string;
   readonly timeOfDay: string;
+  readonly extraTimesOfDay?: ReadonlyArray<FixedTimeDraftRow>;
   /** Local date and time as a `datetime-local` input value, such as 2026-11-02T15:00. */
   readonly runAt: string;
   /** The stored ISO run time, sent back unchanged when the field was not edited. */
@@ -185,8 +199,14 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
       return invalidRunTime(resolve(msg("That time does not exist in your time zone.")));
     return [];
   }
-  if (draft.scheduleMode === "fixed" && !draft.timeOfDay)
-    return invalidRunTime(resolve(msg("Pick a time.")));
+  if (draft.scheduleMode === "fixed") {
+    const times = draftFixedTimes(draft.timeOfDay, draft.extraTimesOfDay);
+    if (times.some((value) => normalizeFixedTimeOfDay(value) === null)) {
+      return invalidRunTime(
+        times.length > 1 ? resolve(msg("Pick a time for each run.")) : resolve(msg("Pick a time.")),
+      );
+    }
+  }
   if (draft.scheduleMode !== "webhook") return [];
   if (parseMaxDeliveryAge(draft.maxDeliveryAgeMinutes) === undefined)
     return [
@@ -310,11 +330,10 @@ export function scheduleFromDraft(
     return { type: "interval", everyMs };
   }
   const selectedEveryDay = draft.weekdays.size === 0 || draft.weekdays.size === 7;
-  return {
-    type: "fixed_time",
-    timeOfDay: draft.timeOfDay,
-    ...(selectedEveryDay ? {} : { weekdays: [...draft.weekdays].toSorted() }),
-  };
+  return buildFixedTimeSchedule(
+    draftFixedTimes(draft.timeOfDay, draft.extraTimesOfDay),
+    selectedEveryDay ? undefined : [...draft.weekdays].toSorted(),
+  );
 }
 
 function workspaceDraft(strategy: ScheduledTask["workspaceStrategy"]) {
@@ -329,8 +348,9 @@ function workspaceDraft(strategy: ScheduledTask["workspaceStrategy"]) {
 export function taskToDraft(task: ScheduledTask): DraftState {
   const schedule = task.schedule;
   const filters = webhookFilterDrafts(schedule.type === "webhook" ? schedule.filters : undefined);
+  const fixedTimes = splitFixedScheduleTimes(schedule);
   const weekdays =
-    schedule.type === "fixed_time" && schedule.weekdays && schedule.weekdays.length > 0
+    isFixedTimeSchedule(schedule) && schedule.weekdays && schedule.weekdays.length > 0
       ? new Set(schedule.weekdays)
       : new Set([0, 1, 2, 3, 4, 5, 6]);
   return {
@@ -338,11 +358,12 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     title: task.title,
     prompt: task.prompt,
     enabled: task.enabled,
-    scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
+    scheduleMode: isFixedTimeSchedule(schedule) ? "fixed" : schedule.type,
     intervalMinutes:
       schedule.type === "interval" ? String(Math.max(1, schedule.everyMs / 60_000)) : "15",
     // A time input shows nothing for an unpadded hour such as 9:05, which agents may save.
-    timeOfDay: schedule.type === "fixed_time" ? schedule.timeOfDay.padStart(5, "0") : "09:00",
+    timeOfDay: fixedTimes.timeOfDay,
+    extraTimesOfDay: fixedTimes.extraTimesOfDay,
     runAt: schedule.type === "once" ? toDateTimeLocalValue(new Date(schedule.runAt)) : "",
     savedRunAt: schedule.type === "once" ? schedule.runAt : "",
     weekdays,

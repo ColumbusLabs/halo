@@ -32,19 +32,31 @@ const ScheduledTaskIntervalSchedule = Schema.Struct({
   everyMs: ScheduledTaskIntervalMs,
 });
 
-const ScheduledTaskFixedTimeSchedule = Schema.Struct({
+const ScheduledTaskWeekdays = Schema.optional(
+  Schema.Array(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 })).annotate({
+      description: "0 is Sunday.",
+    }),
+  ).annotate({
+    description: "Default: every day.",
+  }),
+);
+
+export const ScheduledTaskFixedTimeSchedule = Schema.Struct({
   type: Schema.Literal("fixed_time"),
   timeOfDay: TimeOfDay,
-  weekdays: Schema.optional(
-    Schema.Array(
-      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 })).annotate({
-        description: "0 is Sunday.",
-      }),
-    ).annotate({
-      description: "Default: every day.",
-    }),
-  ),
+  weekdays: ScheduledTaskWeekdays,
 });
+export type ScheduledTaskFixedTimeSchedule = typeof ScheduledTaskFixedTimeSchedule.Type;
+
+export const ScheduledTaskFixedTimesSchedule = Schema.Struct({
+  type: Schema.Literal("fixed_times"),
+  timesOfDay: Schema.Array(TimeOfDay)
+    .check(Schema.isMinLength(1))
+    .annotate({ description: "Local times as HH:MM, such as ['07:37', '14:37']." }),
+  weekdays: ScheduledTaskWeekdays,
+});
+export type ScheduledTaskFixedTimesSchedule = typeof ScheduledTaskFixedTimesSchedule.Type;
 
 const ISO_WITH_OFFSET =
   /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -208,6 +220,7 @@ const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
 export const ScheduledTaskSchedule = Schema.Union([
   ScheduledTaskIntervalSchedule,
   ScheduledTaskFixedTimeSchedule,
+  ScheduledTaskFixedTimesSchedule,
   ScheduledTaskOnceSchedule,
   ScheduledTaskWebhookSchedule,
 ]);
@@ -223,6 +236,7 @@ export const ScheduledTaskUpsertSchedule = Schema.Union([
     }),
   }),
   ScheduledTaskFixedTimeSchedule,
+  ScheduledTaskFixedTimesSchedule,
   ScheduledTaskOnceSchedule,
   ScheduledTaskUpsertWebhookSchedule,
 ]);
@@ -319,6 +333,8 @@ export const ScheduledTaskListResult = Schema.Struct({
   tasks: ForwardCompatibleArray(ScheduledTask),
   /** The server's IANA zone for fixed-time schedules. Absent from older servers. */
   timeZone: Schema.optional(TrimmedNonEmptyString),
+  /** Whether this server accepts multi-time `fixed_times` schedules. Absent from older servers. */
+  supportsFixedTimes: Schema.optional(Schema.Boolean),
 });
 export type ScheduledTaskListResult = typeof ScheduledTaskListResult.Type;
 

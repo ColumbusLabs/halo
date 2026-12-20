@@ -1,5 +1,12 @@
-import { isWebhookDedupeTemplate, scheduledTaskThreadMode } from "@t3tools/contracts";
+import {
+  buildFixedTimeSchedule,
+  draftFixedTimes,
+  isWebhookDedupeTemplate,
+  scheduledTaskThreadMode,
+  splitFixedScheduleTimes,
+} from "@t3tools/contracts";
 import type {
+  FixedTimeDraftRow,
   ModelSelection,
   ProjectId,
   RuntimeMode,
@@ -25,6 +32,7 @@ import {
 export type ScheduleDraft = WebhookDedupeDraft & {
   readonly mode: "fixed_time" | "once" | "interval" | "webhook";
   readonly timeOfDay: string;
+  readonly extraTimesOfDay?: ReadonlyArray<FixedTimeDraftRow>;
   /** ISO time for a one-time run. Empty until the user picks the "Once" mode. */
   readonly runAt: string;
   readonly weekdays: ReadonlyArray<number>;
@@ -39,6 +47,7 @@ export type ScheduleDraft = WebhookDedupeDraft & {
 export const DEFAULT_SCHEDULE: ScheduleDraft = {
   mode: "fixed_time",
   timeOfDay: "09:00",
+  extraTimesOfDay: [],
   runAt: "",
   weekdays: [1, 2, 3, 4, 5],
   intervalMinutes: "15",
@@ -54,13 +63,17 @@ export const DEFAULT_SCHEDULE: ScheduleDraft = {
 export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): ScheduleDraft {
   switch (task.schedule.type) {
     case "fixed_time":
+    case "fixed_times": {
+      const fixedTimes = splitFixedScheduleTimes(task.schedule);
       return {
         ...DEFAULT_SCHEDULE,
-        timeOfDay: task.schedule.timeOfDay,
+        timeOfDay: fixedTimes.timeOfDay,
+        extraTimesOfDay: fixedTimes.extraTimesOfDay,
         weekdays: task.schedule.weekdays?.length
           ? [...new Set(task.schedule.weekdays)].sort((a, b) => a - b)
           : [0, 1, 2, 3, 4, 5, 6],
       };
+    }
     case "once":
       return { ...DEFAULT_SCHEDULE, mode: "once", runAt: task.schedule.runAt };
     case "interval":
@@ -149,17 +162,15 @@ export function scheduleFromDraft(
   }
   const weekdays = [...new Set(draft.weekdays)].sort((a, b) => a - b);
   if (
-    !/^([01]?\d|2[0-3]):[0-5]\d$/.test(draft.timeOfDay) ||
     weekdays.length === 0 ||
     weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
   ) {
     return null;
   }
-  return {
-    type: "fixed_time",
-    timeOfDay: draft.timeOfDay,
-    ...(weekdays.length === 7 ? {} : { weekdays }),
-  };
+  return buildFixedTimeSchedule(
+    draftFixedTimes(draft.timeOfDay, draft.extraTimesOfDay),
+    weekdays.length === 7 ? undefined : weekdays,
+  );
 }
 
 type Workspace = "worktree" | "root" | "existing_worktree";
@@ -196,6 +207,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
       .map((option) => [option.id, option.value]),
     draft.schedule.mode,
     draft.schedule.timeOfDay,
+    (draft.schedule.extraTimesOfDay ?? []).map((row) => row.value),
     draft.schedule.runAt,
     [...draft.schedule.weekdays].sort((a, b) => a - b),
     draft.schedule.intervalMinutes,
