@@ -86,6 +86,8 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import { isHaloApp } from "../../i18n/haloProductName.halo";
+import { HaloUsageLimitsSection } from "./HaloUsageLimitsSection.halo";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -556,11 +558,19 @@ export function UsagePage() {
                     : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (
-              <UsageLimitsSection
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
-                now={limitsNow}
-              />
+              isHaloApp() ? (
+                <HaloUsageLimitsSection
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  hiddenProviders={hiddenProviders}
+                  now={limitsNow}
+                />
+              ) : (
+                <UsageLimitsSection
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  hiddenProviders={hiddenProviders}
+                  now={limitsNow}
+                />
+              )
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (

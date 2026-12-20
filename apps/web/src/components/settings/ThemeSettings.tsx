@@ -63,7 +63,6 @@ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
-  HALO_CHARCOAL_THEME,
 ];
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
@@ -647,19 +646,22 @@ export function ThemeLibrary({
     setIsThemeRemovalOpen(false);
   };
 
-  const baseCardId = getThemeDefinition(theme)?.id ?? null;
-  const lightOwner = themeHalves?.light ?? baseCardId;
-  const darkOwner = themeHalves?.dark ?? baseCardId;
+  // Default Halo dark already is Halo Charcoal, so treat legacy saved "halo-charcoal" as default.
+  const normalizeCardId = (id: string | null): string | null =>
+    id === HALO_CHARCOAL_THEME.id ? null : id;
+  const rawBaseCardId = getThemeDefinition(theme)?.id ?? null;
+  const lightOwner = normalizeCardId(themeHalves?.light ?? rawBaseCardId);
+  const darkOwner = normalizeCardId(themeHalves?.dark ?? rawBaseCardId);
 
   const assignHalf = (appearance: ThemeAppearance, cardId: string | null) => {
     const otherAppearance = appearance === "light" ? "dark" : "light";
     // To restore one default appearance, move the themed base to the opposite explicit half.
-    if (cardId === null && baseCardId !== null) {
+    if (cardId === null && rawBaseCardId !== null) {
       // Read raw before persistTheme clears the mix; unstreamed published halves must not fall back to the
       // base.
-      const otherOwner = readThemeHalvesRaw()[otherAppearance] ?? baseCardId;
+      const otherOwner = normalizeCardId(readThemeHalvesRaw()[otherAppearance] ?? rawBaseCardId);
       if (!persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
-      if (!setThemeHalf(otherAppearance, otherOwner)) {
+      if (otherOwner !== null && !setThemeHalf(otherAppearance, otherOwner)) {
         setTheme(theme);
         notifyThemeSaveFailure();
       }

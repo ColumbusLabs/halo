@@ -15,6 +15,7 @@ import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import { isHaloApp } from "../../i18n/haloProductName.halo";
 import type { MessageResolver } from "../../i18n/messages";
+import { filterHaloVisibleSettingsSearchItems } from "./haloHiddenSettings.halo";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
@@ -354,6 +355,14 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("new thread project provider reasoning effort")],
+  },
+  {
+    id: "model-presets",
+    title: msg("Model presets"),
+    to: "/settings/providers",
+    scope: "environment",
+    providerSettingsOnly: true,
+    searchTerms: [msg("presets models composer rail quick switch favorite default reasoning")],
   },
   {
     id: "fallback-model",
@@ -1890,7 +1899,10 @@ export function useSearchableSetting() {
 export function filterAvailableSettingsSearchItems(
   availability: SettingsSearchAvailability,
 ): ReadonlyArray<SettingsSearchItem> {
-  const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
+  const items: ReadonlyArray<SettingsSearchItem> = filterHaloVisibleSettingsSearchItems(
+    SETTINGS_SEARCH_ITEMS,
+    { hasCloudConfig: availability.hasCloudPublicConfig },
+  );
   return items.filter(
     (item) =>
       (!item.cloudOnly || availability.hasCloudPublicConfig) &&

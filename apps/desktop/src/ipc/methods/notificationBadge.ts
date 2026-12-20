@@ -6,6 +6,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import { SET_NOTIFICATION_BADGE_CHANNEL } from "../channels.ts";
+import { installHaloMacNotifications } from "./haloMacNotifications.halo.ts";
 
 const NotificationBadge = Schema.Struct({
   count: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2_147_483_647 })),
@@ -22,7 +23,7 @@ function applyNotificationBadge(
   { count, image }: typeof NotificationBadge.Type,
 ): void {
   try {
-    if (Electron.BrowserWindow.getFocusedWindow()) count = 0;
+    if (platform !== "darwin" && Electron.BrowserWindow.getFocusedWindow()) count = 0;
     if (platform === "win32") {
       const overlay = count > 0 && image ? Electron.nativeImage.createFromDataURL(image) : null;
       for (const window of Electron.BrowserWindow.getAllWindows()) {
@@ -59,12 +60,21 @@ export const installNotificationBadge = Effect.fn("desktop.ipc.installNotificati
         result: Schema.Void,
         handler: (badge) =>
           Effect.sync(() => {
-            if (badge.count > 0 && Electron.BrowserWindow.getFocusedWindow()) clear();
+            // On macOS, per-thread unread counts and pending approvals persist across window focus.
+            if (
+              platform !== "darwin" &&
+              badge.count > 0 &&
+              Electron.BrowserWindow.getFocusedWindow()
+            )
+              clear();
             else applyNotificationBadge(platform, badge);
           }),
       }),
     );
-    yield* app.on("browser-window-focus", clear);
+    yield* installHaloMacNotifications();
+    if (platform !== "darwin") {
+      yield* app.on("browser-window-focus", clear);
+    }
     yield* app.on("before-quit", clear);
     yield* Effect.addFinalizer(() => Effect.sync(clear));
   },

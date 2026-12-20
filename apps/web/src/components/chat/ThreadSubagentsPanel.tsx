@@ -92,6 +92,12 @@ import {
   toSubagentElapsedInput,
   type PanelSubagentStopTarget,
 } from "./threadSubagentsPanel.logic";
+import { useHaloThreadAgentProjection } from "./haloThreadAgentRoster.halo";
+import {
+  filterHaloAgentRows,
+  HaloThreadSubagentsHeader,
+  useHaloAgentsFilter,
+} from "./HaloThreadSubagentsHeader.halo";
 
 const ROW_CLASS =
   "group/subagent-row relative flex w-full items-center gap-2.5 rounded-md py-1.5 pr-1.5 text-left transition-colors hover:bg-accent/60";
@@ -860,17 +866,23 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     orchestrationEnvironment.stopWorkflow.permissionAtom(environmentId),
   );
   const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const [agentFilter, setAgentFilter] = useHaloAgentsFilter(
+    (currentShell?.runningSubagentCount ?? 0) > 0,
+  );
+  const effectiveProjection = useHaloThreadAgentProjection(threadRef, agentFilter, projection);
 
-  const currentThread = projection?.thread ?? currentShell?.source ?? null;
+  const currentThread = effectiveProjection?.thread ?? currentShell?.source ?? null;
   const overview = deriveThreadSubagentsOverview({
     currentThreadId: threadId,
-    projection,
+    projection: effectiveProjection,
     shells: descendantShells,
     reopenedRemoteTaskIds: reopenedRemoteTasks,
     isThreadHidden: (targetId) => hiddenKeys.has(threadKey({ environmentId, threadId: targetId })),
     childShellsComplete: familyReadState === "settled",
     resolve: m,
   });
+  const visibleRows = filterHaloAgentRows(overview.rows, agentFilter);
+  const activeRowCount = overview.rows.filter((row) => row.subtreeActive).length;
 
   const projectsById = new Map<string, ReturnType<typeof useProjects>[number]>();
   for (const project of allProjects) {
@@ -983,13 +995,27 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         }}
       >
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
+          <HaloThreadSubagentsHeader
+            currentThread={currentThread}
+            providersByInstanceId={providersByInstanceId}
+            filter={agentFilter}
+            onFilterChange={setAgentFilter}
+            activeCount={activeRowCount}
+            totalCount={overview.rows.length}
+          />
           <ScrollArea scrollFade className="min-h-0 flex-1">
             <div className="flex flex-col p-1.5">
-              <ul aria-label={gt`Subagents`} className="m-0 flex list-none flex-col p-0">
-                {overview.rows.map((row) => (
-                  <SubagentRowItem key={row.key} row={row} />
-                ))}
-              </ul>
+              {visibleRows.length === 0 && agentFilter === "active" ? (
+                <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+                  <T>No active subagents.</T>
+                </p>
+              ) : (
+                <ul aria-label={gt`Subagents`} className="m-0 flex list-none flex-col p-0">
+                  {visibleRows.map((row) => (
+                    <SubagentRowItem key={row.key} row={row} />
+                  ))}
+                </ul>
+              )}
               {familyReadState === "failed" ? (
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">

@@ -412,6 +412,12 @@ function SidebarSortableContext({
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+const EMPTY_THREAD_KEYS: readonly string[] = [];
+const EMPTY_SIDEBAR_OUTLINE_SECTIONS: ReadonlyArray<
+  readonly [SidebarSection, readonly EnvironmentThreadShell[]]
+> = [];
+const EMPTY_PINNED_THREADS_BY_GROUP: ReadonlyMap<string, readonly EnvironmentThreadShell[]> =
+  new Map();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
@@ -1546,19 +1552,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     groupOutlinesByGroup,
     toggleGroup,
     orderedThreadKeys: listThreadKeys,
-  } = useSidebarOutlines({
-    sections: [
-      ["pinned", pinnedThreads],
-      ["active", projectFolders === null ? activeThreads : []],
-      ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-      ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-      ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-    ],
-    routeKey: routeRowThreadKey,
-    threadKeys: allOrderedThreadKeys,
-    settledThreads,
-    loadedThreads: threads,
-  });
+  } = useSidebarOutlines(
+    HALO_SIDEBAR
+      ? {
+          sections: EMPTY_SIDEBAR_OUTLINE_SECTIONS,
+          routeKey: null,
+          threadKeys: EMPTY_THREAD_KEYS,
+          settledThreads: EMPTY_THREADS,
+          loadedThreads: EMPTY_THREADS,
+        }
+      : {
+          sections: [
+            ["pinned", pinnedThreads],
+            ["active", projectFolders === null ? activeThreads : []],
+            ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+            ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+            ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+          ],
+          routeKey: routeRowThreadKey,
+          threadKeys: allOrderedThreadKeys,
+          settledThreads,
+          loadedThreads: threads,
+        },
+  );
   // Halo shows no group outlines, so an unpinned group member stays with the other chats.
   const haloPinnedThreads = pinnedThreads.filter((thread) => thread.pinnedAt != null);
   const haloChats = useHaloSidebarChats({
@@ -1590,9 +1606,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadByKey = HALO_SIDEBAR ? haloChats.threadByKey : listThreadByKey;
   // Unpin group also covers pinned members the outline hides (other projects, snoozed, settled),
   // since any of them would bring the group back to Pinned.
-  const pinnedThreadsByGroup = threadGroups(
-    threads.filter((thread) => thread.archivedAt === null && thread.pinnedAt != null),
-  );
+  const pinnedThreadsByGroup = HALO_SIDEBAR
+    ? EMPTY_PINNED_THREADS_BY_GROUP
+    : threadGroups(
+        threads.filter((thread) => thread.archivedAt === null && thread.pinnedAt != null),
+      );
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     outline.section === "pinned"
       ? (pinnedThreadsByGroup.get(outline.group.id) ?? EMPTY_THREADS)

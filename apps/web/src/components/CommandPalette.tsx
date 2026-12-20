@@ -113,6 +113,7 @@ import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
 import { openCodexCloud } from "./chat/CodexCloudLauncher.halo";
+import { isHaloSettingVisible } from "./settings/haloHiddenSettings.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTarget";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -356,6 +357,45 @@ function isRunningCustomFrontend(): boolean {
   return runningCustomFrontend;
 }
 
+function HaloMacMenuActionListener() {
+  const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
+    useHandleNewThread();
+  const serverConfigs = useServerConfigs();
+  const activeThreadKey = activeThread
+    ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
+    : null;
+  const supportsThreadFind = activeThread
+    ? serverConfigs.get(activeThread.environmentId)?.threadFind === true
+    : false;
+  const handleMenuAction = useStableCallback((action: string) => {
+    if (action === "command-palette.toggle") {
+      dispatchCommandPalette({ _tag: "ToggleMode", mode: "command" });
+      return;
+    }
+    if (action === "chat.new") {
+      void startNewThreadFromContext({
+        activeDraftThread,
+        activeThread: activeThread ?? undefined,
+        defaultProjectRef,
+        handleNewThread,
+      }).then((started) => {
+        if (!started) dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
+      });
+      return;
+    }
+    if (action === "chat.find" && activeThreadKey !== null && supportsThreadFind) {
+      openThreadFind(activeThreadKey);
+    }
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to desktop native menu actions while app shell is mounted
+  useEffect(() => {
+    return window.desktopBridge?.onMenuAction?.(handleMenuAction);
+  }, [handleMenuAction]);
+
+  return null;
+}
+
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
   const state = useCommandPaletteStore();
@@ -367,6 +407,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
+      <HaloMacMenuActionListener />
       <ThreadContextDragGhost />
       <CommandDialog
         open={state.open}
@@ -2031,7 +2072,7 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
 
-  if (boringSidebarEnabled !== null) {
+  if (boringSidebarEnabled !== null && isHaloSettingVisible("boring-sidebar")) {
     actionItems.push({
       kind: "action",
       value: "action:toggle-boring-sidebar",
@@ -2083,7 +2124,7 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:issues",
-      searchTerms: ["issues", "issue", "bugs", "tracker", "github", "triage"],
+      searchTerms: ["issues", "issue", "bugs", "tracker", "github", "linear", "triage"],
       title: gt`Open issues`,
       icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
       run: async () => {

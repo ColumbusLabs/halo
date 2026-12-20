@@ -65,6 +65,7 @@ import {
   isRecentThreadSwitcherOpen,
   subscribeToRecentThreadSwitcherOpen,
 } from "./recentThreads/recentThreadVisitsStore";
+import { haloSuppressesRowConnectionStatus } from "../state/haloResumeQuiet.halo";
 
 export function shouldNavigateAfterThreadPark(input: {
   readonly threadKey: string;
@@ -1267,8 +1268,9 @@ export function resolveWorkingStartedAt(
 
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
+  quietResume?: boolean;
 }): ThreadStatusPill | null {
-  const { thread } = input;
+  const { thread, quietResume = false } = input;
 
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
@@ -1298,7 +1300,10 @@ export function resolveThreadStatusPill(input: {
   }
 
   const connectionStatus = resolveThreadConnectionStatus(thread);
-  if (connectionStatus !== null) {
+  if (
+    connectionStatus !== null &&
+    !haloSuppressesRowConnectionStatus(connectionStatus, quietResume)
+  ) {
     return {
       label:
         connectionStatus === "connecting"

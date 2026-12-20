@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
 import { expect, it, vi } from "vite-plus/test";
@@ -274,6 +274,38 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
   await page.getByRole("button", { name: "Close" }).click();
 });
 
+it("seeds initial draft prompt and providerInstanceId and clears draft on send", async () => {
+  actions.send.mockReset().mockResolvedValueOnce(AsyncResult.success({ id: "run-1" }));
+  const onSent = vi.fn();
+  const project = {
+    environmentId: EnvironmentId.make("machine-1"),
+    projectId: ProjectId.make("repo"),
+  };
+  await using _screen = await render(<CodexCloudDialogHost />);
+  openCodexCloud(project, true, {
+    initialPrompt: "Ship this from draft",
+    providerInstanceId: ProviderInstanceId.make("codex-work"),
+    onSent,
+  });
+  const message = page.getByRole("textbox", { name: "Message Codex Cloud" });
+  await expect.element(message).toHaveValue("Ship this from draft");
+  await page.getByRole("button", { name: "Send to Codex Cloud" }).click();
+  await expect.element(page.getByText("Cloud reply")).toBeVisible();
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(actions.send.mock.calls[0]?.[0]).toMatchObject({
+    environmentId: "machine-1",
+    input: {
+      text: "Ship this from draft",
+      target: {
+        type: "new",
+        projectId: "repo",
+        providerInstanceId: "codex-work",
+      },
+    },
+  });
+  await page.getByRole("button", { name: "Close" }).click();
+});
+
 it("keeps the draft across a destination change but requires a new command for the new account", async () => {
   actions.send
     .mockReset()
@@ -354,6 +386,38 @@ it("requires explicit confirmation to interrupt the selected session and keeps a
   expect(actions.archive).toHaveBeenCalledExactlyOnceWith({
     environmentId: "machine-1",
     input: { id: "past", archived: false },
+  });
+  await page.getByRole("button", { name: "Close" }).click();
+});
+
+it("seeds initial draft prompt and providerInstanceId and clears draft on send", async () => {
+  actions.send.mockReset().mockResolvedValueOnce(AsyncResult.success({ id: "run-1" }));
+  const onSent = vi.fn();
+  const project = {
+    environmentId: EnvironmentId.make("machine-1"),
+    projectId: ProjectId.make("repo"),
+  };
+  await using _screen = await render(<CodexCloudDialogHost />);
+  openCodexCloud(project, true, {
+    initialPrompt: "Ship this from draft",
+    providerInstanceId: ProviderInstanceId.make("codex-work"),
+    onSent,
+  });
+  const message = page.getByRole("textbox", { name: "Message Codex Cloud" });
+  await expect.element(message).toHaveValue("Ship this from draft");
+  await page.getByRole("button", { name: "Send to Codex Cloud" }).click();
+  await expect.element(page.getByText("Cloud reply")).toBeVisible();
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(actions.send.mock.calls[0]?.[0]).toMatchObject({
+    environmentId: "machine-1",
+    input: {
+      text: "Ship this from draft",
+      target: {
+        type: "new",
+        projectId: "repo",
+        providerInstanceId: "codex-work",
+      },
+    },
   });
   await page.getByRole("button", { name: "Close" }).click();
 });

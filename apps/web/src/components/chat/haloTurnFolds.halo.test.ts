@@ -275,4 +275,60 @@ describe("Halo turn folds", () => {
     });
     expect(ids(opened)).toContain("task-finished");
   });
+
+  it("labels reasoning-only stretches as Thought and appends edited file counts", () => {
+    const thoughtOnly: TimelineEntry = {
+      id: "thought-1",
+      kind: "work",
+      createdAt: at(1),
+      entry: {
+        id: "thought-1",
+        createdAt: at(1),
+        runId,
+        label: "Thought",
+        detail: "Planning the change",
+        tone: "thinking",
+        itemType: "reasoning",
+        toolLifecycleStatus: "completed",
+      },
+    };
+    const fileEdit = (id: string, files: string[], second: number): TimelineEntry => ({
+      id,
+      kind: "work",
+      createdAt: at(second),
+      entry: {
+        id,
+        createdAt: at(second),
+        runId,
+        label: "Edited file",
+        requestKind: "file-change",
+        changedFiles: files,
+        tone: "tool",
+        itemType: "file_change",
+        toolLifecycleStatus: "completed",
+      },
+    });
+
+    const singleThought = [
+      message("user", "user", 0),
+      thoughtOnly,
+      message("final", "assistant", 6, 6),
+    ];
+    expect(folds(rows(singleThought))).toEqual([["turn-1", "Thought for 6s"]]);
+
+    const mixedStretches = [
+      message("user", "user", 0),
+      thoughtOnly,
+      message("plan", "assistant", 5, 5),
+      fileEdit("edit-1", ["src/a.ts"], 6),
+      message("progress", "assistant", 12, 12),
+      fileEdit("edit-2", ["src/a.ts", "src/b.ts"], 13),
+      message("final", "assistant", 20, 20),
+    ];
+    expect(folds(rows(mixedStretches))).toEqual([
+      ["turn-1", "Thought for 20s"],
+      ["turn-1:reply:plan", "Worked for 7s · changed 1 file"],
+      ["turn-1:reply:progress", "Worked for 8s · changed 2 files"],
+    ]);
+  });
 });

@@ -19,7 +19,11 @@ import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts"
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopState from "./DesktopState.ts";
-import { HALO_DESKTOP_RELEASES_URL } from "../haloDesktopIdentity.halo.ts";
+import {
+  HALO_DARK_WINDOW_BACKGROUND,
+  HALO_DESKTOP_RELEASES_URL,
+  HALO_LIGHT_WINDOW_BACKGROUND,
+} from "../haloDesktopIdentity.halo.ts";
 import { haloAppText } from "../i18n/haloProductName.halo.ts";
 
 const RELEASES_URL = HALO_DESKTOP_RELEASES_URL;
@@ -138,8 +142,8 @@ function buildStartupRecoveryHtml(input: {
         );
   const title = escapeHtml(m(msg("T3 Code could not start")));
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#111;--muted:#666;--line:#ddd;--code:#f4f4f4}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--muted:#999;--line:#333;--code:#111}}
+:root{color-scheme:light dark;--bg:${HALO_LIGHT_WINDOW_BACKGROUND};--fg:#111;--muted:#666;--line:#ddd;--code:#f4f4f4}
+@media (prefers-color-scheme:dark){:root{--bg:${HALO_DARK_WINDOW_BACKGROUND};--fg:#fff;--muted:#999;--line:#333;--code:#111}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg)}
 body{font:13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 h1{font-size:18px;margin:0}p{margin:0}.muted{color:var(--muted)}
@@ -278,7 +282,9 @@ export const listen: Effect.Effect<
           show: false,
           title: m(msg("T3 Code could not start")),
           autoHideMenuBar: true,
-          backgroundColor: shouldUseDarkColors ? "#000000" : "#ffffff",
+          backgroundColor: shouldUseDarkColors
+            ? HALO_DARK_WINDOW_BACKGROUND
+            : HALO_LIGHT_WINDOW_BACKGROUND,
           webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,

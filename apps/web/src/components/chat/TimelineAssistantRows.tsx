@@ -35,6 +35,9 @@ import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./time
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { haloAppText } from "~/i18n/haloProductName.halo";
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { HaloSentMessageCopyBar } from "./HaloCopyActions.halo";
+import { HaloPacedMarkdown, HaloRevealedReplyActions } from "./HaloPacedMarkdown.halo";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -71,7 +74,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             request={ctx.citationRequest}
             listRef={ctx.listRef}
           >
-            <ChatMarkdown
+            <HaloPacedMarkdown
+              revealKey={readAloudId}
               text={messageText}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}
@@ -119,13 +123,20 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           </div>
         ) : null}
         {row.showAssistantMeta ? (
-          <AssistantMessageMeta
+          <HaloRevealedReplyActions
+            revealKey={readAloudId}
+            streaming={Boolean(row.message.streaming)}
+            keepSoftlyVisible
             className="mt-1.5"
-            projectedItem={row.projectedItem}
-            message={row.message}
-            showCopyButton={row.showAssistantCopyButton}
-            copyStreaming={row.assistantCopyStreaming}
-          />
+          >
+            <AssistantMessageMeta
+              projectedItem={row.projectedItem}
+              message={row.message}
+              showCopyButton={row.showAssistantCopyButton}
+              copyStreaming={row.assistantCopyStreaming}
+              alwaysVisible
+            />
+          </HaloRevealedReplyActions>
         ) : null}
       </div>
     </>
@@ -161,7 +172,7 @@ export function SentMessageTimelineRow({
   const ctx = use(TimelineRowCtx);
 
   return (
-    <div className="min-w-0 px-1 py-0.5">
+    <div className="group/sent-message min-w-0 px-1 py-0.5">
       <MessageAuthorHeading>{haloAppText("T3 Code")}</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
@@ -184,6 +195,7 @@ export function SentMessageTimelineRow({
           onImageExpand={ctx.onImageExpand}
         />
       </AssistantCitationSource>
+      <HaloSentMessageCopyBar text={row.text} />
     </div>
   );
 }
@@ -233,7 +245,11 @@ function AssistantForkButton({
         </>
       }
     >
-      <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-pulse")} />
+      <GitForkIcon
+        ref={busy ? observeVisibleAnimation : undefined}
+        style={busy ? { animationPlayState: "var(--visible-animation-state, paused)" } : undefined}
+        className={cn("size-3", busy && "motion-safe:animate-pulse")}
+      />
     </SharedTooltipTrigger>
   );
 }
@@ -243,16 +259,23 @@ export function AssistantMetaTimelineRow({
 }: {
   row: Extract<TimelineRow, { kind: "assistant-meta" }>;
 }) {
+  const ctx = use(TimelineRowCtx);
   return (
     <div className="px-1">
-      <AssistantMessageMeta
-        className="mt-0.5"
-        projectedItem={row.projectedItem}
-        message={row.message}
-        showCopyButton={row.showAssistantCopyButton}
-        copyStreaming={row.assistantCopyStreaming}
+      <HaloRevealedReplyActions
+        revealKey={`${ctx.routeThreadKey}:${row.message.id}`}
+        streaming={Boolean(row.message.streaming)}
         alwaysVisible
-      />
+        className="mt-0.5"
+      >
+        <AssistantMessageMeta
+          projectedItem={row.projectedItem}
+          message={row.message}
+          showCopyButton={row.showAssistantCopyButton}
+          copyStreaming={row.assistantCopyStreaming}
+          alwaysVisible
+        />
+      </HaloRevealedReplyActions>
     </div>
   );
 }

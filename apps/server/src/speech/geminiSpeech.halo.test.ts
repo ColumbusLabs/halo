@@ -26,6 +26,18 @@ const completed = (...content: ReadonlyArray<{ type: string; text?: string }>) =
     steps: [{ type: "user_input" }, { type: "model_output", content }],
   });
 
+const okModelMetadata: typeof fetch = async () =>
+  Response.json({ name: "models/gemini-transcribe-1" });
+
+const saveGeminiKey = (
+  service: CloudSpeech.CloudSpeech["Service"],
+  key = "google-key",
+  upstream: typeof fetch = okModelMetadata,
+) =>
+  service
+    .setKey("gemini", Redacted.make(key))
+    .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+
 const transcribe = (
   service: CloudSpeech.CloudSpeech["Service"],
   upstream: typeof fetch,
@@ -48,7 +60,7 @@ it.effect(
         reason: "missing-key",
       });
       expect(upstream).not.toHaveBeenCalled();
-      yield* service.setKey("gemini", Redacted.make("google-key"));
+      yield* saveGeminiKey(service);
       expect((yield* service.configured()).gemini).toBe(true);
 
       expect(
@@ -85,7 +97,7 @@ it.effect("passes an explicit dictation language to Gemini and keeps auto empty"
   Effect.gen(function* () {
     const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "bonjour" }));
     const service = yield* CloudSpeech.CloudSpeech;
-    yield* service.setKey("gemini", Redacted.make("google-key"));
+    yield* saveGeminiKey(service);
 
     yield* transcribe(service, upstream, {
       ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
@@ -130,7 +142,7 @@ it.effect.each([
 ])("reports $name as $reason without Google's reply text", ({ status, body, reason }) =>
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech;
-    yield* service.setKey("gemini", Redacted.make("google-key"));
+    yield* saveGeminiKey(service);
     const error = yield* Effect.flip(
       transcribe(service, async () => new Response(body, { status })),
     );
@@ -143,7 +155,7 @@ it.effect("never sends the saved Google key back to clients", () =>
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech;
     const settings = yield* ServerSettings.ServerSettingsService;
-    yield* service.setKey("gemini", Redacted.make("google-key"));
+    yield* saveGeminiKey(service);
     const saved = yield* settings.getSettings;
     expect(
       JSON.stringify(
@@ -156,7 +168,7 @@ it.effect("never sends the saved Google key back to clients", () =>
 it.effect("keeps a recording too long for Gemini's request limit on the Mac", () =>
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech;
-    yield* service.setKey("gemini", Redacted.make("google-key"));
+    yield* saveGeminiKey(service);
     const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "hi" }));
     // Just past the cap: 16-bit WAV is two bytes a sample plus its header.
     const samples = new Float32Array(Math.ceil(CloudSpeechGemini.MAX_GEMINI_WAV_BYTES / 2));
@@ -167,5 +179,70 @@ it.effect("keeps a recording too long for Gemini's request limit on the Mac", ()
     );
     expect(error).toMatchObject({ _tag: "SpeechInvalidAudioError" });
     expect(upstream).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("honors smart cleanup from server settings and per-request options", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "hello" }));
+    const service = yield* CloudSpeech.CloudSpeech;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* saveGeminiKey(service);
+
+    yield* settings.updateSettings({ haloGeminiSmartCleanup: true });
+    yield* transcribe(service, upstream);
+    const smartBody = JSON.parse(
+      new TextDecoder().decode(upstream.mock.calls[0]![1]?.body as Uint8Array),
+    );
+    expect(smartBody.generation_config.transcription_config.mode).toBe("smart");
+
+    yield* transcribe(service, upstream, {
+      ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      geminiSmartCleanup: false,
+    });
+    const verbatimOverrideBody = JSON.parse(
+      new TextDecoder().decode(upstream.mock.calls[1]![1]?.body as Uint8Array),
+    );
+    expect(verbatimOverrideBody.generation_config.transcription_config.mode).toBe("verbatim");
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("verifies a Gemini API key against the model endpoint before saving", () =>
+  Effect.gen(function* () {
+    const verify = vi.fn<typeof fetch>(okModelMetadata);
+    const service = yield* CloudSpeech.CloudSpeech;
+    yield* saveGeminiKey(service, "valid-google-key", verify);
+    expect((yield* service.configured()).gemini).toBe(true);
+    const [url, init] = verify.mock.calls[0]!;
+    expect(String(url)).toBe(CloudSpeechGemini.GEMINI_MODEL_URL);
+    expect(init?.method).toBe("GET");
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).get("x-goog-api-key")).toBe("valid-google-key");
+
+    // Removing the key skips remote verification.
+    yield* service.setKey("gemini", null);
+    expect((yield* service.configured()).gemini).toBe(false);
+    expect(verify).toHaveBeenCalledTimes(1);
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect.each([
+  { name: "a rejected key", status: 401, body: "{}", reason: "rejected-key" },
+  {
+    name: "an invalid key",
+    status: 400,
+    body: '{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}',
+    reason: "rejected-key",
+  },
+  { name: "a missing model", status: 404, body: "{}", reason: "model-unavailable" },
+  { name: "a server failure", status: 503, body: "{}", reason: "unavailable" },
+])("refuses to save a Gemini key on $name ($reason)", ({ status, body, reason }) =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech;
+    const error = yield* Effect.flip(
+      saveGeminiKey(service, "bad-key", async () => new Response(body, { status })),
+    );
+    expect(error).toMatchObject({ _tag: "CloudSpeechError", provider: "gemini", reason });
+    expect((yield* service.configured()).gemini).toBe(false);
   }).pipe(Effect.provide(testLayer)),
 );

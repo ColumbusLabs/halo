@@ -57,6 +57,11 @@ import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
+import {
+  loadPersistedHaloWindowTheme,
+  resolveHaloWindowBackgroundColor,
+} from "./haloWindowTheme.halo.ts";
+import { HALO_WINDOW_FOCUS_CHANGE_CHANNEL } from "../ipc/methods/haloMacNotifications.halo.ts";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 
@@ -184,7 +189,7 @@ function getIconOption(
 }
 
 function getInitialWindowBackgroundColor(shouldUseDarkColors: boolean): string {
-  return shouldUseDarkColors ? "#000000" : "#ffffff";
+  return resolveHaloWindowBackgroundColor(shouldUseDarkColors);
 }
 
 type DisplayBounds = Pick<Electron.Rectangle, "x" | "y" | "width" | "height">;
@@ -487,6 +492,10 @@ export const make = Effect.gen(function* () {
     const applicationUrl = getDesktopUrl(environment.isDevelopment);
     const iconPaths = yield* assets.iconPaths;
     const iconOption = getIconOption(iconPaths, environment.platform);
+    const persistedWindowTheme = loadPersistedHaloWindowTheme(environment.stateDir);
+    if (persistedWindowTheme !== null) {
+      yield* electronTheme.setSource(persistedWindowTheme.themeSource).pipe(Effect.ignore);
+    }
     shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
     const persistedSettings = yield* desktopSettings.get;
     const persistedBounds = persistedSettings.mainWindowBounds;
@@ -1031,6 +1040,15 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
+    const sendWindowFocusState = (focused: boolean) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send(HALO_WINDOW_FOCUS_CHANGE_CHANNEL, focused);
+      }
+    };
+    window.on("focus", () => sendWindowFocusState(true));
+    window.on("blur", () => sendWindowFocusState(false));
+    window.on("hide", () => sendWindowFocusState(false));
+    window.on("minimize", () => sendWindowFocusState(false));
     window.on("close", () => {
       runFork(flushBoundsPersist);
     });

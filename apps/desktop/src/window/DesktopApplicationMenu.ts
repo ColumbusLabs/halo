@@ -4,10 +4,17 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import type { DesktopUpdateChannel } from "@t3tools/contracts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
+
+import { HALO_DESKTOP_RELEASES_URL } from "../haloDesktopIdentity.halo.ts";
+import {
+  buildHaloMacEditMenuItems,
+  buildHaloMacFileMenuItems,
+  buildHaloMacViewMenuItems,
+  installHaloMacDockMenu,
+} from "./haloMacMenu.halo.ts";
 
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -133,7 +140,7 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
     });
     if (response === 0) {
       const shell = yield* ElectronShell.ElectronShell;
-      yield* shell.openExternal(desktopDownloadPage(updateState.channel));
+      yield* shell.openExternal(HALO_DESKTOP_RELEASES_URL);
     }
   } else if (updateState.status === "available") {
     const { response } = yield* electronDialog.showMessageBox({
@@ -264,6 +271,9 @@ export const make = Effect.gen(function* () {
     const mainContentsClick = (command: DesktopWindow.MainWindowContentsCommand) => () => {
       runMenuEffect(command, runMainContentsCommand(command));
     };
+    const dispatchHaloMenuAction = (action: string) => {
+      runMenuEffect(action, dispatchMenuAction(action));
+    };
     const template: Electron.MenuItemConstructorOptions[] = [];
 
     if (environment.platform === "darwin") {
@@ -301,7 +311,7 @@ export const make = Effect.gen(function* () {
         label: m(msg({ context: "menu bar title" })`File`),
         submenu: [
           ...(environment.platform === "darwin"
-            ? []
+            ? buildHaloMacFileMenuItems(dispatchHaloMenuAction)
             : [
                 {
                   label: m(msg("Settings...")),
@@ -352,6 +362,7 @@ export const make = Effect.gen(function* () {
           { role: "selectAll", label: m(msg({ context: "Edit menu item" })`Select All`) },
           ...(environment.platform === "darwin"
             ? [
+                ...buildHaloMacEditMenuItems(dispatchHaloMenuAction),
                 { type: "separator" as const },
                 {
                   label: m(msg({ context: "menu, text-to-speech" })`Speech`),
@@ -367,6 +378,9 @@ export const make = Effect.gen(function* () {
       {
         label: m(msg({ context: "menu bar title" })`View`),
         submenu: [
+          ...(environment.platform === "darwin"
+            ? buildHaloMacViewMenuItems(dispatchHaloMenuAction)
+            : []),
           /* Native reload/DevTools/zoom roles target focused guests; these commands must target the app. */
           {
             label: m(msg("Reload")),
@@ -482,6 +496,7 @@ export const make = Effect.gen(function* () {
     );
 
     yield* electronMenu.setApplicationMenu(template);
+    installHaloMacDockMenu(environment.platform, dispatchHaloMenuAction);
   }).pipe(Effect.withSpan("desktop.menu.configure"));
 
   // Load the saved language before the first build so the menu never starts in English.

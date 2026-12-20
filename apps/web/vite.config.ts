@@ -24,7 +24,7 @@ import { haloIndexHtml } from "./vite/haloIndexHtml.halo";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
-import { haloSkippedUpstreamTests } from "./vite.halo";
+import { haloSkippedUpstreamTests, haloTestNamePattern } from "./vite.halo";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -568,6 +568,7 @@ export default defineConfig(({ command, mode }) => {
     },
     worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
     test: {
+      testNamePattern: haloTestNamePattern,
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
         ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),

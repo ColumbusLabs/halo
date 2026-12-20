@@ -1,15 +1,31 @@
 import { EllipsisIcon } from "lucide-react";
-import { createContext, use, type Context, type ReactNode, type Ref } from "react";
+import {
+  createContext,
+  use,
+  useState,
+  type Context,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
 import "./haloWorkingDots.halo.css";
 import { TimelineRowActivityCtx, type TimelineWorkEntry } from "./timelineRowContext";
 
+const HALO_DOTS_PERIOD_SECONDS = 416 / 60;
+const DOT_INDICES = [0, 1, 2, 3] as const;
+
+function currentDotsPhaseDelay(): string {
+  const seconds = (Date.now() / 1000) % HALO_DOTS_PERIOD_SECONDS;
+  return `${(-seconds).toFixed(3)}s`;
+}
+
 /** True inside a live row whose reasoning is still running. */
 const HaloReasoningRunningContext = createContext(false);
 
-/** Model/provider accent tint for active 3×3 working dots inside a thread timeline. */
+/** Model/provider accent tint for active 4-dot working indicators inside a thread timeline. */
 export const HaloLiveAccentColorContext = createContext<string | undefined>(undefined);
 
 /** Composes an existing context provider with Halo's live accent so upstream JSX keeps its indentation. */
@@ -97,7 +113,7 @@ export function HaloLiveThoughtIcon(props: {
   );
 }
 
-/** The sidebar's working status: the 3×3 dots tinted with the thread's model accent. */
+/** The sidebar's working status: the 4-dot morphing indicator tinted with the thread's model accent. */
 export function HaloWorkingStatusIcon({
   className,
   color,
@@ -112,13 +128,12 @@ export function HaloWorkingStatusIcon({
   );
 }
 
-const DOT_INDICES = [0, 1, 2] as const;
-
 /**
- * Three dots hopping across a 3×3 grid, matching mobile's live activity indicator. Pauses with
- * the row's other animations when off screen; reduced motion leaves the diagonal static.
+ * Four dots that pulse, split into a square whose corners swap, gather, and turn into a tilting
+ * ring, matching iOS's HaloLiveDotsView. Phase-locked across indicators via negative animation-delay,
+ * paused when off screen via `--visible-animation-state`, and static under Reduce Motion.
  */
-function HaloWorkingDots({
+export function HaloWorkingDots({
   className,
   color,
 }: {
@@ -127,24 +142,25 @@ function HaloWorkingDots({
 }) {
   const contextColor = use(HaloLiveAccentColorContext);
   const dotColor = color ?? contextColor;
+  const [phaseDelay] = useState(currentDotsPhaseDelay);
+  const rootStyle = { "--halo-dots-delay": phaseDelay } as CSSProperties;
+
   return (
     <span
       data-halo-working-dots
       aria-hidden
+      style={rootStyle}
       className={cn(
+        "inline-flex size-3.5 shrink-0 items-center justify-center opacity-100 light:brightness-100",
         className,
-        "inline-flex shrink-0 items-center justify-center opacity-100 light:brightness-100",
       )}
     >
-      <span className="relative block size-[10px] shrink-0">
+      <span className="relative block size-full shrink-0">
         {DOT_INDICES.map((index) => (
           <span
             key={index}
             data-halo-dot={index}
-            className={cn(
-              "absolute top-0 left-0 size-[3px] rounded-full",
-              dotColor === undefined && "bg-info",
-            )}
+            className={cn(dotColor === undefined && "bg-info")}
             style={dotColor === undefined ? undefined : { backgroundColor: dotColor }}
           />
         ))}

@@ -121,6 +121,7 @@ import {
   durationToSeconds,
   PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
 } from "./SettingsPanels.logic";
+import { HaloProviderUpdatesCard } from "./HaloProviderUpdatesCard.halo";
 import { ModelPresetsSettings } from "./ModelPresetsSettings.halo";
 import {
   PolicyTooltip,
@@ -1045,6 +1046,11 @@ export function EnvironmentProviderSettings({
 
   return (
     <>
+      <HaloProviderUpdatesCard
+        environmentId={environmentId}
+        providers={serverProviders}
+        readOnly={readOnly}
+      />
       <ModelPresetsSettings environmentId={environmentId} disabled={!canWriteSettings} />
       <SettingsSection
         {...searchableSetting("providers")}

@@ -10,6 +10,7 @@ import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { InlineButton } from "../ui/button";
+import { HaloToolOutputCopyButton } from "./HaloCopyActions.halo";
 import { HighlightedTokens } from "./HighlightedTokens";
 
 const WORD_CLASS_NAME = "[overflow-wrap:anywhere]";
@@ -116,6 +117,7 @@ export function ShellCommandBlock({
                 $
               </span>
               <CollapsibleCommand code={code} />
+              <HaloToolOutputCopyButton text={code} label={m(msg("Copy command"))} />
             </>
           ) : null}
           {status}

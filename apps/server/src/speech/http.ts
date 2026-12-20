@@ -317,9 +317,11 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           })) {
             yield* requireEnvironmentScope(scope);
           }
-          yield* cloud
-            .setKey(args.params.provider, args.payload.key)
-            .pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error)));
+          yield* cloud.setKey(args.params.provider, args.payload.key).pipe(
+            Effect.catchTags({
+              ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+            }),
+          );
         }),
       )
       .handle(

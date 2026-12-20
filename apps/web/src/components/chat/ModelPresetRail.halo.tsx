@@ -8,7 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { sanitizeHaloModelPresets } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { BoxIcon, ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 
@@ -23,13 +23,14 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useComposerMenuProps } from "./composerEventScope";
 import {
   currentHaloPresetStop,
-  describeModelPresetEffort,
+  describeModelPresetOptions,
+  haloModelAccentColor,
   type HaloPresetModel,
   haloPresetModels,
   type HaloPresetStop,
   haloPresetStops,
   modelBrand,
-  modelFamilyAccent,
+  modelSupportsPresetRuntime,
   suggestedModelPresets,
 } from "./modelPresets.halo";
 import type { ModelEsque } from "./providerIconUtils";
@@ -61,7 +62,7 @@ function GeminiMark({ className }: { className?: string }) {
 }
 
 /** The mark of the company behind a model, as on the phone. */
-function HaloModelBrandIcon(props: {
+export function HaloModelBrandIcon(props: {
   readonly model: string;
   readonly driverKind: ProviderDriverKind | undefined;
   readonly className?: string;
@@ -82,6 +83,7 @@ export interface HaloPresetRailLabel {
   readonly effort: string;
   readonly model: string;
   readonly driverKind: ProviderDriverKind | undefined;
+  readonly providerAccentColor?: string | undefined;
 }
 
 function ModelPresetRail(props: {
@@ -118,9 +120,10 @@ function ModelPresetRail(props: {
         effort: preview.effort,
         model: preview.selection.model,
         driverKind: preview.driverKind,
+        providerAccentColor: preview.providerAccentColor,
       }
     : props.active;
-  const accent = modelFamilyAccent(shown.model, shown.driverKind);
+  const accent = haloModelAccentColor(shown.model, shown.driverKind, shown.providerAccentColor);
   const unavailable = gt`Unavailable`;
 
   const fractionForClientX = (clientX: number, rect: DOMRect) => {
@@ -405,12 +408,19 @@ function HaloPresetRailPanel(props: {
   readonly initialFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
   const navigate = useNavigate();
+  const resolve = useMessages();
   const { picker, rail } = props;
   const saved = sanitizeHaloModelPresets(
     useEnvironmentSettings(props.environmentId).haloModelPresets,
   );
   const models = haloPresetModels(picker.instanceEntries, picker.modelOptionsByInstance);
-  const presets = saved.length > 0 ? saved : suggestedModelPresets(rail.current, models);
+  const presets =
+    saved.length > 0
+      ? saved
+      : suggestedModelPresets(
+          rail.current,
+          models.filter((model) => modelSupportsPresetRuntime(model, rail.runtimeMode)),
+        );
   const canSelect = (model: HaloPresetModel) => {
     if (picker.getModelDisabledReason?.(model.instanceId, model.model)) return false;
     if (picker.lockedProvider === null) return true;
@@ -421,7 +431,13 @@ function HaloPresetRailPanel(props: {
         ?.continuationGroupKey === picker.lockedContinuationGroupKey
     );
   };
-  const stops = haloPresetStops({ presets, models, runtimeMode: rail.runtimeMode, canSelect });
+  const stops = haloPresetStops({
+    presets,
+    models,
+    runtimeMode: rail.runtimeMode,
+    resolve,
+    canSelect,
+  });
   const activeModel = models.find(
     (model) => model.instanceId === rail.current.instanceId && model.model === rail.current.model,
   );
@@ -432,10 +448,11 @@ function HaloPresetRailPanel(props: {
       active={{
         label: activeModel?.name ?? rail.current.model,
         effort: activeModel
-          ? describeModelPresetEffort(activeModel, rail.current, rail.reportedSelection)
+          ? describeModelPresetOptions(activeModel, rail.current, rail.reportedSelection, resolve)
           : "",
         model: rail.current.model,
         driverKind: activeModel?.driverKind,
+        providerAccentColor: activeModel?.providerAccentColor,
       }}
       initialFocusRef={props.initialFocusRef}
       onApply={(selection) => {
@@ -469,7 +486,10 @@ export function useHaloPresetRail(input: {
   readonly openFullPicker: () => void;
 }): {
   /** True when the rail took this open request, so the picker must stay closed. */
-  readonly intercept: (open: boolean, details: { readonly reason: string }) => boolean;
+  readonly intercept: (
+    open: boolean,
+    details: { readonly reason: string; readonly event?: Event | undefined },
+  ) => boolean;
   readonly popover: ReactNode;
 } {
   const { rail, picker, triggerRef } = input;
@@ -486,8 +506,13 @@ export function useHaloPresetRail(input: {
   const menuProps = useComposerMenuProps();
   if (open && (!available || input.fullPickerOpen)) setOpen(false);
 
-  const intercept = (next: boolean, details: { readonly reason: string }) => {
+  const intercept = (
+    next: boolean,
+    details: { readonly reason: string; readonly event?: Event | undefined },
+  ) => {
     if (!available || !next || details.reason !== "trigger-press") return false;
+    // Option/Alt-click on the model chip bypasses the preset rail to open the full picker directly.
+    if (details.event && "altKey" in details.event && details.event.altKey === true) return false;
     const trigger = triggerRef.current;
     // composer.effort and composer.mode press the trigger to reach the picker's own columns.
     if (trigger?.dataset.openToEffort || trigger?.dataset.openToPermissions) return false;

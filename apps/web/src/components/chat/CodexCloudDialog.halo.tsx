@@ -222,6 +222,21 @@ export default function CodexCloudDialog({
               key={machine.environmentId}
               environmentId={machine.environmentId}
               projectId={projectId}
+              initialProviderInstanceId={
+                request.project?.environmentId === machine.environmentId
+                  ? (request.providerInstanceId ?? null)
+                  : null
+              }
+              initialPrompt={
+                request.project?.environmentId === machine.environmentId
+                  ? request.initialPrompt
+                  : undefined
+              }
+              onDraftSent={
+                request.project?.environmentId === machine.environmentId
+                  ? request.onSent
+                  : undefined
+              }
               config={machine.serverConfig}
               navigate={navigate}
             />
@@ -322,9 +337,18 @@ function History({ environmentId, archived, navigate }: Navigation & { archived:
 function NewChat({
   environmentId,
   projectId,
+  initialProviderInstanceId = null,
+  initialPrompt,
+  onDraftSent,
   config,
   navigate,
-}: Navigation & { projectId: ProjectId | null; config: EnvironmentServerConfig }) {
+}: Navigation & {
+  projectId: ProjectId | null;
+  initialProviderInstanceId?: ProviderInstanceId | null;
+  initialPrompt?: string | undefined;
+  onDraftSent?: (() => void) | undefined;
+  config: EnvironmentServerConfig;
+}) {
   const gt = useGT();
   const projects = useProjects().filter(
     (project) =>
@@ -332,7 +356,9 @@ function NewChat({
   );
   const instances = useEnvironmentProviders().get(environmentId) ?? [];
   const [pickedProject, setProject] = useState<ProjectId | null>(projectId);
-  const [pickedProvider, setProvider] = useState<ProviderInstanceId | null>(null);
+  const [pickedProvider, setProvider] = useState<ProviderInstanceId | null>(
+    initialProviderInstanceId,
+  );
   const project = projects.find((item) => item.id === pickedProject);
   const providers = instances.filter(
     (item) =>
@@ -387,6 +413,8 @@ function NewChat({
           environmentId={environmentId}
           projectId={project.id}
           providerInstanceId={provider.instanceId}
+          initialPrompt={initialPrompt}
+          onDraftSent={onDraftSent}
           navigate={navigate}
         />
       ) : null}
@@ -398,10 +426,14 @@ function Destination({
   environmentId,
   projectId,
   providerInstanceId,
+  initialPrompt,
+  onDraftSent,
   navigate,
 }: Navigation & {
   projectId: ProjectId;
   providerInstanceId: ProviderInstanceId;
+  initialPrompt?: string | undefined;
+  onDraftSent?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const availability = useEnvironmentQuery(
@@ -427,6 +459,8 @@ function Destination({
         providerInstanceId,
         availability: data,
       }}
+      initialPrompt={initialPrompt}
+      onDraftSent={onDraftSent}
       onSent={(summary) => navigate({ id: summary.id })}
     />
   );
@@ -635,15 +669,26 @@ async function uploadImages(
     : null;
 }
 
+function isDraftEmpty(draft: Draft | undefined): boolean {
+  return (
+    !draft ||
+    (!draft.text && draft.images.length === 0 && !draft.retry && !draft.busy && !draft.error)
+  );
+}
+
 function CloudComposer({
   environmentId,
   target,
+  initialPrompt,
+  onDraftSent,
   onSent,
 }: {
   environmentId: EnvironmentId;
   target:
     | (CodexCloudTarget & { type: "new"; availability: CodexCloudAvailability })
     | { type: "existing"; id: string };
+  initialPrompt?: string | undefined;
+  onDraftSent?: (() => void) | undefined;
   onSent?: (summary: CodexCloudSummary) => void;
 }) {
   const gt = useGT();
@@ -657,11 +702,27 @@ function CloudComposer({
       ? [environmentId, target.type, target.id]
       : [environmentId, target.type, target.projectId, target.providerInstanceId],
   );
-  const draft = useDrafts((state) => state[key] ?? emptyDraft);
+  const [seedConsumed, setSeedConsumed] = useState(false);
+  const storedDraft = useDrafts((state) => state[key]);
+  const effectiveInitial =
+    !seedConsumed && isDraftEmpty(storedDraft) && initialPrompt ? initialPrompt : "";
+  const draft = !isDraftEmpty(storedDraft)
+    ? storedDraft!
+    : effectiveInitial
+      ? { ...emptyDraft, text: effectiveInitial }
+      : emptyDraft;
   const { model, savedEnvironment, text, images } = draft;
   const edit = (patch: Partial<Draft>) => {
-    const current = useDrafts.getState()[key] ?? emptyDraft;
-    if (!current.busy) useDrafts.setState({ [key]: { ...current, error: undefined, ...patch } });
+    const current = useDrafts.getState()[key];
+    const base = !isDraftEmpty(current)
+      ? current!
+      : effectiveInitial
+        ? { ...emptyDraft, text: effectiveInitial }
+        : emptyDraft;
+    if (!base.busy) {
+      setSeedConsumed(true);
+      useDrafts.setState({ [key]: { ...base, error: undefined, ...patch } });
+    }
   };
   const unsupported = gt`This server does not support images in Codex Cloud.`;
   const attach = (files: FileList) => {
@@ -733,7 +794,9 @@ function CloudComposer({
       return;
     }
     images.forEach(releaseImage);
+    setSeedConsumed(true);
     useDrafts.setState({ [key]: emptyDraft });
+    onDraftSent?.();
     onSent?.(result.value);
   };
   if (!allowed) return <p role="status">{gt`You do not have permission to send messages.`}</p>;

@@ -7,6 +7,7 @@ import { HttpClientRequest, HttpClientResponse } from "effect/http";
 const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-1";
 export const GEMINI_TRANSCRIBE_URL =
   "https://generativelanguage.googleapis.com/v1beta/interactions";
+export const GEMINI_MODEL_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TRANSCRIBE_MODEL}`;
 
 // Inline audio shares Google's 20 MB request limit with the JSON around it, so the base64 stays
 // under 19 MB, as on the phone. 16 kHz mono 16-bit WAV reaches that after about seven minutes.
@@ -55,7 +56,7 @@ const GEMINI_LANGUAGE_CODES: Readonly<Record<string, ReadonlyArray<string>>> = {
   zh: ["cmn-Hans-CN"],
 };
 
-export function geminiAudioBody(wav: ArrayBuffer, language = "auto") {
+export function geminiAudioBody(wav: ArrayBuffer, language = "auto", smart = false) {
   return HttpClientRequest.bodyJsonUnsafe({
     model: GEMINI_TRANSCRIBE_MODEL,
     // Keep the recording and transcript out of Google's stored interactions.
@@ -64,7 +65,7 @@ export function geminiAudioBody(wav: ArrayBuffer, language = "auto") {
     generation_config: {
       transcription_config: {
         language_codes: GEMINI_LANGUAGE_CODES[language] ?? [],
-        mode: "verbatim",
+        mode: smart ? "smart" : "verbatim",
       },
     },
   });
@@ -96,6 +97,33 @@ function failureReason(status: number, body: string): CloudSpeechError["reason"]
   if (status === 404) return "model-unavailable";
   return "unavailable";
 }
+
+/** A free metadata request that proves the key works and can see the transcription model. */
+export const verifyGeminiKey = Effect.fn("CloudSpeech.verifyGeminiKey")(function* <E, R>(
+  key: string,
+  execute: (
+    request: HttpClientRequest.HttpClientRequest,
+  ) => Effect.Effect<HttpClientResponse.HttpClientResponse, E, R>,
+) {
+  const unavailable = (cause?: unknown) =>
+    new CloudSpeechError({ provider: "gemini", reason: "unavailable", cause });
+  const response = yield* execute(
+    HttpClientRequest.get(GEMINI_MODEL_URL).pipe(authorizeGemini(key)),
+  ).pipe(
+    Effect.mapError(unavailable),
+    Effect.timeoutOrElse({
+      duration: "15 seconds",
+      orElse: () => Effect.fail(unavailable()),
+    }),
+  );
+  if (response.status >= 200 && response.status < 300) return;
+  const body =
+    response.status === 400 ? yield* response.text.pipe(Effect.orElseSucceed(() => "")) : "";
+  return yield* new CloudSpeechError({
+    provider: "gemini",
+    reason: failureReason(response.status, body),
+  });
+});
 
 export const readGeminiTranscription = Effect.fn("CloudSpeech.readGeminiTranscription")(function* (
   response: HttpClientResponse.HttpClientResponse,

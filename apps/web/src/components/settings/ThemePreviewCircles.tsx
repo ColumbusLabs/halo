@@ -47,13 +47,17 @@ const STANDARD_THEME_PREVIEW_COLORS: Record<
     accentSurface: "#f4f4f5",
     messageSurface: "#e4e4e7",
     ...SHARED_STANDARD_THEME_PREVIEW_COLORS.light,
+    messageAction: "#27272a",
   },
   dark: {
-    sidebar: "#0f0f10",
-    surface: "#121212",
-    accentSurface: "#27272a",
-    messageSurface: "#27272a",
+    sidebar: "#161616",
+    surface: "#212121",
+    accentSurface: "#262626",
+    messageSurface: "#18202b",
     ...SHARED_STANDARD_THEME_PREVIEW_COLORS.dark,
+    canvas: "#191919",
+    accent: "#262626",
+    messageAction: "#ececec",
   },
 };
 

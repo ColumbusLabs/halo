@@ -285,6 +285,7 @@ import {
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { HaloPostTurnCommitPill } from "./HaloPostTurnCommitPill.halo";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -1568,11 +1569,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isComposerApprovalState = activePendingApproval !== null;
   // A send declines the approvals shown here to redirect the agent, so it steers the waiting
   // turn instead of queueing behind it. Approvals the typing guard holds stay unseen and pending.
-  const followUpBehavior = pendingApprovals.some(
+  const redirectsApproval = pendingApprovals.some(
     (approval) => !heldRequestIds.has(approval.requestId),
-  )
-    ? "steer"
-    : settings.followUpBehavior;
+  );
+  const followUpBehavior = redirectsApproval ? "steer" : settings.followUpBehavior;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
@@ -2301,7 +2301,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !canOperateThread ||
     environmentUnavailable !== null ||
     projectSelectionRequired ||
-    isComposerApprovalState ||
     activePendingIsResponding ||
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
   const openDraftRoute = () =>
@@ -4932,6 +4931,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             </ComposerBanner.Attachment>
           ) : null}
         </ComposerBanner.Column>
+        <HaloPostTurnCommitPill
+          enabled={routeKind === "server" && canOperateThread}
+          environmentId={environmentId}
+          threadId={activeThreadId}
+          projectId={activeProjectId}
+          gitCwd={gitCwd}
+          runs={activeThreadRuns}
+          busy={
+            phase === "running" ||
+            phase === "connecting" ||
+            isSendBusy ||
+            composerSendHeld ||
+            isPreparingWorktree ||
+            isRevertingCheckpoint ||
+            isComposerApprovalState ||
+            pendingUserInputs.length > 0 ||
+            isEditingQueuedMessage ||
+            environmentUnavailable !== null
+          }
+        />
         <ComposerStashBadge
           count={stashQueue.length}
           menuOpen={isStashMenuOpen}
@@ -5351,6 +5370,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
+                    redirectsApproval={redirectsApproval}
                     onSubmitMessage={handleSubmitMessageStable}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}

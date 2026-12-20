@@ -160,9 +160,17 @@ describe("DesktopAppIdentity", () => {
     ),
   );
 
-  it.effect.each([{ stage: "Beta", environment: {} }])(
+  it.effect.each([
+    { stage: "Beta", expectedRuntimeName: "Halo", expectedDisplayName: "Halo", environment: {} },
+    {
+      stage: "Dev",
+      expectedRuntimeName: "Halo Dev",
+      expectedDisplayName: "Halo (Dev)",
+      environment: { isPackaged: false, env: { VITE_DEV_SERVER_URL: "http://127.0.0.1:5733" } },
+    },
+  ])(
     "uses a valid native User-Agent product name for $stage",
-    ({ stage, environment }) => {
+    ({ expectedRuntimeName, expectedDisplayName, environment }) => {
       const calls: ElectronAppCalls = {
         setAboutPanelOptions: [],
         setDockIcon: [],
@@ -176,9 +184,9 @@ describe("DesktopAppIdentity", () => {
 
           const runtimeName = calls.setName[0];
           assert.isDefined(runtimeName);
-          assert.equal(runtimeName, `Halo ${stage}`);
+          assert.equal(runtimeName, expectedRuntimeName);
           assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "Halo");
+          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, expectedDisplayName);
         }),
         { calls, environment },
       );

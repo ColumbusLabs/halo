@@ -1,3 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
+import { isCodexCloudProvider } from "@t3tools/client-runtime/state/codexCloud";
+import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { ClockIcon, CloudIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
@@ -10,10 +13,46 @@ import {
 
 import { openCodexCloud } from "../chat/CodexCloudLauncher.halo";
 import { cn } from "~/lib/utils";
+import { environmentAtomList, environmentIdsKey } from "~/state/environmentAtomList";
+import { environmentPresentations } from "~/state/presentation";
+import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
+
+const hasCodexCloudAvailableAtom = Atom.make((get) => {
+  const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
+  const configsByEnvironment = get(environmentPresentations.serverConfigsAtom);
+  for (const [environmentId, providers] of providersByEnvironment) {
+    const config = configsByEnvironment.get(environmentId);
+    if (config?.haloCodexCloud === false) continue;
+    if (providers.some(isCodexCloudProvider)) return true;
+  }
+  return false;
+}).pipe(Atom.withLabel("halo-sidebar-has-codex-cloud"));
+
+const connectedScheduledTaskEnvironmentIdsKeyAtom = Atom.make((get) => {
+  const configs = get(environmentPresentations.serverConfigsAtom);
+  return environmentIdsKey([...configs.keys()]);
+}).pipe(Atom.withLabel("halo-sidebar-scheduled-task-env-ids"));
+
+const sidebarScheduledTasksAtom = environmentAtomList(
+  "halo-sidebar-scheduled-tasks",
+  (environmentId) => serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+);
+
+const hasActiveScheduledTasksAtom = Atom.make((get) => {
+  const key = get(connectedScheduledTaskEnvironmentIdsKeyAtom);
+  if (key.length === 0) return false;
+  const results = get(sidebarScheduledTasksAtom(key));
+  for (const result of results) {
+    if (result._tag === "Success" && result.value.tasks.some((task) => task.enabled)) {
+      return true;
+    }
+  }
+  return false;
+}).pipe(Atom.withLabel("halo-sidebar-has-active-scheduled-tasks"));
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
@@ -58,6 +97,8 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const showCodexCloud = useAtomValue(hasCodexCloudAvailableAtom);
+  const showScheduledTasks = useAtomValue(hasActiveScheduledTasksAtom);
   const resultsVisible = searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists =
@@ -139,14 +180,18 @@ export function SidebarThreadHeader({
         <SquarePenIcon aria-hidden strokeWidth={1.6} className="size-4" />
         {gt`New chat`}
       </SharedTooltipTrigger>
-      <button type="button" className={actionClass} onClick={() => openCodexCloud()}>
-        <CloudIcon aria-hidden strokeWidth={1.6} className="size-4" />
-        {gt`Codex Cloud`}
-      </button>
-      <button type="button" className={actionClass} onClick={onScheduledTasks}>
-        <ClockIcon aria-hidden strokeWidth={1.6} className="size-4" />
-        {gt`Scheduled tasks`}
-      </button>
+      {showCodexCloud ? (
+        <button type="button" className={actionClass} onClick={() => openCodexCloud()}>
+          <CloudIcon aria-hidden strokeWidth={1.6} className="size-4" />
+          {gt`Codex Cloud`}
+        </button>
+      ) : null}
+      {showScheduledTasks ? (
+        <button type="button" className={actionClass} onClick={onScheduledTasks}>
+          <ClockIcon aria-hidden strokeWidth={1.6} className="size-4" />
+          {gt`Scheduled tasks`}
+        </button>
+      ) : null}
     </div>
   );
 }

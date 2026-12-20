@@ -42,7 +42,18 @@ function normalizeSecureUrl(value: string): string | null {
   }
 }
 
+function isHaloCloudDisabled(): boolean {
+  const optIn = trimNonEmpty(import.meta.env.VITE_HALO_ENABLE_CONNECT as string | undefined);
+  if (optIn === "1" || optIn?.toLowerCase() === "true") {
+    return false;
+  }
+  return typeof document !== "undefined" && document.documentElement?.dataset.haloApp !== undefined;
+}
+
 function resolveConnectConfig() {
+  if (isHaloCloudDisabled()) {
+    return { clerkPublishableKey: null, clerkJwtTemplate: null, relayUrl: null };
+  }
   const clerkPublishableKey = trimNonEmpty(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
   const clerkJwtTemplate = trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE);
   const relayUrl = trimNonEmpty(import.meta.env.VITE_T3CODE_RELAY_URL);
@@ -57,6 +68,18 @@ function resolveConnectConfig() {
 
 export function resolveCloudPublicConfig(): CloudPublicConfig {
   const { clerkPublishableKey, clerkJwtTemplate, relayUrl } = resolveConnectConfig();
+  if (isHaloCloudDisabled()) {
+    return {
+      clerkPublishableKey: null,
+      clerkJwtTemplate: null,
+      relayUrl: null,
+      relayTracing: {
+        tracesUrl: null,
+        tracesDataset: null,
+        tracesToken: null,
+      },
+    };
+  }
   return {
     clerkPublishableKey,
     clerkJwtTemplate,

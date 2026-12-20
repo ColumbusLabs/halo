@@ -23,6 +23,10 @@ import {
 } from "../../hooks/useEnvironmentDisconnectDelay";
 import { serverEnvironment } from "../../state/server";
 import { type EnvironmentPresentation } from "../../state/environments";
+import {
+  haloSuppressesConnectionBanner,
+  useHaloResumeQuiet,
+} from "../../state/haloResumeQuiet.halo";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ENVIRONMENT_RECONNECT_WARNING_GRACE_MS } from "../ChatView.logic";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -80,6 +84,12 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     reportFailure: false,
   });
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
+  const unavailablePhase = activeEnvironmentUnavailableState?.connection.phase;
+  const resumeQuiet = useHaloResumeQuiet(
+    unavailablePhase === "connecting" ||
+      unavailablePhase === "reconnecting" ||
+      unavailablePhase === "error",
+  );
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
@@ -196,9 +206,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         unavailableConnection.phase === "reconnecting");
     const awaitingApproval = unavailableConnection?.awaitingApproval === true;
     const suppressUnavailableBanner =
-      environmentReconnecting &&
-      !awaitingApproval &&
-      (updateRunning || !reconnectWarningGraceElapsed);
+      haloSuppressesConnectionBanner(unavailableConnection?.phase, resumeQuiet, awaitingApproval) ||
+      (environmentReconnecting &&
+        !awaitingApproval &&
+        (updateRunning || !reconnectWarningGraceElapsed));
     const showUnavailableBanner =
       activeEnvironmentUnavailableState !== null &&
       unavailableConnection !== null &&

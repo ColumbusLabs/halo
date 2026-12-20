@@ -1,5 +1,4 @@
 import {
-  buildTraitsTriggerDisplay,
   getDescriptorStringValue,
   isReasoningControl,
   selectableProviderOptionChoices,
@@ -27,6 +26,7 @@ import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
 import { EffortGlyph, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
+import { buildHaloTraitsTriggerDisplay } from "./haloComposerTraits.halo";
 import { DockedPickerContext } from "./ProviderModelPicker";
 import {
   getTraitsSectionVisibility,
@@ -98,7 +98,7 @@ export function describeComposerEffort(
       ? { instanceId: traits.instanceId, model: traits.model, options: traits.modelOptions ?? [] }
       : null;
   const primary = visibility.primarySelectDescriptor;
-  const display = buildTraitsTriggerDisplay(
+  const display = buildHaloTraitsTriggerDisplay(
     {
       descriptors: visibility.descriptors,
       primarySelectDescriptorId: primary?.id ?? null,
@@ -108,6 +108,7 @@ export function describeComposerEffort(
     },
     resolve,
   );
+  const detail = display.label || null;
   // The same reasoning control the column lists, wherever the agent put it among its options.
   const reasoning =
     columnControls(visibility.selectDescriptors, visibility.booleanDescriptors).effort
@@ -147,9 +148,9 @@ export function describeComposerEffort(
       traits.reportedModelSelection,
     );
   if (!word && !glyph && !display.speedIcon && !display.ultracode && !contextWindow)
-    return { suffix: null, detail: display.label };
+    return { suffix: null, detail };
   return {
-    detail: display.label,
+    detail,
     suffix: (
       <span
         className={cn(

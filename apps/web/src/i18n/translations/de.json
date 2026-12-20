@@ -1,4 +1,6 @@
 {
+  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs",
+  "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
   "d9f9cc9d85f85fe9": "Codex Cloud",
   "7bc1fbd4df53d968": "Codex Cloud erhält deine Nachricht und alle Bilder, die du hier anhängst. Dein lokaler Entwurf und dein Branch bleiben hier.",
   "04209a8bbd5e2c77": "Dieser Server unterstützt keine Bilder in Codex Cloud.",
@@ -9813,6 +9815,7 @@
   "b81daff902d87761": "Vorherige Frage",
   "786e36352b17e2bf": "Zurück",
   "1c536540feb64924": "Nachricht in der Warteschlange aktualisieren",
+  "9591df8eac563cc8": "Send feedback",
   "1649ccefd902d891": "Komprimieren und senden",
   "cafb1572aed1f86a": "Nachricht einreihen",
   "5021defe00a6ff4a": "Nachricht zum Umlenken senden",
@@ -10243,6 +10246,18 @@
   ],
   "9bbecec926c3b695": "Wiederholen",
   "de5331276861cb54": "Nachricht kopieren",
+  "659daa565f6092db": "Copy output",
+  "4548878ef9a0c258": "Running tests",
+  "8793a4d292adf5a0": "Ran tests",
+  "3101d82c3f867428": "Reading files",
+  "8440a7d4e405dcef": "Searching the code",
+  "e35df426d30c2bcb": "Searched the code",
+  "8bd69e3b5ba36d68": "Searching the web",
+  "e22183d8ec5178aa": "Editing files",
+  "a69f92b1ce47c0b2": "Edited files",
+  "fb8a4d05694e08e0": "Ran a command",
+  "b566d0e84990f243": "Using the browser",
+  "b5d78681a82630ac": "Used the browser",
   "4e61e6a74e395adc": [
     [
       "count",
@@ -11101,11 +11116,30 @@
   "477d148a74f0ac47": "Genehmigung der Dateiänderung",
   "869abeccaab20e89": "Genehmigung zum Lesen der Datei",
   "4c02201b4a55b4e9": "Zu lesende Datei",
-  "aeb4576691e3b4e5": "Genehmigung der App-Berechtigung",
+  "334620386eadc76c": "Server request",
   "77dfbefcf82a7a2e": "Berechtigungsanfrage",
-  "d59f43c16eeb635a": "Genehmigung des App-Zugriffs",
+  "47e42d183b693f86": "Allow once",
+  "24f078c46b1fd531": "Allow session",
+  "92c2bd8b839ab9ac": "Decline",
+  "b2424d8fe2043ade": ["Expand approval request: ", ["title"]],
+  "bfa51b0eb089d7b1": "Collapse approval request",
+  "3554fbab5a8480ce": "Approval needed",
   "bc19acf16bc1916c": "Anfrage für App-Zugriff",
   "b7419ed1c775db7e": "Der Anbieterprozess ist beendet. Unterbrich den Lauf oder starte ihn neu, um zu antworten.",
+  "72eea7fa7943b0d7": "This connection cannot respond to approvals.",
+  "e22dcf980f4ebf8b": "Could not complete the git action.",
+  "f4e26d0a1d236ce1": "Committing & pushing…",
+  "e9341742b524995d": "Pushing…",
+  "eb4b4bdfec9dbb03": "Push",
+  "89f07f0e6b2791f7": ["Commit and push to ", ["branch"], "?"],
+  "bef98abfc83066f2": ["Push to ", ["branch"], "?"],
+  "d8b8a1a4dcb7cdaa": "This pushes directly to the default branch.",
+  "faeedc6a35824e60": ["Orchestrated by ", ["label"]],
+  "0f6004aa41ca2eb8": "Filter subagents",
+  "7532ce43ec4a0d3e": "Active",
+  "543e15b9309b2901": "All",
+  "35c84177b052a02f": "Orchestrated by",
+  "d0dbf0b6ae1a9659": "Subagents",
   "d7dd8bda8962c48f": "Eingefügter Text",
   "799ec087e40f686e": "Datei",
   "070389481f9e36c9": "Anhang wird gesendet",
@@ -11519,6 +11553,20 @@
   "7e82ef7092c343b4": "(Gast)",
   "0e1346a1cd05af78": ["Aufgabe von ", ["model"], " abgeschlossen · ", ["title"]],
   "4b733751d2cdd11d": ["Aufgabe von ", ["model"], " abgeschlossen"],
+  "096719718dab91ad": [
+    ["worked"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": ["changed ", ["count"], " file"],
+        "other": ["changed ", ["count"], " files"]
+      }
+    ]
+  ],
+  "cd25d2883864d845": ["Thought for ", ["duration"]],
+  "9841b0d9f80d2268": [["option"], " off"],
   "9a61238077c750b7": ["Aufgabe von ", ["model"], " fehlgeschlagen · ", ["title"]],
   "64e4dfe82e8a6fd4": ["Aufgabe von ", ["model"], " fehlgeschlagen"],
   "38d129900aeafd27": ["Aufgabe von ", ["model"], " gestoppt · ", ["title"]],
@@ -12918,6 +12966,20 @@
   "c82c2e3732669c2f": "Angehängte Dateien dürfen insgesamt bis zu 10 MB pro Nachricht groß sein.",
   "b8fa79bd3694a4d5": "Diese Datei kann nicht angehängt werden. Bilder müssen PNG, JPEG, GIF oder WebP sein.",
   "4ac4425e9c5460e8": "Dieses Element konnte nicht geladen werden.",
+  "4d192f2bd8981588": "Linear is not connected on this server.",
+  "5418cfd1339e9fdc": "Linear rejected the saved API key. Reconnect in Issues or Settings.",
+  "886a5cafdf203160": "Linear rate limit reached. Try again in a moment.",
+  "bb5841e11838e0e7": "This issue changed in Linear since you opened it. Reopen to review the latest version.",
+  "52e691dd17423493": "Couldn’t reach Linear right now. Try again.",
+  "8f2990884115e029": "Couldn’t complete the Linear request.",
+  "50c8d16fe223e3a2": "No priority",
+  "9eccae11c9ff1fc9": "Urgent",
+  "b8a476b047eed214": "High",
+  "1385dbf1d12edecf": "Medium",
+  "864a3c4e018e6a72": "Low",
+  "2a92b686c2f6ad23": "New Linear issue",
+  "bda0259837dd8ba6": "Start chat",
+  "d22b4d6374a64e2a": "Open in Linear",
   "bbb158c9f8808458": "Der Kommentar konnte nicht gepostet werden",
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
   "687d9e0b04e5d23e": "Kommentar hinzufügen",
@@ -12971,6 +13033,9 @@
   "a246ca71ed45239b": "Issue aktualisieren",
   "920a5aff23fb3601": "Dieses Issue konnte nicht aktualisiert werden",
   "3ae8121f7b01bef0": "Issue-Titel",
+  "5339ba60011cc1f8": "Issue description",
+  "5df2f2b70906d20e": "Write a description in Markdown…",
+  "bf1eaad21319e24e": "Team",
   "133d7c7d7e275e56": "Titel bearbeiten",
   "92e0c20d16914811": "Labels",
   "ceb04aa7bec4922a": "Zum Ändern von Labels ist Triage-Zugriff auf diesen Tracker nötig.",
@@ -13038,6 +13103,11 @@
   "ad695bcabf50c396": "Von mir eröffnet",
   "8da8a448c6efc2b2": "Erwähnt mich",
   "29d8b88c443dab1f": "Kürzlich aktualisiert",
+  "d8b98fb83ce49efb": "Recently created",
+  "b35f3e01cce70c76": "Reset",
+  "1178bd03d117786a": "No matching Linear issues",
+  "ab361a4793e39be8": ["Start chat from ", ["id"]],
+  "333f6b3736ee487f": "Start chat from issue",
   "b09ad1ea73a1d76c": "Neueste",
   "ee07a37a7d4fa36f": "Die nächste Seite konnte nicht geladen werden.",
   "2efc3a752cd1f1d3": [
@@ -13052,12 +13122,30 @@
   ],
   "66f919cd9fe92841": "Dieser Tracker kann gerade nicht gelesen werden.",
   "487e4bdd845ad99f": "Issue-Pfad",
+  "77c0f975e83753fb": "Issues",
+  "698594a36274e1f2": "Disconnect Linear?",
+  "24962633117465a1": "Removes the saved Linear API key from this server. Your Linear issues will not be changed.",
+  "c692c133fd042255": "Disconnect",
+  "06f0e4e4082f3e6c": "Connect Linear",
+  "044f353135c74d33": "Synced across Desktop, iPhone, and MCP agents.",
+  "22532bfec0e525ee": "Paste a Linear personal API key here, or connect from Halo on iPhone to sync automatically. The key is stored securely on your server and never exposed to the browser.",
+  "17ed8b7652e1c997": "Linear personal API key",
+  "c415bfcc6102d10c": "lin_api_…",
+  "3d69e3c7bc72143c": "Get API key",
+  "a089a6c5466c3280": "View GitHub & project-bound trackers instead",
+  "614cb7779d6932a5": "No projects available",
+  "16d94f4e851cb488": "Open or add a project first to start a chat from this issue.",
+  "cc61c0e08d01bcfe": "All",
+  "03b512e4c91be5e8": "Disconnect Linear",
   "d1e2a4e443e39c86": "Wähle zuerst ein Issue aus",
   "e680f3baa388d993": "Issues durchsuchen",
   "259ecde6f0782070": "Issues sortieren",
   "690ededdfdb226e2": "Sortieren",
   "05853523f71247da": "Nach Tracker filtern",
   "bae60e3f04d27020": "Issues aktualisieren",
+  "4c2cd9cc5b2f23ed": "New issue",
+  "dd73ca1e2210aecf": "Search Linear issues",
+  "a435a8f140247b53": "Search issues by title, description, or ID (e.g. ENG-42)…",
   "df23678c28c56593": "Alle Projekte sind ausgeblendet",
   "2ccf231996dc89c2": "Keine Tracker zum Lesen",
   "ffdb63a22901a1fa": "Füge ein Projekt hinzu, dessen Remote bei einem unterstützten Tracker liegt.",
@@ -13797,7 +13885,17 @@
   "ec4bf0bce12d6b9c": "Wird verknüpft...",
   "3e42814d5a07cf27": "Verknüpfen",
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " möchte mergen in ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " möchte mergen in ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "0132728080519974": [
     [
@@ -14756,6 +14854,12 @@
   "4100e38c3ee5783a": "Offen",
   "5c9d185d1bf7a872": "Kommentar bearbeiten",
   "a56008a20d8b5b26": "Weitere Kommentare laden",
+  "632f4549c628a70e": "Issues source",
+  "0bbef1339c77e1fe": "Trackers",
+  "20b7bdbcfb7e4f06": "Connect a server environment first.",
+  "16579d6dde037f0b": "Could not connect Linear.",
+  "2aad18b0ffc44ee7": "Could not disconnect Linear",
+  "311c3370fd847a5a": "The server refused the request.",
   "6437de1d2ec3e1ec": "Antwort",
   "e5cfa2ed817ba430": "Auf diese Unterhaltung antworten",
   "8fa405d27bb3180a": "Ausstehend. Wird gesendet, wenn du das Review abschickst",
@@ -15376,7 +15480,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -15405,10 +15516,24 @@
   "5f029a6440de2840": "Verknüpfte Elemente nicht verfügbar",
   "f4c3f09d10b451b3": "Die Umgebung des Threads ist nicht verfügbar.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " verknüpft"], "other": [["count"], " verknüpft"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpft"],
+        "other": [["count"], " verknüpft"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " offen"], "other": [["count"], " offen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offen"],
+        "other": [["count"], " offen"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Beobachtet: Der Agent wird geweckt, wenn Checks fertig sind, jemand kommentiert oder der Branch Konflikte hat",
   "15a560968264b0ed": "Öffnen",
@@ -15781,6 +15906,9 @@
   "fb985d2dcf1206af": "Wird gelöscht",
   "c6ab5df45811c818": "Löschen",
   "d39f4427827563b3": "Mehr laden",
+  "51951f66aa386aab": ["Start chat for ", ["id"]],
+  "1129e81c63cfacf3": "Choose a project workspace for this thread.",
+  "ac29b0467dc525e8": "Recent",
   "cf976c825778a4fd": "Anbieter auflisten",
   "4e039697e2ab9f67": "Projekt für ACP-Anbieter",
   "6d408ae8f8b413c5": "Deaktiviert",
@@ -16107,7 +16235,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -16405,6 +16542,14 @@
   "73076e4b1abe7154": "OpenRouter-Modell",
   "3dd684fce2f7fd48": "Transkriptionsmodelle durchsuchen",
   "d6a83a50104ff552": "Diese Änderung konnte nicht gespeichert werden. Prüfe deine Verbindung und versuche es erneut.",
+  "6ff78033d7e202a2": "Google rejected this key. Check that you copied all of it.",
+  "d533ccc94253e203": [
+    "This key can’t use ",
+    ["model"],
+    ". Check its project in Google AI Studio."
+  ],
+  "19b98b1f77eb79e0": "Couldn’t reach Google to verify this API key. Check your connection and try again.",
+  "db8764784222e3fe": "Couldn’t verify this Gemini API key. Check that you copied all of it, that Gemini Transcribe is enabled for its project, and that your server can reach Google.",
   "e1a304bf7c2b8eb1": "API-Schlüssel",
   "4c5ece9751576cc4": [["company"], "-API-Schlüssel"],
   "0dc44541671c825b": ["Referenz auf ", ["company"], "-API-Schlüssel"],
@@ -16427,6 +16572,8 @@
     ["environment"],
     " können diesen API-Schlüssel verwenden."
   ],
+  "764a1d5c4479850b": "Smart cleanup",
+  "9450111c3d7189b4": "Removes filler words and applies spoken corrections. It may also act on phrases like “delete the last sentence.”",
   "7f4aa5f6eee7e85e": "Speichern und aktivieren",
   "55ae05e6ccee9daa": "Schlüssel speichern",
   "a2f4d7c36423bbe5": "Kein Transkriptionsmodell passt.",
@@ -16713,6 +16860,7 @@
   "e3f8e8aa11137a18": "Netzwerkzugriff deaktivieren?",
   "3b8f7de77090e308": "Lass deine anderen Geräte sich über das Netzwerk mit T3 Code verbinden. Kopple Geräte, um ihnen Zugriff zu geben. T3 Code wird neu gestartet.",
   "c54e82dfb776c756": "Über dein lokales Netzwerk verbundene Geräte werden getrennt. Bestehende Tunnel wie T3 Connect oder Tailscale HTTPS funktionieren weiter. T3 Code wird neu gestartet.",
+  "d56e60dcdc872739": "Devices connected over your local network will disconnect. Existing tunnels, such as Tailscale HTTPS, keep working. T3 Code will restart.",
   "cbe80eca0e698d0a": "Neu starten und aktivieren",
   "2628614d596fcd69": "Neu starten und deaktivieren",
   "a2d5eb6f5a1d67ea": "WSL deaktivieren und zu Windows zurückwechseln?",
@@ -17398,6 +17546,27 @@
     },
     ", um Gemini-Diktat zu nutzen."
   ],
+  "8332a2754be27d49": "Could not update provider.",
+  "46d9a0fb65ef1153": "Could not check for provider updates.",
+  "53c8acdf68159a03": "CLI updates",
+  "a4eba74bc9851839": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " update available"],
+        "other": [["count"], " updates available"]
+      }
+    ]
+  ],
+  "4d3c879071a03114": "No installed provider CLIs reported on this device.",
+  "681e18ed4cf00e40": [["current"], " → ", ["latest"]],
+  "8cec1eb65d611067": ["Update to ", ["latest"]],
+  "a98dd2820514f1f8": "Update queued",
+  "769c4618aa7a9080": "Update finished, but the installed version did not change.",
+  "028bf979f151d2a6": ["Update ", ["provider"]],
+  "97dc8d17b7903d75": "Update",
+  "02d00026151dc9b2": "Update this provider on the environment's machine.",
   "552e844450a93349": "Es sind keine Browser-Profildaten zum Löschen verfügbar.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Hell",
@@ -19047,6 +19216,15 @@
   "a6163bffd6001d73": "1Password-Anbieter hinzufügen",
   "bb3d45845cb2f870": "Persönlich",
   "bfea440b9c1f4c9d": "Änderungen speichern",
+  "cf52c8d1ae0fb151": "Create issue",
+  "d05678d8b247012c": "Use YYYY-MM-DD.",
+  "38cff4f1fa314e4a": "Restore",
+  "c7c8eb6f4bc36daa": "Move to trash",
+  "9fee73fef652b246": "Comments",
+  "07a774f89818bc8f": "Add comment",
+  "527e1f51d9197bb0": "Write a comment…",
+  "eecfd4350888a86f": "Post comment",
+  "6dcaf99ab935b41c": "No comments yet.",
   "8fce5b783b71ed3f": [
     "Anbietervariablen auf ",
     {
@@ -19406,6 +19584,7 @@
     " verwaltet. Einige Einstellungen und Funktionen folgen deren Richtlinie."
   ],
   "f21837892a7c1322": "Sieh deine Agenten, importiere Projekte und richte dein Smartphone ein.",
+  "797e1de9bb2deae5": "See your agents and import projects.",
   "4caaafb5bd6e5556": "Rechtliches",
   "3f03f3e80b3c8c28": "Wie wir mit deinen Daten umgehen, einschließlich der pseudonymen Produktnutzungsdaten, die T3 Code erfasst.",
   "839480a750be0623": ["Wie wir mit deinen Daten umgehen. ", ["telemetryOff"]],
@@ -20788,6 +20967,8 @@
   "8244be81de37ed4b": [["label"], " exportieren"],
   "e49961fa6e1aa29c": ["Designs aus ", ["collectionLabel"], " entfernen"],
   "17c9ab9aeaeaba26": [["label"], " entfernen"],
+  "3de7263b69b43355": "Due date",
+  "d5810aafd29053ed": "Due date (YYYY-MM-DD)",
   "e150e5d592b88663": "Designs entfernen",
   "26e72b087b08e2e9": "Design entfernen",
   "f1e050b52ceeca5b": "Die ersten Varianten für hell und dunkel verwenden",
@@ -21329,6 +21510,7 @@
   "cb8537abe04821da": "name symbol emoji bild checkout entfernen löschen",
   "6a8eb002d70c2a5f": "Standardmodell",
   "467875da50db85b7": "neuer thread projekt anbieter reasoning aufwand",
+  "8deb4d5af507eff9": "presets models composer rail quick switch favorite default reasoning",
   "7faaa0f1c83fec5b": "ausweich agent anbieter nutzung aufgebraucht neue threads",
   "6d8e3d01a4c7a48f": "neuer thread standard laufzeitmodus beaufsichtigt genehmigungen änderungen automatisch annehmen vollzugriff",
   "07b88f0e514ec75b": "Farbschema",
@@ -21703,6 +21885,7 @@
   "0f730fc868df034c": ["Agent ", ["title"], ", in ", ["chat"]],
   "b2c3a4d3e363f497": "Eigenständige Chats",
   "a4627c1533e29c7d": "Priorität",
+  "4ca6604763ab9ec4": "Assignee",
   "481c4287ed5320ed": "Gestern",
   "311452140f7440dc": "Letzte 7 Tage",
   "35e8eb2816c1f6e9": "Letzte 30 Tage",
@@ -21712,6 +21895,9 @@
   "332e9d791482e439": "Nach Projekt",
   "fea8fd5f4282881d": "Chronologische Liste",
   "265d7c6d50686efc": "Chats ordnen",
+  "e27c1346e3e87caf": ["Usage limits (", ["provider"], ": ", ["left"], "% left)"],
+  "5db3bf9b0761f37e": "No subscription limits reported yet.",
+  "e29b41fe94de8c8c": "Open Usage",
   "9842880493c5d4b3": "Wartet",
   "4e36ecfa529e06a6": "Genehmigung",
   "853f8ef3cf7eddc8": "Eingabe",
@@ -22255,6 +22441,7 @@
   "4e3651869ea68676": "Einrichtungsfortschritt",
   "e7bc1ae8c3cc7ad1": [["step"], ", Schritt ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", Schritt ", ["number"]],
+  "1ee875add1f9f237": "All subscription limits are hidden by your display preferences.",
   "8d802467f2a7f93b": "Agenten-Nutzung anzeigen?",
   "7722abfa18e471c0": "T3 Code liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
   "d0eb90f0a42166b7": "Nicht erlauben",
@@ -23522,6 +23709,7 @@
   "ab3eb29c2afd79f9": "Eingabe erforderlich",
   "bb587c71ad619254": "Subagenten konnten nicht geladen werden",
   "56a3cb02e961194c": "Noch keine Subagenten",
+  "e269f7ed826a1f8e": "No active subagents.",
   "1108860eb12b1a2c": "Subagenten-, Pull-Request- und Änderungs-Panels proaktiv öffnen",
   "5343a6d5a58c9fee": "Aktive Subagenten und verknüpfte Pull Requests zuerst öffnen. Andernfalls „Änderungen“ bei Bearbeitungen an mindestens 3 Dateien oder 50 Zeilen öffnen.",
   "03f05e395eb0ecad": "proaktiv automatisch öffnen subagenten agenten diff pull request pr rechter bereich agent abschluss",
@@ -23708,6 +23896,10 @@
   "7fb7ec3e37bcad13": "Speichern fehlgeschlagen. Versuch es noch einmal.",
   "a1cf50ddc345b7f3": "Archivierte Threads durchsuchen",
   "7396d44bd1e6a2d7": "Suche leeren",
+  "78bc05766264f863": "Mine",
+  "7b0aa21dde485b57": "Open",
+  "cd31ebcb15054d4a": "Label",
+  "cff39bc1fb609322": "Sort",
   "17465962a6b31078": "Keine passenden archivierten Threads",
   "bf48d23c0e9359d6": "Versuch einen anderen Titel, ein anderes Projekt oder eine andere Umgebung.",
   "50423d47fe8e463f": "Diese Kopie kann keine Updates installieren. Starte das AppImage direkt oder installiere unter Ubuntu oder Debian das .deb-Paket.",
@@ -23870,8 +24062,21 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "c626556267b04869": "Das Diktat wurde nicht gesendet. Sichere oder entferne die Schlüssel im ursprünglichen Entwurf und sende ihn erneut.",
@@ -23895,11 +24100,21 @@
     " in den Versionskontrolle-Einstellungen."
   ],
   "a21254b9f28477f8": [["label"], " Konto für ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Standard (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Standard (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Standard",
   "9074ac3bf0bf490a": [
     "Diese Anmeldung ist nicht mehr angemeldet, daher verwendet ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " das Standardkonto."
   ],
   "4e1b110c75783939": "Überschreibung entfernen",

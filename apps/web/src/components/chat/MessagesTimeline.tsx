@@ -53,6 +53,7 @@ const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+import { attachHaloFeedGlide, useHaloFeedGlideArmed } from "./haloFeedGlide.halo";
 import {
   memo,
   use,
@@ -541,6 +542,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
   const [alignedThreadKey, setAlignedThreadKey] = useState<string | null>(null);
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const feedGlideArmed = useHaloFeedGlideArmed(!prefersReducedMotion);
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
     () => new Map(),
@@ -1060,12 +1062,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
     size: true,
   };
 
+  const lastMinimapRefreshRef = useRef<{ threadKey: string; count: number } | null>(null);
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     if (!state || minimapItems.length === 0) {
       return;
     }
+    // Skip DOM geometry reads on every streaming chunk while following the bottom unless turn count changed.
+    if (
+      isWorking &&
+      state.isFollowingEnd &&
+      lastMinimapRefreshRef.current?.threadKey === listIdentityKey &&
+      lastMinimapRefreshRef.current.count === minimapItems.length
+    ) {
+      return;
+    }
+    lastMinimapRefreshRef.current = { threadKey: listIdentityKey, count: minimapItems.length };
 
     const firstBufferedIndex = state.startBuffered;
     const firstBufferedRow: HTMLElement | undefined =
@@ -1148,6 +1161,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     const isAtEnd = resolveTimelineIsAtEnd(state);
+    if (isAtEnd && (followingEnd || state.isFollowingEnd)) {
+      const cheap = {
+        rowId: "",
+        offsetWithinRow: 0,
+        scrollOffset: state.scroll,
+        atEnd: true,
+        disclosures: {
+          runs: paintedExpandedRunIds,
+          workGroups: paintedExpandedWorkGroupIds,
+          attempts: paintedExpandedAttemptIds,
+          workGroupState: workGroupViewState,
+        },
+      };
+      lastRememberedRef.current = { data: rows, threadKey: listIdentityKey, position: cheap };
+      rememberTimelinePosition(listIdentityKey, cheap, true);
+      return true;
+    }
     const position = state.data.length ? resolveWorkGroupScrollAnchor(state) : undefined;
     if (position && isAtEnd !== undefined) {
       const index = state.indexByKey(position.rowId);
@@ -1399,6 +1429,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : isWorking &&
           !syncing &&
           !prefersReducedMotion &&
+          !feedGlideArmed &&
           settlingListIdentity === null &&
           !insetSettling
         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
@@ -1665,6 +1696,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const stopPreservingReadingPosition = scrollNode
       ? preserveReadingPosition(scrollNode, shouldPreserveReadingPosition)
       : undefined;
+    const stopFeedGlide = scrollNode ? attachHaloFeedGlide(scrollNode) : undefined;
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
       if (
         (navigation.source === "wheel" || navigation.source === "key") &&
@@ -1705,6 +1737,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       stopListeningToHeaderSize?.();
       stopListeningToViewportNavigation?.();
       stopPreservingReadingPosition?.();
+      stopFeedGlide?.();
       stopRememberingRelease?.();
       cancelAutoLoadSettleFrame();
       headerSizeRef.current = 0;

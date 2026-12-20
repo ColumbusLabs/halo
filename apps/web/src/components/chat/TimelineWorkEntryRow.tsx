@@ -82,6 +82,7 @@ import { SubagentNotificationLink } from "./V2LifecycleRow";
 import { haloDelegatedTaskId } from "./haloDelegatedTaskLabel.halo";
 import { useHaloDelegatedTaskRow } from "./HaloDelegatedTaskRow.halo";
 import { HaloLiveReasoningIcon } from "./HaloWorkingDots.halo";
+import { HaloErrorCopyButton } from "./HaloCopyActions.halo";
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
@@ -575,11 +576,14 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           </span>
         }
         trailing={
-          <TimelineRowTimestamp
-            createdAt={workEntry.createdAt}
-            timestampFormat={timestampFormat}
-            alwaysVisible
-          />
+          <>
+            <HaloErrorCopyButton text={warning ? label : item.failure.message || label} />
+            <TimelineRowTimestamp
+              createdAt={workEntry.createdAt}
+              timestampFormat={timestampFormat}
+              alwaysVisible
+            />
+          </>
         }
       >
         {!warning ? (

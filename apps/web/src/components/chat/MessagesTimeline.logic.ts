@@ -85,7 +85,6 @@ import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import {
@@ -99,6 +98,7 @@ import {
   haloEveryAssistantReplyEntryIds,
   haloSplitTurnFoldsAtReplies,
 } from "./haloTurnFolds.halo";
+import { haloWorkFileLabel } from "./haloWorkLabels.halo";
 
 export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
@@ -162,10 +162,8 @@ function workEntryReadRawPaths(entry: WorkLogEntry): readonly string[] {
   return collectToolFilePaths(workEntryToolDataRecord(entry));
 }
 
-function workEntryReadPaths(entry: WorkLogEntry, workspaceRoot: string | undefined): string[] {
-  return workEntryReadRawPaths(entry).map((filePath) =>
-    formatWorkspaceRelativePath(filePath, workspaceRoot),
-  );
+function workEntryReadPaths(entry: WorkLogEntry, _workspaceRoot: string | undefined): string[] {
+  return workEntryReadRawPaths(entry).map((filePath) => haloWorkFileLabel(filePath));
 }
 
 /** Components pass `useMessages()` so the label follows a language switch. */
@@ -220,7 +218,7 @@ export function workEntryDisplayLabel(
   }
   const [firstPath] = entry.changedFiles ?? [];
   if (firstPath) {
-    const path = formatWorkspaceRelativePath(firstPath, workspaceRoot);
+    const path = haloWorkFileLabel(firstPath);
     return entry.changedFiles!.length === 1
       ? (workEntryFileLabel(entry, resolve, path) ?? path)
       : resolve(

@@ -5,6 +5,7 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -14,7 +15,12 @@ import {
   type HistoryDirection,
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
-import { primaryServerKeybindingsAtom } from "../../state/server";
+import {
+  primaryServerKeybindingsAtom,
+  primaryServerProvidersIgnoringCheckedAtAtom,
+} from "../../state/server";
+import { isProviderSettingsUpdateCandidate } from "../ProviderUpdateLaunchNotification.logic";
+import { HaloSidebarUsageRing } from "./HaloSidebarUsageRing.halo";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { HaloWordmark } from "../HaloWordmark.halo";
@@ -210,6 +216,17 @@ function SidebarUtilityItem({
   );
 }
 
+const pendingProviderUpdatesCountAtom = Atom.make((get) => {
+  const providers = get(primaryServerProvidersIgnoringCheckedAtAtom);
+  const drivers = new Set<string>();
+  for (const provider of providers) {
+    if (isProviderSettingsUpdateCandidate(provider)) {
+      drivers.add(provider.driver);
+    }
+  }
+  return drivers.size;
+}).pipe(Atom.withLabel("halo-pending-provider-updates-count"));
+
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -219,6 +236,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
+  const pendingProviderUpdatesCount = useAtomValue(pendingProviderUpdatesCountAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
@@ -271,6 +289,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                     aria-hidden
                     className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
                   />
+                ) : pendingProviderUpdatesCount > 0 ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-0.5 top-0.5 inline-flex min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-3.5 font-semibold text-warning-foreground tabular-nums ring-2 ring-sidebar"
+                  >
+                    {pendingProviderUpdatesCount}
+                  </span>
                 ) : null}
               </>
             }
@@ -291,7 +316,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleIssuesClick}
             />
           ) : null}
-          {/* Halo opens Usage from the thread details panel header rather than the sidebar footer. */}
+          <SidebarMenuItem className="shrink-0">
+            <HaloSidebarUsageRing />
+          </SidebarMenuItem>
         </>
       )}
       <SidebarThreadUndoNotice />

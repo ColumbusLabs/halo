@@ -16,8 +16,12 @@ import {
   withImplicitFastModeDefault,
 } from "@t3tools/shared/model";
 
+import { mSource, msg } from "gt-react";
+
+import type { MessageResolver } from "~/i18n/messages";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
 import { offersPresetOptions } from "./defaultModelPreset.halo";
+import { isDefaultStandardTraitValue } from "./haloComposerTraits.halo";
 import { getTriggerDisplayModelName, type ModelEsque } from "./providerIconUtils";
 
 const SUGGESTED_MODEL_PRESETS = 5;
@@ -26,6 +30,7 @@ const SUGGESTED_MODEL_PRESETS = 5;
 export interface HaloPresetModel {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
+  readonly providerAccentColor?: string | undefined;
   readonly model: string;
   readonly name: string;
   readonly capabilities: ModelCapabilities | null;
@@ -52,6 +57,7 @@ export function haloPresetModels(
     const model = (option: ModelEsque, isHidden: boolean): HaloPresetModel => ({
       instanceId: entry.instanceId,
       driverKind: entry.driverKind,
+      providerAccentColor: entry.accentColor,
       model: option.slug,
       name: getTriggerDisplayModelName(option, entry.driverKind),
       capabilities: capabilitiesBySlug.get(option.slug) ?? null,
@@ -160,7 +166,7 @@ function modelPresetEffortChoices(
   }));
 }
 
-export function describeModelPresetEffort(
+function describeModelPresetEffort(
   model: HaloPresetModel,
   selection: ModelSelection,
   reportedSelection?: ModelSelection | null,
@@ -171,7 +177,57 @@ export function describeModelPresetEffort(
   return descriptor.options.find((choice) => choice.id === selected)?.label ?? "";
 }
 
-function modelSupportsPresetRuntime(model: HaloPresetModel, mode: RuntimeMode): boolean {
+/** Effort, then non-default non-reasoning traits (e.g. "High · Fast"), never "Standard"/"Normal". */
+export function describeModelPresetOptions(
+  model: HaloPresetModel,
+  selection: ModelSelection,
+  reportedSelection?: ModelSelection | null,
+  resolve: MessageResolver = mSource,
+): string {
+  const effort = describeModelPresetEffort(model, selection, reportedSelection);
+  const defaults = descriptorsFor(model, { instanceId: model.instanceId, model: model.model });
+  const descriptors = descriptorsFor(model, selection);
+  const effortId = reasoningDescriptor(model, selection)?.id;
+  const extras = descriptors.flatMap((descriptor) => {
+    if (effort && descriptor.id === effortId) return [];
+    const value = getProviderOptionCurrentValue(descriptor, selection, reportedSelection);
+    if (isDefaultStandardTraitValue(descriptor, value)) return [];
+    const base = getProviderOptionCurrentValue(
+      defaults.find((candidate) => candidate.id === descriptor.id),
+      { instanceId: selection.instanceId, model: selection.model },
+    );
+    if (value === undefined || value === base) return [];
+    if (descriptor.type === "boolean") {
+      if (descriptor.id === "fastMode") {
+        return value === true ? ["Fast"] : [];
+      }
+      return [
+        value === true ? descriptor.label : resolve(msg`${{ option: descriptor.label }} off`),
+      ];
+    }
+    const label = descriptor.options.find((choice) => choice.id === value)?.label;
+    return label ? [label] : [];
+  });
+  return [effort, ...extras].filter(Boolean).join(" · ");
+}
+
+/** Seeds a preset's default reasoning choice when creating or switching models, matching mobile. */
+export function defaultModelPresetSelection(
+  instanceId: ProviderInstanceId,
+  modelSlug: string,
+  models: ReadonlyArray<HaloPresetModel>,
+): ModelSelection {
+  const base: ModelSelection = { instanceId, model: modelSlug };
+  const resolved = models.find(
+    (candidate) => candidate.instanceId === instanceId && candidate.model === modelSlug,
+  );
+  if (!resolved) return base;
+  const choices = modelPresetEffortChoices(resolved, base);
+  const current = describeModelPresetEffort(resolved, base);
+  return (choices.find((choice) => choice.label === current) ?? choices[0])?.selection ?? base;
+}
+
+export function modelSupportsPresetRuntime(model: HaloPresetModel, mode: RuntimeMode): boolean {
   const modes = model.supportedRuntimeModes;
   return !modes?.length || modes.includes(mode);
 }
@@ -241,7 +297,15 @@ export function modelBrand(model: string, driver: string | undefined): ModelBran
   );
 }
 
-export function modelFamilyAccent(model: string, driver: string | undefined): string | undefined {
+export function haloModelBrandDiffersFromProvider(
+  model: string,
+  driver: string | undefined,
+): boolean {
+  const brand = modelBrand(model, undefined);
+  return brand !== undefined && brand !== modelBrand("", driver);
+}
+
+function modelFamilyAccent(model: string, driver: string | undefined): string | undefined {
   const brand = modelBrand(model, driver);
   return MODEL_FAMILIES.find((family) => family.brand === brand)?.color;
 }
@@ -261,6 +325,8 @@ export interface HaloPresetStop {
   readonly effort: string;
   readonly selection: ModelSelection;
   readonly driverKind: ProviderDriverKind | undefined;
+  readonly providerAccentColor?: string | undefined;
+  readonly isDefault?: boolean | undefined;
   readonly available: boolean;
 }
 
@@ -268,6 +334,7 @@ export function haloPresetStops(input: {
   readonly presets: ReadonlyArray<HaloModelPreset>;
   readonly models: ReadonlyArray<HaloPresetModel>;
   readonly runtimeMode: RuntimeMode;
+  readonly resolve?: MessageResolver | undefined;
   /** False for a model the composer can't switch to, for example on another locked provider. */
   readonly canSelect?: (model: HaloPresetModel) => boolean;
 }): ReadonlyArray<HaloPresetStop> {
@@ -278,9 +345,11 @@ export function haloPresetStops(input: {
     return {
       id: preset.id,
       label: preset.label?.trim() || known?.name || selection.model,
-      effort: known ? describeModelPresetEffort(known, selection) : "",
+      effort: known ? describeModelPresetOptions(known, selection, undefined, input.resolve) : "",
       selection,
       driverKind: known?.driverKind,
+      providerAccentColor: known?.providerAccentColor,
+      isDefault: preset.isDefault === true,
       available:
         resolved !== null &&
         modelSupportsPresetRuntime(resolved, input.runtimeMode) &&
@@ -289,7 +358,7 @@ export function haloPresetStops(input: {
   });
 }
 
-/** The stop matching what the composer holds now, if any. */
+/** The stop matching what the composer holds now, if any. Prefers the default stop on ties. */
 export function currentHaloPresetStop(
   stops: ReadonlyArray<HaloPresetStop>,
   models: ReadonlyArray<HaloPresetModel>,
@@ -298,5 +367,6 @@ export function currentHaloPresetStop(
 ): string | undefined {
   const model = models.find((candidate) => matchesModel(candidate, current));
   const key = presetSelectionKey(current, model, reportedSelection);
-  return stops.find((stop) => presetSelectionKey(stop.selection, model) === key)?.id;
+  const matching = stops.filter((stop) => presetSelectionKey(stop.selection, model) === key);
+  return (matching.find((stop) => stop.isDefault) ?? matching[0])?.id;
 }

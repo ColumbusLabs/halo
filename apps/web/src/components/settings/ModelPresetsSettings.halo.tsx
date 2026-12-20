@@ -4,6 +4,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
 import {
   applyHaloModelPresetChange,
   type EnvironmentId,
@@ -11,11 +12,14 @@ import {
   type HaloModelPreset,
   type HaloModelPresetChange,
   type ModelSelection,
+  type ProviderDriverKind,
+  type ProviderOptionSelection,
+  type ServerProviderModel,
   sanitizeHaloModelPresets,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
-import { useGT, useMessages } from "gt-react";
-import { ArrowDownIcon, ArrowUpIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { T, useGT, useMessages } from "gt-react";
+import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
@@ -24,14 +28,145 @@ import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { haloPresetModels, resolveModelPreset } from "../chat/modelPresets.halo";
+import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
+import { buildHaloTraitsTriggerDisplay } from "../chat/haloComposerTraits.halo";
+import {
+  defaultModelPresetSelection,
+  haloPresetModels,
+  resolveModelPreset,
+} from "../chat/modelPresets.halo";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-import { TraitsPicker } from "../chat/TraitsPicker";
+import { useTraitsSelection } from "../chat/TraitsPicker";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
+import {
+  Menu,
+  MenuGroup,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
+
+function PresetTraitsPicker(props: {
+  readonly provider: ProviderDriverKind;
+  readonly models: ReadonlyArray<ServerProviderModel>;
+  readonly model: string;
+  readonly modelOptions: ReadonlyArray<ProviderOptionSelection>;
+  readonly triggerClassName?: string;
+  readonly onModelOptionsChange: (
+    nextOptions: ReadonlyArray<ProviderOptionSelection> | undefined,
+  ) => void;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const traits = useTraitsSelection({
+    provider: props.provider,
+    models: props.models,
+    model: props.model,
+    modelOptions: props.modelOptions,
+    allowPromptInjectedEffort: false,
+    onModelOptionsChange: props.onModelOptionsChange,
+  });
+  if (!traits.hasAnyControls) return null;
+  const { label } = buildHaloTraitsTriggerDisplay(
+    {
+      descriptors: traits.descriptors,
+      primarySelectDescriptorId: traits.primarySelectDescriptor?.id ?? null,
+      ultrathinkPromptControlled: traits.ultrathinkPromptControlled,
+    },
+    resolve,
+  );
+  const triggerLabel = label || gt({ context: "heading for model options" })`Options`;
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={
+              <ComposerControl
+                aria-label={triggerLabel}
+                size="sm"
+                className={cn(
+                  "min-w-0 max-w-44 shrink justify-start overflow-hidden whitespace-nowrap",
+                  props.triggerClassName,
+                )}
+              />
+            }
+          />
+        }
+        label={triggerLabel}
+      >
+        <span className="flex min-w-0 w-full items-center gap-1.5">
+          <ComposerControlIcon icon={GaugeIcon} size="sm" />
+          <span data-composer-control-label className="min-w-0 truncate">
+            {triggerLabel}
+          </span>
+        </span>
+      </SharedTooltipTrigger>
+      <MenuPopup align="start">
+        {traits.selectDescriptors.map((descriptor, index) => (
+          <div key={descriptor.id}>
+            {index > 0 ? <MenuSeparator /> : null}
+            <MenuGroup>
+              <div className="px-2 py-1.5 font-medium text-muted-foreground text-xs">
+                {descriptor.label}
+              </div>
+              <MenuRadioGroup
+                value={traits.selectValue(descriptor)}
+                onValueChange={(value) => traits.changeSelect(descriptor, value)}
+              >
+                {selectableProviderOptionChoices(descriptor).map((option) => (
+                  <MenuRadioItem key={option.id} value={option.id} hideIndicator closeOnClick>
+                    <span className="flex w-full min-w-0 items-center gap-1">
+                      <span className="min-w-0 truncate">{option.label}</span>
+                      {option.isDefault ? (
+                        <Badge variant="outline" size="sm" className="min-w-0">
+                          <T context="the default option in a list">Default</T>
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+          </div>
+        ))}
+        {traits.booleanDescriptors.map((descriptor, index) => (
+          <div key={descriptor.id}>
+            {index > 0 || traits.selectDescriptors.length > 0 ? <MenuSeparator /> : null}
+            <MenuGroup>
+              <div className="px-2 py-1.5 font-medium text-muted-foreground text-xs">
+                {descriptor.label}
+              </div>
+              <MenuRadioGroup
+                value={descriptor.currentValue === true ? "on" : "off"}
+                onValueChange={(value) => traits.changeBoolean(descriptor.id, value === "on")}
+              >
+                {(["on", "off"] as const).map((value) => (
+                  <MenuRadioItem key={value} value={value} hideIndicator closeOnClick>
+                    <span>
+                      {value === "on" ? (
+                        <T context="toggle state">On</T>
+                      ) : (
+                        <T context="toggle state">Off</T>
+                      )}
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+          </div>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 /** The presets of one environment, which the composer's rail and the phone both read. */
 export function ModelPresetsSettings({
@@ -159,16 +294,15 @@ export function ModelPresetsSettings({
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                   disabled={disabled}
                   onInstanceModelChange={(instanceId, model) =>
-                    setSelection(preset.id, { instanceId, model })
+                    setSelection(preset.id, defaultModelPresetSelection(instanceId, model, models))
                   }
                 />
                 {entry && !disabled ? (
-                  <TraitsPicker
+                  <PresetTraitsPicker
                     provider={entry.driverKind}
                     models={entry.models}
                     model={selection.model}
                     modelOptions={selection.options ?? []}
-                    allowPromptInjectedEffort={false}
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                     onModelOptionsChange={(options) =>
                       setSelection(
@@ -249,7 +383,10 @@ export function ModelPresetsSettings({
               onInstanceModelChange={(instanceId, model) =>
                 applyChange({
                   op: "add",
-                  preset: { id: randomUUID(), selection: { instanceId, model } },
+                  preset: {
+                    id: randomUUID(),
+                    selection: defaultModelPresetSelection(instanceId, model, models),
+                  },
                 })
               }
             />
