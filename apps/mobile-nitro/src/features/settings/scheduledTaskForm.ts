@@ -11,6 +11,7 @@ import {
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import {
+  buildFixedTimeSchedule,
   isWebhookDedupeTemplate,
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
@@ -24,6 +25,7 @@ import type { MessageResolver } from "../../i18n/messages.ts";
 export type ScheduleDraft = WebhookDedupeDraft & {
   readonly mode: "fixed_time" | "once" | "interval" | "webhook";
   readonly timeOfDay: string;
+  readonly additionalTimes?: readonly string[];
   /** ISO time for a one-time run. Empty until the user picks the "Once" mode. */
   readonly runAt: string;
   readonly weekdays: ReadonlyArray<number>;
@@ -52,10 +54,16 @@ export const DEFAULT_SCHEDULE: ScheduleDraft = {
 
 export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): ScheduleDraft {
   switch (task.schedule.type) {
+    case "fixed_times":
     case "fixed_time":
       return {
         ...DEFAULT_SCHEDULE,
-        timeOfDay: task.schedule.timeOfDay,
+        ...(task.schedule.type === "fixed_times"
+          ? {
+              timeOfDay: task.schedule.timesOfDay[0] ?? "",
+              additionalTimes: task.schedule.timesOfDay.slice(1),
+            }
+          : { timeOfDay: task.schedule.timeOfDay }),
         weekdays: task.schedule.weekdays?.length
           ? [...new Set(task.schedule.weekdays)].sort((a, b) => a - b)
           : [0, 1, 2, 3, 4, 5, 6],
@@ -155,6 +163,10 @@ export function scheduleFromDraft(
   ) {
     return null;
   }
+  // The single-time editor must preserve the other slots on an existing automation.
+  if (draft.additionalTimes) {
+    return buildFixedTimeSchedule([draft.timeOfDay, ...draft.additionalTimes], weekdays);
+  }
   return {
     type: "fixed_time",
     timeOfDay: draft.timeOfDay,
@@ -229,7 +241,10 @@ export function describeSchedule(
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));
   const zone = scheduleTimeZoneLabel(timeZone, task.nextRunAt);
-  const time = formatTime(task.schedule.timeOfDay);
+  const time =
+    task.schedule.type === "fixed_times"
+      ? task.schedule.timesOfDay.map(formatTime).join(", ")
+      : formatTime(task.schedule.timeOfDay);
   return zone === undefined
     ? resolve(msg`${{ days }} at ${{ time }}`)
     : resolve(msg`${{ days }} at ${{ time }} ${{ zone }}`);
