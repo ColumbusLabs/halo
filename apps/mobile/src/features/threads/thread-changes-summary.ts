@@ -45,8 +45,12 @@ type TrackedThreadWorktree = {
   readonly status: ThreadGitStatus;
 };
 
+export function changedFileCount({ workingTree }: ThreadGitStatus): number {
+  return workingTree.fileCount ?? workingTree.files.length;
+}
+
 export function threadHasWorkingTreeChanges(status: ThreadGitStatus): boolean {
-  return status.isRepo && status.workingTree.files.length > 0;
+  return status.isRepo && changedFileCount(status) > 0;
 }
 
 /** Reads only as far as the first dirty checkout, with earlier checkouts still observed. */
@@ -87,12 +91,13 @@ export function resolveThreadChangeSummary(
   if (!rootHasChanges && trackedWorktree === "pending") return null;
   const repository = rootHasChanges || trackedWorktree === "pending" ? null : trackedWorktree;
   if (rootHasChanges || repository) {
-    const { files, insertions, deletions } = (repository?.status ?? gitStatus).workingTree;
+    const status = repository?.status ?? gitStatus;
+    const { insertions, deletions } = status.workingTree;
     return {
       sectionId: getReviewGitSectionId("working-tree", repository?.cwd),
       kind: "working-tree",
       ...(repository ? { repositoryCwd: repository.cwd } : {}),
-      count: files.length,
+      count: changedFileCount(status),
       additions: insertions,
       deletions,
     };

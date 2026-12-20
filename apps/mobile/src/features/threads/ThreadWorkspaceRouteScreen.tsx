@@ -23,6 +23,8 @@ import { environmentSession, useEnvironmentScope } from "../../state/session";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { vcsEnvironment } from "../../state/vcs";
+import { liveCheckoutStatus } from "./liveCheckoutStatus.halo";
+import { changedFileCount } from "./thread-changes-summary";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 
@@ -87,10 +89,9 @@ export function ThreadWorkspaceRouteScreen({
   const tracksRepositories = (selectedThreadProject?.trackedFolders?.length ?? 0) > 0;
   const hasRepositories = gitStatus.data?.isRepo === true || tracksRepositories;
   const canOpenWorkspace = connected && hasWorkspace && canReadFiles;
+  const status = liveCheckoutStatus(gitStatus);
   const changedFiles =
-    canOpenWorkspace && !tracksRepositories && !gitStatus.isPending && gitStatus.error === null
-      ? (gitStatus.data?.workingTree.files.length ?? 0)
-      : 0;
+    canOpenWorkspace && !tracksRepositories && status !== null ? changedFileCount(status) : 0;
   const openDevice = () => {
     if (!openInspector(target, { type: "device", ...target }))
       navigation.navigate("ThreadDevicePreview", target);

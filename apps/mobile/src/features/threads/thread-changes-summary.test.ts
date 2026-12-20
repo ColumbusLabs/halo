@@ -69,6 +69,33 @@ describe("thread changes pill summary", () => {
     });
   });
 
+  it("counts working tree files when the status leaves out the file list", () => {
+    expect(
+      resolveThreadChangeSummary(
+        {
+          isRepo: true,
+          workingTree: {
+            files: [],
+            filesOmitted: true,
+            fileCount: 4,
+            insertions: 3,
+            deletions: 5,
+          },
+        },
+        {
+          checkpoints: [checkpoint(1, { count: 10, additions: 20, deletions: 0 })],
+          checkpointScopes: [],
+        },
+      ),
+    ).toEqual({
+      sectionId: "git:working-tree",
+      kind: "working-tree",
+      count: 4,
+      additions: 3,
+      deletions: 5,
+    });
+  });
+
   it.each([true, false])(
     "prefers a dirty tracked repository to turn history (root isRepo: %s)",
     (isRepo) => {
