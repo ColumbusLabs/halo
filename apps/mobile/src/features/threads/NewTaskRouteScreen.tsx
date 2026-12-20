@@ -343,7 +343,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         }
       />
 
-      <ScreenContent>
+      <ScreenContent avoidsKeyboard>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
