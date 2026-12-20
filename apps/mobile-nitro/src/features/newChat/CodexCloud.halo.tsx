@@ -236,7 +236,7 @@ function useCloudActions(environmentId: EnvironmentId, imagesEnabled: boolean, i
                   const picked = await pickLocalAttachments({
                     environmentId,
                     source,
-                    existingCount: draft.attachments.length,
+                    readDraftCount: () => draft.attachments.length,
                     imagesOnly: true,
                   });
                   setAttachments(draft.add(picked));

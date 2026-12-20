@@ -2038,6 +2038,7 @@ function CheckoutGitActionsControl({
                                       ? gt`Include ${{ path: file.path }}`
                                       : gt`Open ${{ path: file.path }} in editor`
                                   }
+                                  aria-pressed={isEditingFiles ? !isExcluded : undefined}
                                   aria-description={
                                     isExcluded
                                       ? undefined

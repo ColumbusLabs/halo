@@ -222,7 +222,7 @@ it("uses the route after the picker closes and applies the same limits to shared
     registry.set(connection, indirect);
     return { attachments: [video], failedNames: [] };
   });
-  await pickDraftAttachments({ key, environmentId, source: "media" });
+  await pickDraftAttachments({ key, environmentId, source: "media", readExistingCount: () => 0 });
   expect(readDraftAttachments(key)).toHaveLength(0);
   expect(mocks.discard).toHaveBeenCalledWith(video.path);
   expect(mocks.discard).toHaveBeenCalledWith(video.thumbnailPath);
@@ -241,7 +241,7 @@ it("turns off video selection and discards non-images for an image-only picker",
   const { pickLocalAttachments } = await import("./composerAttachments.ts");
   mocks.pick.mockResolvedValueOnce({ attachments: [video, picture], failedNames: [] });
   const picked = await pickLocalAttachments({
-    existingCount: 0,
+    readDraftCount: () => 0,
     environmentId,
     source: "media",
     imagesOnly: true,
