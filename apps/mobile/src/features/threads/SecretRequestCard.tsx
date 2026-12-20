@@ -32,7 +32,7 @@ import { Pressable, View, type ColorValue } from "react-native";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
-import { SecretTextInput } from "../../components/ui/SecretTextInput";
+import { SecretRequestField, type SetSecretFieldFocus } from "./SecretRequestField.halo";
 import type { SecretTextInputHandle } from "../../components/ui/SecretTextInput.types";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
@@ -60,6 +60,7 @@ const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 const EMPTY_SECRET_PROVIDERS: ServerSettings["secretProviders"] = {};
 
 export function SecretRequestCard(props: {
+  readonly setSecretFieldFocus: SetSecretFieldFocus;
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly iconColor: ColorValue;
@@ -71,6 +72,7 @@ export function SecretRequestCard(props: {
   if (display.kind === "pending") {
     return (
       <PendingSecretRequestForm
+        setSecretFieldFocus={props.setSecretFieldFocus}
         environmentId={props.environmentId}
         item={item}
         iconColor={props.iconColor}
@@ -94,6 +96,7 @@ export function SecretRequestCard(props: {
 }
 
 function PendingSecretRequestForm(props: {
+  readonly setSecretFieldFocus: SetSecretFieldFocus;
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly iconColor: ColorValue;
@@ -253,7 +256,8 @@ function PendingSecretRequestForm(props: {
         inputs.map((input, index) => {
           const last = index === inputs.length - 1;
           const field = (
-            <SecretTextInput
+            <SecretRequestField
+              setFocus={props.setSecretFieldFocus}
               key={input.key}
               // A single input is labelled by the card title.
               accessibilityLabel={multiple ? input.label : item.label}
@@ -263,7 +267,10 @@ function PendingSecretRequestForm(props: {
               }}
               placeholder={input.placeholder}
               value={secretRequestValue(values, input.key)}
-              onChangeText={(value) => setValues((current) => ({ ...current, [input.key]: value }))}
+              onChangeText={(value) => {
+                if (inFlight.current) return;
+                setValues((current) => ({ ...current, [input.key]: value }));
+              }}
               editable={!submitting}
               returnKeyType={last ? "done" : "next"}
               onSubmitEditing={(value) =>

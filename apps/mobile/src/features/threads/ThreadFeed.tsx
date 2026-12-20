@@ -63,6 +63,7 @@ import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestSha
 import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
+import type { SecretFieldFocus, SetSecretFieldFocus } from "./SecretRequestField.halo";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import {
@@ -2332,6 +2333,7 @@ function renderFeedEntry(
     readonly locale: string;
     readonly onCancelPendingWorkRowCopy: () => void;
     readonly onCopyWorkRow: (request: WorkRowCopyRequest) => void;
+    readonly setSecretFieldFocus: SetSecretFieldFocus;
     readonly onToggleWorkGroup: (groupId: string, anchorKey: string) => void;
     readonly onToggleWorkRow: (rowId: string, anchorKey: string) => void;
     readonly onToggleToolRow: (rowId: string, anchorKey: string, groupId?: string) => void;
@@ -2598,6 +2600,7 @@ function renderFeedEntry(
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {
     return (
       <SecretRequestCard
+        setSecretFieldFocus={props.setSecretFieldFocus}
         environmentId={props.environmentId}
         projectedItem={entry.activities[0]!.projectedItem}
         iconColor={iconSubtleColor}
@@ -3645,6 +3648,7 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
 }
 
 export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+  const [secretFieldFocus, setSecretFieldFocus] = useState<SecretFieldFocus>(null);
   const activityPauseLabel = props.activityPauseLabel ?? null;
   const gt = useGT();
   const locale = useLocale();
@@ -5478,6 +5482,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             locale,
             onCancelPendingWorkRowCopy: cancelPendingWorkRowCopy,
             onCopyWorkRow,
+            setSecretFieldFocus,
             onToggleWorkGroup,
             onToggleWorkRow,
             onToggleToolRow,
@@ -5574,7 +5579,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 // A send with the keyboard open scrolls to the end once the keyboard has closed; following
                 // the new row while it closes jumps the feed against the keyboard.
                 maintainScrollAtEnd={
-                  jumpReady || props.sendingWithKeyboard
+                  secretFieldFocus !== null || jumpReady || props.sendingWithKeyboard
                     ? false
                     : THREAD_FEED_MAINTAIN_SCROLL_AT_END
                 }
@@ -5612,7 +5617,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 // Android scrolls a tapped selectable message into view when it takes focus, which reads
                 // as a user scroll and drops end following before the keyboard closes.
                 scrollsChildToFocus={false}
-                keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
+                keyboardLiftBehavior={
+                  props.sendingWithKeyboard
+                    ? "persistent"
+                    : secretFieldFocus?.keyboardShown
+                      ? "never"
+                      : "whenAtEnd"
+                }
                 // Seed the initial viewport before native onLayout.
                 {...(viewportHeight > 0 && viewportWidth > 0
                   ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }

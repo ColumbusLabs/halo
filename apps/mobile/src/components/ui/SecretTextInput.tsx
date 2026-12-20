@@ -13,6 +13,8 @@ export function SecretTextInput({ onMount, secret = true, ...props }: SecretText
     <View className="justify-center">
       <AppTextInput
         ref={onMount}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
         className={secret ? "pr-12" : undefined}
         accessibilityLabel={props.accessibilityLabel}
         placeholder={props.placeholder}
