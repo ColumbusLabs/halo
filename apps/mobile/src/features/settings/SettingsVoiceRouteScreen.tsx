@@ -34,7 +34,12 @@ import {
   voiceGrantAtom,
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
-import { EnvironmentVoiceStatus, LocalModelChoice, VoiceStatusRow } from "./VoiceModelSection";
+import {
+  EnvironmentVoiceStatus,
+  LocalModelChoice,
+  ModelMemorySection,
+  VoiceStatusRow,
+} from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
 import { GeminiVoiceChoice, GeminiVoiceSection } from "./GeminiVoiceSection.halo";
 import { geminiVoiceAtom } from "../voice-input/geminiVoice.halo";
@@ -210,6 +215,7 @@ function EnvironmentMethodSections({
           onSelect={() => saveDestination(id, m)}
         />
       </SettingsSection>
+      <ModelMemorySection environmentId={id} label={environment.label} />
       {cloudCapable ? (
         <SettingsSection title={gt`Cloud provider`}>
           <CloudVoiceChoice

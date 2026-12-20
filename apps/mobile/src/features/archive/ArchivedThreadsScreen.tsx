@@ -480,7 +480,7 @@ export function ArchivedThreadsScreen(props: {
         sortOrder={props.sortOrder}
       />
 
-      <SettingsScreenContent>
+      <SettingsScreenContent avoidsKeyboard>
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
           <GestureDetector gesture={archiveScrollGesture}>
             <LegendList
