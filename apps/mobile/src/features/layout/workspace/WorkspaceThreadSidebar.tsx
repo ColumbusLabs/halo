@@ -48,6 +48,7 @@ export function WorkspaceThreadSidebar(
     readonly width?: number;
     readonly visible?: boolean;
     readonly showProjectGroups?: boolean;
+    readonly automationOnly?: boolean;
     readonly expandedProjects?: ReadonlySet<string>;
     readonly onToggleProject?: (key: string) => void;
     readonly collapsedSections?: ReadonlySet<string>;
@@ -77,6 +78,7 @@ export function WorkspaceThreadSidebar(
   return (
     <ThreadNavigationSidebar
       showProjectGroups={props.showProjectGroups}
+      automationOnly={props.automationOnly}
       expandedProjects={props.expandedProjects}
       onToggleProject={props.onToggleProject}
       collapsedSections={props.collapsedSections}

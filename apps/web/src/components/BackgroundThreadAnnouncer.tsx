@@ -17,6 +17,7 @@ import {
   resolveBackgroundThreadRequest,
   resolveBackgroundThreadRunStatus,
 } from "./backgroundThreadAnnouncement";
+import { isMutedAutomationRun } from "./threadNotificationPolicy.halo";
 
 const backgroundThreadLiveRegion = createLiveRegion();
 const attachBackgroundThreadRegion = backgroundThreadLiveRegion.attach;
@@ -57,6 +58,7 @@ export function startBackgroundThreadAnnouncements(
         runStatus: resolveBackgroundThreadRunStatus(thread),
         activeRunId: thread.runtime?.activeRunId ?? null,
         snoozed: effectiveSnoozed(thread, { now }),
+        muted: isMutedAutomationRun(registry, thread.environmentId, thread.source),
       });
     }
     const next = nextBackgroundThreadAnnouncement(memory, snapshots, openThreadKey, m);

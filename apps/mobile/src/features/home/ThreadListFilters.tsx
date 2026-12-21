@@ -17,6 +17,8 @@ export function ThreadListFilters(props: {
   readonly selectedProjectKey: string | null;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  readonly automationOnly: boolean;
+  readonly onAutomationChange: (enabled: boolean) => void;
   readonly selectionActive?: boolean;
   readonly onToggleSelectionMode?: () => void;
   /** List padding the scroller bleeds through so pills start where row content does. */
@@ -37,6 +39,14 @@ export function ThreadListFilters(props: {
       style={{ marginHorizontal: -props.gutter, overflow: "visible" }}
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10, gap: 8 }}
     >
+      <Chip
+        label={gt`Automations`}
+        icon="clock"
+        selected={props.automationOnly}
+        glass
+        colorScheme={themeAppearance}
+        onPress={() => props.onAutomationChange(!props.automationOnly)}
+      />
       <ListFilterMenu
         label={selectedEnvironment?.label ?? gt`All environments`}
         selectionIcon={selectedEnvironment?.icon}
@@ -94,7 +104,9 @@ export function ThreadListFilters(props: {
           }
         }}
       />
-      {props.selectedEnvironmentId !== null || props.selectedProjectKey !== null ? (
+      {props.selectedEnvironmentId !== null ||
+      props.selectedProjectKey !== null ||
+      props.automationOnly ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Reset thread filters`}
@@ -103,6 +115,7 @@ export function ThreadListFilters(props: {
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);
+            props.onAutomationChange(false);
           }}
         >
           <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />

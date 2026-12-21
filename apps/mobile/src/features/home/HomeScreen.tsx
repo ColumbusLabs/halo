@@ -1,5 +1,8 @@
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
-import { threadGroupHeadingPermissions } from "@t3tools/client-runtime/state/thread-list";
+import {
+  filterThreadListByAutomation,
+  threadGroupHeadingPermissions,
+} from "@t3tools/client-runtime/state/thread-list";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -160,11 +163,13 @@ interface HomeScreenProps {
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
+  readonly automationOnly: boolean;
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
   readonly onSearchQueryChange: (query: string) => void;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  readonly onAutomationChange: (enabled: boolean) => void;
   readonly onAddConnection: () => void;
   readonly onOpenSettings: () => void;
   readonly onStartNewTask: () => void;
@@ -259,6 +264,11 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
+  const { threads, automationOnly } = props;
+  const displayedThreads = useMemo(
+    () => filterThreadListByAutomation(threads, automationOnly),
+    [threads, automationOnly],
+  );
   const rowLayout = useThreadRowLayout();
   const threadSwipes = useThreadSwipes();
   const m = useMessages();
@@ -448,7 +458,7 @@ export function HomeScreen(props: HomeScreenProps) {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   } = useThreadListSearchMatches({
-    threads: props.threads,
+    threads: displayedThreads,
     projects: props.projects,
     environmentLabelsById,
     environmentIds: searchEnvironmentIds,
@@ -468,7 +478,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const handleUnsettleThread = props.onUnsettleThread;
   const [noticeClearance, setNoticeClearance] = useState(0);
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
-  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${projectScopeKey ?? "all"}:${props.searchQuery.trim()}`;
+  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${projectScopeKey ?? "all"}:${automationOnly}:${props.searchQuery.trim()}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   if (lastSettledResetKey !== settledResetKey) {
     setLastSettledResetKey(settledResetKey);
@@ -500,9 +510,9 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: boringSidebarEnabled && !automationOnly,
     projectScopes,
-    threads: props.threads,
+    threads: displayedThreads,
     filterScope: scopedProjectGroup,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
@@ -534,6 +544,8 @@ export function HomeScreen(props: HomeScreenProps) {
     olderSettledFailed,
   } = useThreadList({
     threads: props.threads,
+    automationOnly,
+    flatThreadGroups: automationOnly,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
@@ -606,6 +618,7 @@ export function HomeScreen(props: HomeScreenProps) {
   });
   const homeListItems = insertThreadListShelfSpacer(threadListItems);
   const hasAnyThreads =
+    automationOnly ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListLayout.settledCount > 0 ||
@@ -1031,7 +1044,7 @@ export function HomeScreen(props: HomeScreenProps) {
           projects={pickableProjectGroups(
             sortHomeProjectScopes({
               scopes: projectScopes,
-              threads: props.threads,
+              threads: displayedThreads,
               pendingTasks: [],
               projectSortOrder: "updated_at",
             }),
@@ -1043,6 +1056,8 @@ export function HomeScreen(props: HomeScreenProps) {
           selectedProjectKey={props.selectedProjectKey}
           onEnvironmentChange={props.onEnvironmentChange}
           onProjectChange={props.onProjectChange}
+          automationOnly={automationOnly}
+          onAutomationChange={props.onAutomationChange}
           selectionActive={selectionMode}
           onToggleSelectionMode={
             visibleThreads.length > 0 || selectionMode
@@ -1057,6 +1072,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const resetHomeFilters = () => {
     props.onEnvironmentChange(null);
     props.onProjectChange(null);
+    props.onAutomationChange(false);
   };
   const listEmptyContent =
     hasSearchQuery && threadSearch.isPending ? (
@@ -1080,6 +1096,14 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         actionLabel={gt`Clear search`}
         onAction={() => props.onSearchQueryChange("")}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : automationOnly ? (
+      <EmptyState
+        title={gt`No automation runs yet`}
+        detail=""
+        actionLabel={gt`Reset filters`}
+        onAction={resetHomeFilters}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : scopedProjectGroup !== null ? (

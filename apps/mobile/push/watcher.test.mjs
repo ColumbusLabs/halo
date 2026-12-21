@@ -3,6 +3,8 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, beforeEach, test, vi } from "vitest";
+import { it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { WatchState, WatcherError } from "./watcher-core.mjs";
@@ -23,6 +25,7 @@ import {
   resolveDevicesPath,
   runWatcherLoop,
   runWatcherStep,
+  watchAutomationNotifications,
 } from "./watcher.mjs";
 
 const now = 1_800_000_000_000;
@@ -60,6 +63,40 @@ test("loadWatcherConfig validates config file and rejects missing path", async (
   await NodeFSP.writeFile(configPath, JSON.stringify(validConfig));
   NodeAssert.deepEqual(await loadWatcherConfig(configPath), validConfig);
 });
+
+it.effect(
+  "automation preference tracks settings snapshots and updates and clears when the stream fails",
+  () =>
+    Effect.gen(function* () {
+      const enabled = [];
+      const client = {
+        subscribeServerConfig: () =>
+          Stream.concat(
+            Stream.fromIterable([
+              { type: "snapshot", config: { settings: {} } },
+              {
+                type: "settingsUpdated",
+                payload: { settings: { haloAutomationNotifications: true } },
+              },
+              { type: "providerStatuses" },
+              {
+                type: "settingsUpdated",
+                payload: { settings: { haloAutomationNotifications: false } },
+              },
+              {
+                type: "settingsUpdated",
+                payload: { settings: { haloAutomationNotifications: true } },
+              },
+            ]),
+            Stream.fail(new Error("connection closed")),
+          ),
+      };
+      const ready = yield* Deferred.make();
+      yield* watchAutomationNotifications(client, (value) => enabled.push(value), ready);
+      NodeAssert.equal(yield* Deferred.isDone(ready), true);
+      NodeAssert.deepEqual(enabled, [false, true, false, true, false]);
+    }),
+);
 
 test("loadCheckpoint handles fresh ENOENT, valid persisted state, and invalid payloads", async () => {
   const dir = await makeTempDir();

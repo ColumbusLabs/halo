@@ -1728,6 +1728,7 @@ export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
 type ShellThreadRow = {
   readonly thread_id: string;
   readonly payload_json: string;
+  readonly automation_thread: number | null;
   readonly inherits_history: number;
   readonly worktree_path: string | null;
   readonly latest_run_id: string | null;
@@ -1737,6 +1738,7 @@ type ShellThreadRow = {
   readonly latest_run_completed_at: string | null;
   readonly latest_run_stop_requested: number;
   readonly latest_run_background_wake: number;
+  readonly latest_run_automation: number;
   readonly latest_run_quiet_tools_json: string | null;
   readonly active_run_id: string | null;
   readonly active_run_status: string | null;
@@ -1753,6 +1755,7 @@ type ShellThreadRow = {
   readonly blocking_run_completed_at: string | null;
   readonly blocking_run_stop_requested: number;
   readonly blocking_run_background_wake: number;
+  readonly blocking_run_automation: number;
   readonly blocking_failure_payload_json: string | null;
   readonly pending_request_payload_json: string | null;
   readonly pending_secret_request_payload_json: string | null;
@@ -2425,6 +2428,18 @@ export function threadShellFromProjection(
     userMessages.find(
       (message) => message.createdBy === "user" && message.scheduledTaskId === undefined,
     )?.updatedAt ?? null;
+  const firstPrompt = userMessages
+    .filter((message) => message.threadId === projection.thread.id)
+    .toSorted(
+      (left, right) =>
+        DateTime.Order(left.createdAt, right.createdAt) ||
+        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+    )[0];
+  const latestRunAutomation =
+    latestRun !== null &&
+    projection.messages.some(
+      (message) => message.id === latestRun.userMessageId && message.scheduledTaskId !== undefined,
+    );
   const latestCompletedRunRequestedAt =
     runs
       .filter((run) => run.status === "completed")
@@ -2517,6 +2532,7 @@ export function threadShellFromProjection(
       ? {}
       : { workflowRun: projection.thread.workflowRun }),
     ...(projection.thread.handoff === undefined ? {} : { handoff: projection.thread.handoff }),
+    automationThread: firstPrompt?.scheduledTaskId !== undefined,
     latestRunId: latestRun?.id ?? null,
     latestRunRequestedAt: latestRun?.requestedAt ?? null,
     latestRunStartedAt: latestRun?.startedAt ?? null,
@@ -2531,7 +2547,9 @@ export function threadShellFromProjection(
       ),
     latestRunBackgroundWake:
       latestRun != null && isBackgroundWakeRunForShell(latestRun, projection),
-    latestRunQuiet: latestRun != null && isQuietRunForShell(latestRun, projection),
+    latestRunAutomation,
+    latestRunQuiet:
+      latestRunAutomation && latestRun !== null && isQuietRunForShell(latestRun, projection),
     activeRunId: activeRun?.id ?? null,
     blockedOnThreadWait: deriveBlockedOnThreadWait({ activeRun, turnItems: projection.turnItems }),
     // Every run, silent and held ones too, as ThreadHandoff.start checks them.
@@ -2675,9 +2693,6 @@ function isQuietRunForShell(
   return (
     run.status === "completed" &&
     run.output === undefined &&
-    projection.messages.some(
-      (message) => message.id === run.userMessageId && message.scheduledTaskId !== undefined,
-    ) &&
     !projection.messages.some(
       (message) =>
         message.runId === run.id &&
@@ -2732,6 +2747,7 @@ function isActivityRunForShell(
 
 type ShellThreadState = {
   readonly thread: OrchestrationV2ThreadProjection["thread"];
+  readonly automationThread: boolean;
   readonly latestRunId: RunId | null;
   readonly latestRunStatus: OrchestrationV2ShellThreadStatus;
   readonly latestRunRequestedAt: DateTime.Utc | null;
@@ -2739,6 +2755,7 @@ type ShellThreadState = {
   readonly latestRunCompletedAt: DateTime.Utc | null;
   readonly latestRunStopRequested: boolean;
   readonly latestRunBackgroundWake: boolean;
+  readonly latestRunAutomation: boolean;
   readonly latestRunQuiet: boolean;
   readonly activeRunId: RunId | null;
   readonly blockedOnThreadWait: boolean;
@@ -2827,12 +2844,14 @@ function shellFromState(input: {
       ? {}
       : { workflowRun: input.state.thread.workflowRun }),
     ...(input.state.thread.handoff === undefined ? {} : { handoff: input.state.thread.handoff }),
+    automationThread: input.state.automationThread,
     latestRunId: input.state.latestRunId,
     latestRunRequestedAt: input.state.latestRunRequestedAt,
     latestRunStartedAt: input.state.latestRunStartedAt,
     latestRunCompletedAt: input.state.latestRunCompletedAt,
     latestRunStopRequested: input.state.latestRunStopRequested,
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
+    latestRunAutomation: input.state.latestRunAutomation,
     latestRunQuiet: input.state.latestRunQuiet,
     activeRunId: input.state.activeRunId,
     blockedOnThreadWait: input.state.blockedOnThreadWait,
@@ -12275,7 +12294,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       )`;
     };
 
-    // Mirrors isQuietRunForShell up to the tool check, which quietRunFromToolsJson finishes.
+    const isAutomationShellRun = (alias: string) => {
+      const run = sql.literal(alias);
+      return sql`EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_messages prompt
+        WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
+          AND json_extract(prompt.payload_json, '$.scheduledTaskId') IS NOT NULL
+      )`;
+    };
+
+    // Mirrors the latestRunQuiet projection up to the tool check, which quietRunFromToolsJson finishes.
     // NULL when the run is not a quiet candidate, else a JSON array of its possible tool replies.
     // A sent message or rendered page always sets inline_work_output, and the markers keep
     // ordinary tool bodies off this path.
@@ -12285,11 +12313,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHEN NOT (
           ${run}.status = 'completed'
           AND json_extract(${run}.payload_json, '$.output') IS NULL
-          AND EXISTS (
-            SELECT 1 FROM orchestration_v2_projection_messages prompt
-            WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
-              AND json_extract(prompt.payload_json, '$.scheduledTaskId') IS NOT NULL
-          )
+          AND ${isAutomationShellRun(alias)}
         ) THEN NULL
         WHEN EXISTS (
           SELECT 1 FROM orchestration_v2_projection_messages said
@@ -12374,6 +12398,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     )`;
     const latestUserMessageAt = latestUserMessage(false);
     const latestUserAuthoredMessageAt = latestUserMessage(true);
+    const automationThread = sql`(
+      SELECT json_extract(message.payload_json, '$.scheduledTaskId') IS NOT NULL
+      FROM orchestration_v2_projection_messages message
+        INDEXED BY orchestration_v2_projection_messages_thread_created_idx
+      WHERE message.thread_id = t.thread_id AND message.role = 'user'
+        AND NOT ${isIdleCompactionMessage("message")}
+      ORDER BY message.created_at ASC, message.message_id ASC
+      LIMIT 1
+    )`;
     const linkReplyAt = sql`CASE WHEN EXISTS (
       SELECT 1 FROM orchestration_v2_projection_turn_items link
         INDEXED BY orchestration_v2_projection_turn_items_waiting_link_idx
@@ -12403,6 +12436,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             SELECT
               t.thread_id,
               t.payload_json,
+              ${awarenessOnly ? sql`NULL` : automationThread} AS automation_thread,
               ${inheritsShellHistory} AS inherits_history,
               json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
               presented.run_id AS latest_run_id,
@@ -12417,6 +12451,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
               ) AS latest_run_stop_requested,
               ${isBackgroundWakeShellRun("presented")} AS latest_run_background_wake,
+              ${awarenessOnly ? sql`0` : isAutomationShellRun("presented")} AS latest_run_automation,
               ${quietShellRunTools("presented")} AS latest_run_quiet_tools_json,
               active.run_id AS active_run_id,
               active.status AS active_run_status,
@@ -12469,6 +12504,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
               ) AS blocking_run_stop_requested,
               ${isBackgroundWakeShellRun("blocked")} AS blocking_run_background_wake,
+              ${awarenessOnly ? sql`0` : isAutomationShellRun("blocked")} AS blocking_run_automation,
               (
                 SELECT item.payload_json
                 FROM orchestration_v2_projection_turn_items item
@@ -13239,6 +13275,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : DateTime.makeUnsafe(row.latest_run_completed_at);
         let latestRunStopRequested = row.latest_run_stop_requested === 1;
         let latestRunBackgroundWake = row.latest_run_background_wake === 1;
+        let latestRunAutomation = row.latest_run_automation === 1;
         let latestRunQuiet = yield* quietRunFromToolsJson(row.latest_run_quiet_tools_json);
         if (row.blocking_run_id !== null && row.blocking_failure_payload_json !== null) {
           const blockingFailure = yield* decodeTurnItemPayload(
@@ -13254,6 +13291,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             latestRunId = RunId.make(row.blocking_run_id);
             latestRunStopRequested = row.blocking_run_stop_requested === 1;
             latestRunBackgroundWake = row.blocking_run_background_wake === 1;
+            latestRunAutomation = row.blocking_run_automation === 1;
             latestRunQuiet = false;
             latestRunStatus = "failed";
             latestRunRequestedAt =
@@ -13298,6 +13336,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         });
         return {
           thread,
+          automationThread: row.automation_thread === 1,
           latestRunId,
           latestRunStatus,
           latestRunRequestedAt,
@@ -13305,6 +13344,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunCompletedAt,
           latestRunStopRequested,
           latestRunBackgroundWake,
+          latestRunAutomation,
           latestRunQuiet,
           activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
           blockedOnThreadWait: deriveBlockedOnThreadWait({

@@ -28,6 +28,8 @@ const runAlertKind = (thread) => {
 };
 const requestAlertKind = (req) =>
   req?.kind === "user_input" ? "input" : APPROVALS.has(req?.kind) ? "approval" : null;
+const isAutomationRun = (thread) =>
+  (thread.latestRunAutomation ?? thread.automationThread ?? thread.latestRunQuiet) === true;
 export const TITLE_LIMIT = 80;
 export const PREVIEW_LIMIT = 160;
 export const DESCRIBE_TIMEOUT_MS = 3000;
@@ -96,6 +98,7 @@ export class WatchState {
     this.catchup = new Map();
     this.seen = new Set(checkpoint?.acknowledged?.slice(-MAX_SEEN) ?? []);
     this.projectTitles = new Map();
+    this.threadOrigins = new Map();
     this.synchronizations = 0;
   }
   threadTitle(thread) {
@@ -126,6 +129,7 @@ export class WatchState {
     if (this.seen.has(eventId)) return;
     const receiptThreadId =
       thread.lineage.relationshipToParent === "subagent" ? thread.lineage.rootThreadId : thread.id;
+    const automation = isAutomationRun(thread) || this.hasAutomationParent(thread);
     const title = this.threadTitle(thread);
     const detail = kind === "failed" ? notificationText(thread.lastError, PREVIEW_LIMIT) : null;
     const admitted = this.emit({
@@ -136,6 +140,7 @@ export class WatchState {
       kind,
       occurredAt: at,
       ...extra,
+      ...(automation ? { automation } : {}),
       ...(title ? { title } : {}),
       ...(detail ? { preview: detail } : {}),
       ...(kind === "completed" ? { reply: { threadId: thread.id, runId: candidate } } : {}),
@@ -184,6 +189,8 @@ export class WatchState {
       this.snapshotReplay = this.initialized;
       this.projectTitles.clear();
       for (const project of item.snapshot.projects ?? []) this.rememberProject(project);
+      this.threadOrigins.clear();
+      for (const row of item.snapshot.threads) this.rememberThreadOrigin(row);
       const baseline = !this.initialized && !this.baselined;
       for (const row of item.snapshot.threads) {
         if (baseline) this.process(row, true);
@@ -223,9 +230,11 @@ export class WatchState {
     if (item.kind === "project.removed") return void this.projectTitles.delete(item.projectId);
     if (item.location === "archive") return;
     if (item.kind === "thread.updated") {
+      this.rememberThreadOrigin(item.thread);
       if (this.syncing) this.buffer(item.thread);
       else this.process(item.thread, !this.initialized);
     } else if (item.kind === "thread.removed") {
+      this.threadOrigins.delete(item.threadId);
       if (this.syncing) {
         this.catchup.delete(item.threadId);
         for (const [runId, row] of this.catchupRuns) {
@@ -238,6 +247,28 @@ export class WatchState {
   rememberProject(project) {
     if (project?.id && typeof project.title === "string")
       this.projectTitles.set(project.id, project.title);
+  }
+  rememberThreadOrigin(thread) {
+    if (!thread?.id || !thread.lineage) return;
+    this.threadOrigins.set(thread.id, {
+      automation: isAutomationRun(thread),
+      parentId:
+        thread.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null,
+    });
+  }
+  hasAutomationParent(thread) {
+    if (thread.lineage.relationshipToParent !== "subagent") return false;
+    const { parentThreadId, rootThreadId } = thread.lineage;
+    const visited = new Set([thread.id]);
+    let id = parentThreadId ?? rootThreadId;
+    while (id && !visited.has(id)) {
+      visited.add(id);
+      const parent = this.threadOrigins.get(id);
+      if (!parent) return this.threadOrigins.get(rootThreadId)?.automation === true;
+      if (parent.automation) return true;
+      id = parent.parentId;
+    }
+    return false;
   }
   removePending(threadId) {
     const pending = this.pending.get(threadId);
@@ -282,7 +313,7 @@ function retryAfterMs(response, now) {
 
 /** The event the Worker accepts: routing fields, plus the alert text unless previews are off. */
 export function wireEvent(event, previews) {
-  const { reply: _reply, title, preview, ...wire } = event;
+  const { automation: _automation, reply: _reply, title, preview, ...wire } = event;
   if (!previews) return wire;
   return { ...wire, ...(title ? { title } : {}), ...(preview ? { preview } : {}) };
 }
@@ -424,8 +455,10 @@ export class Publisher {
     this.queue = new Map();
     this.running = false;
     this.requestsPaused = false;
+    this.automationNotifications = false;
   }
   enqueue(event) {
+    if (event.automation && !this.automationNotifications) return true;
     if (this.queue.has(event.eventId)) return true;
     this.expire(Date.now());
     if (this.queue.size >= MAX_PENDING_SENDS) {
@@ -435,6 +468,17 @@ export class Publisher {
     this.queue.set(event.eventId, { event, attempts: 0, nextAttemptAt: 0 });
     void this.drain();
     return true;
+  }
+  setAutomationNotifications(enabled) {
+    if (this.automationNotifications === enabled) return;
+    this.automationNotifications = enabled;
+    if (enabled) return;
+    for (const [id, { event }] of this.queue) {
+      if (!event.automation) continue;
+      this.queue.delete(id);
+      if (this.currentId === id) this.currentAbort?.abort();
+    }
+    void this.drain();
   }
   setRequestsPaused(paused) {
     if (this.requestsPaused === paused) return;

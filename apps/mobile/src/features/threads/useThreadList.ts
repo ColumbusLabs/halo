@@ -10,6 +10,8 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
+  filterThreadListByAutomation,
+  limitAutomationHistoryGrowth,
   resolveOlderSettledScopes,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -168,6 +170,7 @@ function observeInbox(
  */
 export function useThreadList(input: {
   readonly threads: LayoutInput["threads"];
+  readonly automationOnly?: boolean;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: LayoutInput["projectRefs"];
@@ -198,6 +201,11 @@ export function useThreadList(input: {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
+  const automationOnly = input.automationOnly === true;
+  const listedThreads = useMemo(
+    () => filterThreadListByAutomation(threads, automationOnly),
+    [threads, automationOnly],
+  );
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
@@ -296,7 +304,7 @@ export function useThreadList(input: {
     () =>
       buildDrawerThreadListV2Items({
         pendingOrder: input.pendingOrder,
-        threads: threads.filter((thread) => thread.archivedAt === null),
+        threads: listedThreads.filter((thread) => thread.archivedAt === null),
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
@@ -336,6 +344,7 @@ export function useThreadList(input: {
     [
       input.pendingOrder,
       threads,
+      listedThreads,
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
@@ -362,11 +371,12 @@ export function useThreadList(input: {
     ],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
-    olderSettledShelf,
+    automationOnly ? limitAutomationHistoryGrowth(olderSettledShelf) : olderSettledShelf,
     layout.listedSettledThreads,
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
   const pendingTasks = useMemo(() => {
+    if (automationOnly) return [];
     const scopedProjectKeys =
       input.projectRefs == null
         ? null
@@ -383,7 +393,13 @@ export function useThreadList(input: {
           )) &&
         (searchQuery.length === 0 || foldSearchText(pendingTask.title).includes(searchQuery)),
     );
-  }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
+  }, [
+    automationOnly,
+    input.projectRefs,
+    input.searchQuery,
+    input.pendingTasks,
+    input.environmentId,
+  ]);
   const visibleReorderMask = visibleReorderSupportMask(
     layout.items,
     input.pinReorderEnvironmentIds,

@@ -186,6 +186,35 @@ describe("Halo sidebar chats", () => {
     await vi.waitFor(() => expect(listedTitles(screen)).toEqual(["chat-0"]));
   });
 
+  it("lists scheduled threads in Automations, including finished runs", async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem("halo.sidebar.v1", '{"organization":"chronological"}');
+    const settled = {
+      settledOverride: "settled" as const,
+      settledAt: "2026-01-01T00:00:00.000Z",
+    };
+    const automated = (thread: EnvironmentThreadShell) => ({
+      ...thread,
+      source: { ...thread.source, automationThread: true },
+    });
+    await using screen = await renderSidebar([
+      thread("chat-0"),
+      thread("chat-1", settled),
+      automated(thread("chat-2")),
+      automated(thread("done", settled)),
+    ]);
+
+    const history = screen.getByTestId("halo-sidebar-history");
+    const automations = screen.getByRole("button", { name: "Automations", exact: true });
+    await expect.element(automations).toHaveAttribute("aria-expanded", "false");
+    expect(listedTitles(screen)).toEqual(["chat-0"]);
+    await userEvent.click(history);
+    expect(listedTitles(screen)).toEqual(["chat-0", "chat-1"]);
+    await userEvent.click(automations);
+    await expect.element(automations).toHaveAttribute("aria-expanded", "true");
+    expect(listedTitles(screen)).toEqual(["chat-0", "chat-1", "chat-2", "done"]);
+  });
+
   it("shows a running agent under its chat until it finishes", async () => {
     window.localStorage.clear();
     window.localStorage.setItem("halo.sidebar.v1", '{"organization":"chronological"}');

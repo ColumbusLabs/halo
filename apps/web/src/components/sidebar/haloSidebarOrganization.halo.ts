@@ -24,6 +24,7 @@ const HALO_SIDEBAR_CHAT_LIMIT = 5;
 
 /** The scope key of the History row outside the project view. */
 export const HALO_ALL_HISTORY_KEY = "all";
+export const HALO_AUTOMATIONS_SECTION_KEY = "section:automations";
 
 export type HaloDateBucket =
   | { readonly kind: "today" | "yesterday" | "week" | "month" | "older" }
@@ -40,6 +41,8 @@ export interface HaloSidebarProject {
 export interface HaloSidebarHistory {
   /** Finished chats per scope, loaded or not. */
   readonly counts: ReadonlyMap<string, number>;
+  /** A scope's unloaded rows can contain both chats and automations. */
+  readonly unknownCounts?: ReadonlySet<string>;
   readonly expandedKey: string | null;
   /** The open scope's finished chats, as far as they are loaded. */
   readonly rows: ReadonlyArray<EnvironmentThreadShell>;
@@ -52,7 +55,7 @@ export type HaloSidebarRow =
   | {
       readonly type: "section";
       readonly key: string;
-      readonly section: "pinned" | "projects" | "standalone" | "priority";
+      readonly section: "pinned" | "projects" | "standalone" | "priority" | "automations";
       /** Null for a heading that does not fold. */
       readonly expanded: boolean | null;
     }
@@ -71,6 +74,7 @@ export type HaloSidebarRow =
       readonly chats: ReadonlyArray<EnvironmentThreadShell>;
     }
   | { readonly type: "project-empty"; readonly key: string; readonly projectKey: string }
+  | { readonly type: "automation-empty"; readonly key: string }
   | {
       readonly type: "thread";
       readonly key: string;
@@ -95,14 +99,14 @@ export type HaloSidebarRow =
       readonly scopeKey: string;
       readonly projectKey: string | null;
       readonly expanded: boolean;
-      readonly count: number;
+      readonly count: number | null;
     }
   | {
       readonly type: "history-more";
       readonly key: string;
       readonly projectKey: string | null;
       readonly parentRow: string;
-      readonly hiddenCount: number;
+      readonly hiddenCount: number | null;
       readonly state: "loading" | "failed" | undefined;
     };
 
@@ -199,8 +203,16 @@ function historyRows(
   const count = history?.counts.get(scopeKey) ?? 0;
   if (history === undefined || count === 0) return [];
   const expanded = history.expandedKey === scopeKey;
+  const countUnknown = history.unknownCounts?.has(scopeKey) === true;
   const rows: HaloSidebarRow[] = [
-    { type: "history", key: `history:${scopeKey}`, scopeKey, projectKey, expanded, count },
+    {
+      type: "history",
+      key: `history:${scopeKey}`,
+      scopeKey,
+      projectKey,
+      expanded,
+      count: countUnknown ? null : count,
+    },
   ];
   const parentRow = historyRowId(scopeKey, projectKey);
   const listed = expanded ? history.rows : [];
@@ -219,9 +231,48 @@ function historyRows(
       key: `history-more:${scopeKey}`,
       projectKey,
       parentRow,
-      hiddenCount,
+      hiddenCount: countUnknown ? null : hiddenCount,
       state: history.state,
     });
+  }
+  return rows;
+}
+
+export function haloAutomationRows(
+  input: HaloSidebarListOptions & {
+    readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+    readonly expanded: boolean;
+    readonly hasUnloaded: boolean;
+    readonly state: HaloSidebarHistory["state"];
+  },
+): HaloSidebarRow[] {
+  const { threads, expanded, hasUnloaded, state } = input;
+  if (threads.length === 0 && !hasUnloaded && !expanded) return [];
+  const key = HALO_AUTOMATIONS_SECTION_KEY;
+  const rows: HaloSidebarRow[] = [
+    { type: "section", key, section: "automations", expanded },
+    ...chatRows({
+      groupKey: key,
+      projectKey: null,
+      threads: newestFirst(threads),
+      expanded,
+      options: input,
+      parentRow: key,
+    }),
+  ];
+  if (expanded && (hasUnloaded || state !== undefined)) {
+    if (rows.every((row) => row.type !== "show-more" || row.showingAll)) {
+      rows.push({
+        type: "history-more",
+        key: "automations-more",
+        projectKey: null,
+        parentRow: key,
+        hiddenCount: null,
+        state,
+      });
+    }
+  } else if (expanded && threads.length === 0) {
+    rows.push({ type: "automation-empty", key: "automations-empty" });
   }
   return rows;
 }

@@ -1,5 +1,8 @@
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
-import { threadGroupHeadingPermissions } from "@t3tools/client-runtime/state/thread-list";
+import {
+  filterThreadListByAutomation,
+  threadGroupHeadingPermissions,
+} from "@t3tools/client-runtime/state/thread-list";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
@@ -231,9 +234,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const availableEnvironmentIds = new Set(
     environments.map((environment) => environment.environmentId),
   );
-  const { options, setSelectedEnvironmentId, setSelectedProjectKey } = useHaloDrawerListOptions(
-    availableEnvironmentIds,
-    props,
+  const { options, setSelectedEnvironmentId, setSelectedProjectKey, setAutomationOnly } =
+    useHaloDrawerListOptions(availableEnvironmentIds, props);
+  const displayedThreads = useMemo(
+    () => filterThreadListByAutomation(threads, options.automationOnly),
+    [threads, options.automationOnly],
   );
   const searchEnvironmentIds =
     options.selectedEnvironmentId === null
@@ -262,7 +267,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
       scopes: projectScopes,
-      threads,
+      threads: displayedThreads,
       pendingTasks: [],
       projectSortOrder: "updated_at",
     }),
@@ -298,7 +303,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   } = useThreadListSearchMatches({
-    threads,
+    threads: displayedThreads,
     projects,
     environmentLabelsById,
     environmentIds: props.visible ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
@@ -317,7 +322,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const [noticeClearance, setNoticeClearance] = useState(0);
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const listActive = tabActive && props.visible;
-  const settledResetKey = `${options.selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${props.searchQuery.trim()}`;
+  const settledResetKey = `${options.selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${options.automationOnly}:${props.searchQuery.trim()}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -355,9 +360,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: boringSidebarEnabled && !options.automationOnly,
     projectScopes,
-    threads: launchingThreads,
+    threads: displayedThreads,
     filterScope: selectedProjectScope,
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
@@ -394,6 +399,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     olderSettledFailed,
   } = useThreadList({
     threads: launchingThreads,
+    automationOnly: options.automationOnly,
     pendingTasks,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
@@ -420,9 +426,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     toggledGroupKeys,
     ...haloDrawerListInput,
+    flatThreadGroups: haloDrawerListInput.flatThreadGroups || options.automationOnly,
   });
   const baseListItems: readonly Exclude<SidebarListItem, ThreadListShelfSpacerItem>[] =
-    !props.showProjectGroups && settledShelfExpanded && threadListLayout.hiddenSettledCount > 0
+    (!props.showProjectGroups || options.automationOnly) &&
+    settledShelfExpanded &&
+    threadListLayout.hiddenSettledCount > 0
       ? [
           ...threadListItems,
           {
@@ -477,7 +486,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threadListItems,
     maintainVisibleContentPosition,
     projectScopes,
-    threads,
+    threads: displayedThreads,
     pendingTasks,
     launchingThreads,
     settlementEnvironmentIds,
@@ -827,7 +836,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         accessibilityLabel: gt`Search threads`,
       }}
       filter={{
-        customized: options.selectedEnvironmentId !== null || selectedProjectKey !== null,
+        customized:
+          options.selectedEnvironmentId !== null ||
+          selectedProjectKey !== null ||
+          options.automationOnly,
         items: buildHomeListFilterMenuItems(
           {
             environments,
@@ -836,6 +848,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             selectedProjectKey,
             onEnvironmentChange: setSelectedEnvironmentId,
             onProjectChange: setSelectedProjectKey,
+            automationOnly: options.automationOnly,
+            onAutomationChange: setAutomationOnly,
             ...(visibleThreads.length > 0 && !selectionMode
               ? { onSelectThreads: () => startSelection() }
               : {}),
@@ -869,9 +883,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 : threadSearch.failed
                   ? gt`Couldn't search thread messages`
                   : gt`No matching threads`
-              : selectedProjectScope !== null
-                ? gt`No threads in ${{ project: selectedProjectScope.title }}`
-                : gt`No threads yet`}
+              : options.automationOnly
+                ? gt`No automation runs yet`
+                : selectedProjectScope !== null
+                  ? gt`No threads in ${{ project: selectedProjectScope.title }}`
+                  : gt`No threads yet`}
       </HaloSidebarEmptyMessage>
       {showAddEnvironment ? (
         <View className={Platform.OS === "android" ? "self-center" : "px-2"}>

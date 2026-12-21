@@ -122,6 +122,16 @@ vi.mock(import("../state/projects"), async (original) => {
     },
   };
 });
+vi.mock(import("../state/server"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: ((id: string) => notificationConfigAtom(id)) as never,
+    },
+  };
+});
 vi.mock(import("../hooks/useSettings"), async (original) => ({
   ...(await original()),
   subscribeClientSettings: ((listener: () => void) => {
@@ -149,6 +159,9 @@ import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 let registry: AtomRegistry.AtomRegistry;
 const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
 const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
+const notificationConfigAtom = Atom.family((_id: string) =>
+  Atom.make<{ settings: { haloAutomationNotifications: boolean } } | null>(null),
+);
 const noRequestsAtom = Atom.make(new Map());
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
 const hiddenThreadKeysAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
@@ -198,6 +211,8 @@ const thread = {
   hasPendingApprovals: false,
   hasPendingUserInput: false,
   pendingRequestId: "request-1",
+  automationThread: false,
+  latestRunAutomation: false,
   session: null as { status: string } | null,
   latestTurn: { turnId: "turn", state: "running", completedAt: null as string | null },
 };
@@ -227,6 +242,8 @@ function toV2ThreadShell(input: typeof thread) {
     forkedFrom: null,
     createdBy: "user",
     creationSource: "web",
+    automationThread: input.automationThread,
+    latestRunAutomation: input.latestRunAutomation,
     latestRunId: latestTurn.turnId,
     activeRunId: null,
     status:
@@ -423,6 +440,28 @@ it.each(["hasPendingApprovals"] as const)(
     expect(notification.close).toHaveBeenCalled();
   },
 );
+
+it("mutes scheduled runs by default and honors the host's opt-in for later runs", async () => {
+  await using app = setup();
+  state.mode = "notifications-and-sound";
+  app.start();
+  const scheduled = (turnId: string, completedAt: string, latestRunAutomation: boolean) =>
+    shell({
+      automationThread: true,
+      latestRunAutomation,
+      latestTurn: { turnId, state: "completed", completedAt },
+    });
+
+  state.shells.set("one", scheduled("scheduled-1", "2026-09-13T07:01:00.000Z", true));
+  state.shells.set("one", scheduled("manual", "2026-09-13T07:02:00.000Z", false));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  expect(state.sound).toHaveBeenCalledTimes(1);
+
+  registry.set(notificationConfigAtom("one"), { settings: { haloAutomationNotifications: true } });
+  state.shells.set("one", scheduled("scheduled-2", "2026-09-13T07:03:00.000Z", true));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
+  expect(state.sound).toHaveBeenCalledTimes(2);
+});
 
 it.each(["hasPendingApprovals"] as const)(
   "notifies once per %s request, not again as queued runs start behind it",

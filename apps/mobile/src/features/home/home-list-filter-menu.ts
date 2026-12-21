@@ -52,6 +52,8 @@ export function buildHomeListFilterMenuItems(
     readonly selectedProjectKey: string | null;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
     readonly onProjectChange: (projectKey: string | null) => void;
+    readonly automationOnly: boolean;
+    readonly onAutomationChange: (enabled: boolean) => void;
     readonly onSelectThreads?: () => void;
   },
   resolve: MessageResolver = mSource,
@@ -67,6 +69,13 @@ export function buildHomeListFilterMenuItems(
           },
         ]
       : []),
+    {
+      id: "automations",
+      title: resolve(msg("Automations")),
+      icon: "clock",
+      selected: props.automationOnly,
+      onPress: () => props.onAutomationChange(!props.automationOnly),
+    },
     {
       id: "environment",
       title: resolve(msg({ context: "filter menu heading" })`Environment`),

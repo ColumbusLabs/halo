@@ -15,34 +15,48 @@ export function HaloChatsHeaderActions(props: {
   readonly onOpenUsage: () => void;
   readonly onSearch: () => void;
   readonly organization: DrawerOrganization;
+  readonly automationOnly: boolean;
   readonly organizations: ReadonlyArray<{
     readonly id: DrawerOrganization;
     readonly title: string;
     readonly icon: string;
   }>;
   readonly onOrganize: (organization: DrawerOrganization) => void;
+  readonly onToggleAutomations: () => void;
 }) {
   const gt = useGT();
   return (
     <View style={styles.row}>
       <Menu
         title={gt`Organize chats`}
-        actions={props.organizations.map((option) => ({
-          id: option.id,
-          title: option.title,
-          image: option.icon,
-          state: option.id === props.organization ? ("on" as const) : ("off" as const),
-        }))}
-        onPressAction={({ nativeEvent }) =>
-          props.onOrganize(nativeEvent.event as DrawerOrganization)
-        }
+        actions={[
+          ...props.organizations.map((option) => ({
+            id: option.id,
+            title: option.title,
+            image: option.icon,
+            state:
+              !props.automationOnly && option.id === props.organization
+                ? ("on" as const)
+                : ("off" as const),
+          })),
+          {
+            id: "automations",
+            title: gt`Automations`,
+            image: "clock",
+            state: props.automationOnly ? "on" : "off",
+          },
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === "automations") props.onToggleAutomations();
+          else props.onOrganize(nativeEvent.event as DrawerOrganization);
+        }}
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt`Organize chats`}
+          accessibilityLabel={props.automationOnly ? gt`Automations` : gt`Organize chats`}
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <HeaderSymbol name="ellipsis" />
+          <HeaderSymbol name={props.automationOnly ? "clock" : "ellipsis"} />
         </Pressable>
       </Menu>
       <Pressable

@@ -98,6 +98,7 @@ import { HaloFixedTimesRows } from "./HaloFixedTimesControls.halo";
 import { ScheduledTaskPromptField } from "./components/ScheduledTaskPromptField";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import {
@@ -1713,6 +1714,14 @@ function EnvironmentTasks({
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
+  const notifications =
+    useEnvironmentServerConfig(environmentId)?.settings.haloAutomationNotifications;
+  const canUpdate = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
+  const updateSettings = useAtomCommand(
+    serverEnvironment.updateSettings,
+    "automation notifications",
+  );
+  const [savingNotifications, setSavingNotifications] = useState(false);
   const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
     reportFailure: false,
@@ -1766,6 +1775,21 @@ function EnvironmentTasks({
         />
       }
     >
+      <SettingsSwitchRow
+        label={gt`Automation notifications`}
+        subtitle={gt`Applies to all automations and devices on this server.`}
+        value={notifications === true}
+        disabled={!canUpdate || savingNotifications || notifications === undefined}
+        onValueChange={async (haloAutomationNotifications) => {
+          setSavingNotifications(true);
+          const result = await updateSettings({
+            environmentId,
+            input: { patch: { haloAutomationNotifications } },
+          });
+          setSavingNotifications(false);
+          failure(gt`Could not save settings`, result);
+        }}
+      />
       {tasks.error ? (
         <Text className="p-4 text-base text-danger-foreground">{tasks.error}</Text>
       ) : !tasks.data ? (

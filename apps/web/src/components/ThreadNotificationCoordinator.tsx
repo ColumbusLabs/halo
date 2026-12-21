@@ -68,6 +68,7 @@ import {
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { isMutedAutomationRun } from "./threadNotificationPolicy.halo";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
@@ -186,6 +187,7 @@ export function startThreadNotifications(
     kind: ThreadNotificationKind,
   ): boolean => {
     if (isThreadArchivedOrDeleted(state)) return false;
+    if (isMutedAutomationRun(registry, environmentId, state.raw)) return false;
     if (!inProjectScope(environmentId, state.thread)) return false;
     if (
       registry
@@ -412,8 +414,11 @@ export function startThreadNotifications(
         )?.title,
     });
     if (hasNotificationSound(mode)) {
-      void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode),
+      void playNotificationSound(
+        kind,
+        () =>
+          hasNotificationSound(getClientSettings().notificationMode) &&
+          !isMutedAutomationRun(registry, environmentId, state.raw),
       );
     }
     const threadRef = { environmentId, threadId: thread.id };
@@ -656,6 +661,7 @@ export function startThreadNotifications(
         quiet:
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
+          isMutedAutomationRun(registry, environmentId, state.raw) ||
           !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
@@ -670,7 +676,7 @@ export function startThreadNotifications(
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
-        if (!state) return;
+        if (!state || !isNotificationEligible(environmentId, state, kind)) return;
         const capturedModeEpoch = modeEpoch;
         const capturedVisitedAt = visitedAtMs(state.thread);
         const threadRef = { environmentId, threadId };

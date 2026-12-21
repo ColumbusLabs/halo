@@ -28,6 +28,29 @@ import {
 export const THREAD_LIST_SETTLED_INITIAL_COUNT = 10;
 export const THREAD_LIST_SETTLED_PAGE_COUNT = 25;
 
+export function filterThreadListByAutomation<
+  T extends { readonly source: Pick<EnvironmentThreadShell["source"], "automationThread"> },
+>(threads: readonly T[], automationOnly: boolean): readonly T[] {
+  return threads.filter((thread) => (thread.source.automationThread === true) === automationOnly);
+}
+
+// History pages contain both categories. A sparse category must not drain the entire
+// archive trying to fill the first screen. Each Show more allows another page per server.
+export function limitAutomationHistoryGrowth<
+  T extends {
+    readonly visibleCount: number;
+    readonly pages: ReadonlyMap<EnvironmentId, number>;
+    readonly failed: boolean;
+  },
+>(shelf: T) {
+  if (shelf.failed || shelf.visibleCount === 0) return shelf;
+  const limit = Math.ceil(shelf.visibleCount / THREAD_LIST_SETTLED_PAGE_COUNT);
+  for (const pages of shelf.pages.values()) {
+    if (pages >= limit) return { ...shelf, visibleCount: 0 };
+  }
+  return shelf;
+}
+
 export type ThreadListSection = "pinned" | "active" | "working" | "snoozed" | "settled";
 
 export type VisibleThreadListThread = Pick<

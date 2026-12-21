@@ -561,6 +561,13 @@ export function ScheduledTasksSettings(target: {
           </div>
         )}
       </SettingsSection>
+      {connectedEnvironments.map(({ environmentId, label }) => (
+        <AutomationNotifications
+          key={environmentId}
+          environmentId={environmentId}
+          label={connectedEnvironments.length > 1 ? label : null}
+        />
+      ))}
       {editor ? (
         <ScheduledTaskEditorDialog
           key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
@@ -578,6 +585,53 @@ const scheduledTaskCreatePermissionsAtom = environmentAtomList(
   "web-scheduled-task-create-permissions",
   serverEnvironment.upsertScheduledTask.permissionAtom,
 );
+
+function AutomationNotifications({
+  environmentId,
+  label,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly label: string | null;
+}) {
+  const gt = useGT();
+  const enabled = useEnvironmentSettings(environmentId).haloAutomationNotifications;
+  const canUpdate = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
+  const update = useAtomCommand(serverEnvironment.updateSettings, "automation notifications");
+  const [saving, setSaving] = useState(false);
+  const title = gt`Automation notifications`;
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        title={label ? `${title} · ${label}` : title}
+        description={gt`Applies to all automations and devices on this server.`}
+        control={
+          <Switch
+            checked={enabled === true}
+            disabled={!canUpdate || saving}
+            aria-label={label ? `${title} · ${label}` : title}
+            onCheckedChange={async (haloAutomationNotifications) => {
+              setSaving(true);
+              const result = await update({
+                environmentId,
+                input: { patch: { haloAutomationNotifications } },
+              });
+              setSaving(false);
+              if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+                toastManager.add(
+                  stackedThreadToast({
+                    type: "error",
+                    title: gt`Could not save settings`,
+                    description: atomCommandFailureMessage(result, await getMessages()),
+                  }),
+                );
+              }
+            }}
+          />
+        }
+      />
+    </SettingsGroup>
+  );
+}
 
 const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (environmentId) =>
   serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),

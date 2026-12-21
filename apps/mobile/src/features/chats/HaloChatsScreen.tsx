@@ -79,6 +79,7 @@ export function HaloChatsScreen() {
     [saved?.chatTabCollapsedSections],
   );
   const [searching, setSearching] = useState(false);
+  const [automationOnly, setAutomationOnly] = useState(false);
   const searchInputRef = useRef<TextInputInstance>(null);
   const searchOpen = searching || primarySidebarSearchQuery.length > 0;
   const preferred = preferredChatProject(saved);
@@ -148,12 +149,17 @@ export function HaloChatsScreen() {
               searchInputRef.current?.focus();
             }}
             organization={organization}
+            automationOnly={automationOnly}
             organizations={ORGANIZATIONS.map((mode) => ({
               id: mode,
               title: organizationTitles[mode],
               icon: organizationIcons[mode],
             }))}
-            onOrganize={(mode) => void savePreferences({ drawerOrganization: mode })}
+            onOrganize={(mode) => {
+              setAutomationOnly(false);
+              void savePreferences({ drawerOrganization: mode });
+            }}
+            onToggleAutomations={() => setAutomationOnly((value) => !value)}
           />
         </Toolbar.Custom>
       </Toolbar>
@@ -198,6 +204,7 @@ export function HaloChatsScreen() {
           width={width}
           visible
           showProjectGroups
+          automationOnly={automationOnly}
           phoneDrawer
           organization={organization}
           expandedProjects={expandedProjects}

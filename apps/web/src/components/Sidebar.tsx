@@ -1601,7 +1601,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreads,
     settledCount,
     catalog: olderSettledShelf.environments,
-    snoozedCount: snoozedThreads.length,
+    snoozedThreads,
     visibleSnoozedThreads,
     snoozedExpanded: snoozedShelfExpanded,
     threads: visibleThreads,

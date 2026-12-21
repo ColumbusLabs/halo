@@ -3,6 +3,7 @@
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  filterThreadListByAutomation,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
@@ -71,19 +72,24 @@ export function useHaloSidebarHistory(input: {
 
   const olderScopesOf = (project: HaloSidebarProject) =>
     resolveOlderSettledScopes({ environmentIds, projectRefs: project.projectRefs });
-  const counts = byProject
+  const unloadedByScope = byProject
     ? new Map(
         projects.map((project) => [
           project.key,
-          (settledByScope.get(project.key)?.length ?? 0) +
-            unloadedOlderSettledCount({
-              olderSettled: (environmentId) => input.catalog.get(environmentId)?.older ?? null,
-              scopes: olderScopesOf(project),
-              threads: threadsByScope.get(project.key) ?? [],
-            }),
+          unloadedOlderSettledCount({
+            olderSettled: (environmentId) => input.catalog.get(environmentId)?.older ?? null,
+            scopes: olderScopesOf(project),
+            threads: threadsByScope.get(project.key) ?? [],
+          }),
         ]),
       )
-    : new Map([[HALO_ALL_HISTORY_KEY, input.settledCount]]);
+    : new Map([[HALO_ALL_HISTORY_KEY, input.settledCount - settledThreads.length]]);
+  const counts = new Map(
+    [...unloadedByScope].map(([key, unloaded]) => [
+      key,
+      filterThreadListByAutomation(settledByScope.get(key) ?? [], false).length + unloaded,
+    ]),
+  );
 
   const activeProject = byProject
     ? projects.find(
@@ -114,12 +120,19 @@ export function useHaloSidebarHistory(input: {
   const routeThread =
     input.routeThreadKey === null
       ? undefined
-      : settledThreads.find((thread) => haloThreadKey(thread) === input.routeThreadKey);
+      : settledThreads.find(
+          (thread) =>
+            thread.source.automationThread !== true &&
+            haloThreadKey(thread) === input.routeThreadKey,
+        );
   const routeScopeKey = routeThread === undefined ? undefined : scopeKeyOf(routeThread);
   const history: HaloSidebarHistory = {
     counts,
+    unknownCounts: new Set(
+      [...unloadedByScope].filter(([, unloaded]) => unloaded > 0).map(([key]) => key),
+    ),
     expandedKey: activeKey,
-    rows: listed.slice(0, open?.limit ?? 0),
+    rows: filterThreadListByAutomation(listed, false).slice(0, open?.limit ?? 0),
     state: shelf.loading ? "loading" : shelf.failed ? "failed" : undefined,
     openChat:
       routeThread === undefined || routeScopeKey === undefined

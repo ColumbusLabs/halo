@@ -99,3 +99,18 @@ describe("applyServerSettingsPatch with Halo model presets", () => {
     expect(preserved.haloModelPresets).toEqual([...saved.haloModelPresets!, preset("extra")]);
   });
 });
+
+it("keeps automation notifications opt-in across settings updates", () => {
+  expect(DEFAULT_SERVER_SETTINGS.haloAutomationNotifications).toBe(false);
+  const enabled = applyServerSettingsPatch(
+    DEFAULT_SERVER_SETTINGS,
+    decodePatch({ haloAutomationNotifications: true }),
+  );
+  expect(
+    applyServerSettingsPatch(enabled, { environmentName: "Mac" }).haloAutomationNotifications,
+  ).toBe(true);
+  expect(
+    applyServerSettingsPatch(enabled, decodePatch({ haloAutomationNotifications: false }))
+      .haloAutomationNotifications,
+  ).toBe(false);
+});

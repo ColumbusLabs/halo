@@ -1531,6 +1531,9 @@ export const ServerSettings = Schema.Struct({
       Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "" }),
     ),
   ),
+  haloAutomationNotifications: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   // Halo: enables Gemini Transcribe's smart cleanup mode (default false = verbatim).
   haloGeminiSmartCleanup: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   speechModelId: Schema.String.pipe(
@@ -2353,6 +2356,7 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   // Halo: enables Gemini Transcribe's smart cleanup mode.
+  haloAutomationNotifications: Schema.optionalKey(Schema.Boolean),
   haloGeminiSmartCleanup: Schema.optionalKey(Schema.Boolean),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),

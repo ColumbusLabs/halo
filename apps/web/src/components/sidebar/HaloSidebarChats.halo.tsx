@@ -3,6 +3,7 @@
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  filterThreadListByAutomation,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -19,7 +20,7 @@ import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
-import type { useOlderSettledShelf } from "../../state/olderSettledShelf";
+import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
@@ -32,6 +33,8 @@ import {
   type HaloAgentRow,
 } from "./haloSidebarAgents.halo";
 import {
+  HALO_AUTOMATIONS_SECTION_KEY,
+  haloAutomationRows,
   haloChronologicalRows,
   haloProjectRows,
   haloThreadKey,
@@ -99,7 +102,7 @@ export interface HaloSidebarChatsInput {
   readonly settledThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly settledCount: number;
   readonly catalog: ReturnType<typeof useOlderSettledShelf>["environments"];
-  readonly snoozedCount: number;
+  readonly snoozedThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly visibleSnoozedThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly snoozedExpanded: boolean;
   /** Every listed chat. */
@@ -114,6 +117,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
   const { organization, collapsedSections, expandedProjects } = preferences;
   const byProject = organization === "project";
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
+  const [automationOlderLimit, setAutomationOlderLimit] = useState<number | null>(null);
   const now = useNowMinute();
   // Only Priority reads visits, so a visit elsewhere re-renders nothing here.
   const visitedByKey = useUiStateStore((state) =>
@@ -122,7 +126,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
   const agents = useAtomValue(input.isSearching ? NO_AGENTS_ATOM : agentRowsAtom);
 
   const listedProjects = new Set(
-    input.threads.map((thread) =>
+    filterThreadListByAutomation(input.threads, false).map((thread) =>
       scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
     ),
   );
@@ -162,8 +166,8 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
 
   const nowDate = new Date(`${now}:00.000Z`);
   const options = {
-    pinned: input.pinnedThreads,
-    chats: [...input.activeThreads, ...input.workingThreads],
+    pinned: filterThreadListByAutomation(input.pinnedThreads, false),
+    chats: filterThreadListByAutomation([...input.activeThreads, ...input.workingThreads], false),
     showAll,
     keepVisible: (thread: EnvironmentThreadShell) => haloThreadKey(thread) === input.routeThreadKey,
     history: history.history,
@@ -182,22 +186,45 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
         lastVisitedAt: (thread) =>
           resolveThreadLastVisitedAt(thread.lastVisitedAt, visitedByKey?.[haloThreadKey(thread)]),
       });
-  if (input.snoozedCount > 0) {
+  const snoozedCount = filterThreadListByAutomation(input.snoozedThreads, false).length;
+  if (snoozedCount > 0) {
     listRows.push(
       {
         type: "snoozed",
         key: "snoozed",
-        count: input.snoozedCount,
+        count: snoozedCount,
         expanded: input.snoozedExpanded,
       },
-      ...input.visibleSnoozedThreads.map((thread): HaloListRow => ({
-        type: "thread",
-        key: haloThreadKey(thread),
-        thread,
-        projectKey: null,
-      })),
+      ...filterThreadListByAutomation(input.visibleSnoozedThreads, false).map(
+        (thread): HaloListRow => ({
+          type: "thread",
+          key: haloThreadKey(thread),
+          thread,
+          projectKey: null,
+        }),
+      ),
     );
   }
+  const automationShelf = useOlderSettledShelf({
+    scopes: resolveOlderSettledScopes({
+      environmentIds: input.environmentIds,
+      scopedProjectKeys: input.scopedProjectKeys,
+    }),
+    expanded: automationOlderLimit !== null,
+    visibleCount: automationOlderLimit ?? 0,
+  });
+  const automationShelfListed = input.settledThreads.filter(automationShelf.isListed);
+  useOlderSettledShelfGrowth(automationShelf, automationShelfListed);
+  listRows.push(
+    ...haloAutomationRows({
+      threads: filterThreadListByAutomation(input.threads, true),
+      expanded: automationOlderLimit !== null,
+      hasUnloaded: input.settledCount > input.settledThreads.length,
+      state: automationShelf.loading ? "loading" : automationShelf.failed ? "failed" : undefined,
+      keepVisible: options.keepVisible,
+      showAll,
+    }),
+  );
 
   const rows: HaloListRow[] = listRows.flatMap((row): HaloListRow[] => {
     const children = row.type === "thread" ? agents.get(row.key) : undefined;
@@ -253,12 +280,23 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
       [...input.projects, ...shortcuts].map((group) => [group.projectKey, group] as const),
     ),
     toggleSection: (key: string) => {
+      if (key === HALO_AUTOMATIONS_SECTION_KEY) {
+        if (automationOlderLimit !== null && showAll.has(key)) toggleShowAll(key);
+        setAutomationOlderLimit(automationOlderLimit === null ? 0 : null);
+        return;
+      }
       if (!collapsedSections.has(key) && showAll.has(key)) toggleShowAll(key);
       preferences.toggleSection(key);
     },
     toggleShowAll,
     toggleHistory: history.toggle,
     showMoreHistory: history.showMore,
+    showMoreAutomations: () => {
+      if (automationShelf.loading) return;
+      automationShelf.retry();
+      if (automationShelf.failed) return;
+      setAutomationOlderLimit(automationShelfListed.length + THREAD_LIST_SETTLED_PAGE_COUNT);
+    },
     toggleProject: (key: string) => {
       if (expandedProjects.has(key)) {
         history.close(key);
@@ -374,6 +412,7 @@ export function HaloSidebarChats(props: {
     projects: gt`Projects`,
     standalone: gt`Standalone chats`,
     priority: gt`Priority`,
+    automations: gt`Automations`,
   };
   const dateLabel = (bucket: HaloDateBucket) => {
     switch (bucket.kind) {
@@ -505,6 +544,12 @@ export function HaloSidebarChats(props: {
             {gt`No chats yet`}
           </li>
         );
+      case "automation-empty":
+        return (
+          <li key={row.key} className="px-2.5 py-1 text-sm text-sidebar-muted-foreground">
+            {gt`No automation runs yet`}
+          </li>
+        );
       case "show-more":
         return (
           <li key={row.key} data-thread-selection-safe className="list-none">
@@ -537,7 +582,9 @@ export function HaloSidebarChats(props: {
             >
               <HistoryIcon aria-hidden className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{gt`History`}</span>
-              <span className="text-xs tabular-nums">{row.count}</span>
+              {row.count === null ? null : (
+                <span className="text-xs tabular-nums">{row.count}</span>
+              )}
               <ChevronDownIcon
                 aria-hidden
                 className={cn(
@@ -556,7 +603,11 @@ export function HaloSidebarChats(props: {
               data-sidebar-row={row.key}
               data-sidebar-parent={row.parentRow}
               aria-disabled={row.state === "loading"}
-              onClick={chats.showMoreHistory}
+              onClick={
+                row.parentRow === HALO_AUTOMATIONS_SECTION_KEY
+                  ? chats.showMoreAutomations
+                  : chats.showMoreHistory
+              }
               className={cn(MORE_ROW_CLASS_NAME, row.projectKey !== null && "ps-9")}
             >
               <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
@@ -564,7 +615,9 @@ export function HaloSidebarChats(props: {
                 ? gt`Loading`
                 : row.state === "failed"
                   ? gt`Could not load older threads. Retry`
-                  : showMoreLabel(Math.min(row.hiddenCount, THREAD_LIST_SETTLED_PAGE_COUNT))}
+                  : row.hiddenCount === null
+                    ? gt`Show more`
+                    : showMoreLabel(Math.min(row.hiddenCount, THREAD_LIST_SETTLED_PAGE_COUNT))}
             </button>
           </li>
         );

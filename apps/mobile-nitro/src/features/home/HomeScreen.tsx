@@ -7,6 +7,8 @@ import type {
 import {
   buildThreadListItems,
   buildThreadListRowItems,
+  filterThreadListByAutomation,
+  limitAutomationHistoryGrowth,
   getThreadListOrderedSection,
   resolveOlderSettledScopes,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -630,6 +632,12 @@ function ChatsContent() {
   );
   const launching = useAtomValueWhileVisible(launchingChatsAtom, focused);
   const threads = useMemo(() => withLaunchingThreads(shells, launching), [shells, launching]);
+  const [threadCategory, setThreadCategory] = useState<"chat" | "automation">("chat");
+  const automationOnly = threadCategory === "automation";
+  const displayedThreads = useMemo(
+    () => filterThreadListByAutomation(threads, automationOnly),
+    [threads, automationOnly],
+  );
   const activeDraftKey = useAtomValue(newChatDraftAtom, (draft) =>
     inSidebar && selectedSplitDetail?.name === "NewChat" && draft !== null
       ? `${draft.environmentId}:${draft.threadId}`
@@ -691,12 +699,12 @@ function ChatsContent() {
       pickableProjectGroups(
         sortHomeProjectScopes({
           scopes: projectScopes,
-          threads,
+          threads: displayedThreads,
           pendingTasks: [],
           projectSortOrder: "updated_at",
         }),
       ),
-    [projectScopes, threads],
+    [projectScopes, displayedThreads],
   );
   const projectScope = resolveHomeProjectFilterScope(projectScopes, projects, {
     selectedProjectKey: savedFilters.projectKey,
@@ -714,6 +722,15 @@ function ChatsContent() {
   const machineByEnvironmentId = listEnvironments.machineByEnvironmentId;
   const { chipGroups, chipsKey } = useMemo(() => {
     const chipGroups = [
+      filterGroup(
+        m(msg("Threads")),
+        [
+          { value: "chat", label: m(msg("Chats")) },
+          { value: "automation", label: m(msg("Automations")), systemImage: "clock" },
+        ],
+        threadCategory,
+        setThreadCategory,
+      ),
       filterGroup(
         m(msg({ context: "filter menu heading" })`Environment`),
         [
@@ -749,6 +766,7 @@ function ChatsContent() {
     projectFilter,
     projectOptions,
     saveFilters,
+    threadCategory,
   ]);
   const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
 
@@ -782,7 +800,7 @@ function ChatsContent() {
   const environmentCount = environments.length;
   const searchEnvironmentLabelById = environmentCount > 1 ? labelByEnvironmentId : undefined;
   const { search: threadSearch, searchMatches } = useThreadListSearchMatches({
-    threads,
+    threads: displayedThreads,
     environmentIds: searchEnvironmentIds,
     projectRefs,
     query,
@@ -792,7 +810,7 @@ function ChatsContent() {
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${threadCategory}:${searchQuery}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -803,7 +821,7 @@ function ChatsContent() {
   const now = useThreadListNow(threads, focused);
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
-  const boringSidebarEnabled = preferences.boringSidebarEnabled;
+  const boringSidebarEnabled = preferences.boringSidebarEnabled && !automationOnly;
   const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
@@ -812,7 +830,7 @@ function ChatsContent() {
     }
     const scopes = buildBoringProjectFolderScopes({
       projectScopes,
-      threads,
+      threads: displayedThreads,
       filterScope: projectScope,
     });
     return {
@@ -826,7 +844,7 @@ function ChatsContent() {
   }, [
     boringSidebarEnabled,
     projectScopes,
-    threads,
+    displayedThreads,
     projectScope,
     preferences.threadListCollapsedProjectFolders,
     showAllFolderKeys,
@@ -923,7 +941,7 @@ function ChatsContent() {
     () =>
       buildThreadListItems({
         pendingOrder,
-        threads,
+        threads: displayedThreads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
@@ -948,7 +966,7 @@ function ChatsContent() {
       }),
     [
       pendingOrder,
-      threads,
+      displayedThreads,
       environmentFilter,
       projectRefs,
       query,
@@ -970,10 +988,11 @@ function ChatsContent() {
     ],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
-    olderSettledShelf,
+    automationOnly ? limitAutomationHistoryGrowth(olderSettledShelf) : olderSettledShelf,
     layout.listedSettledThreads,
   );
   const pendingTasks = useMemo(() => {
+    if (automationOnly) return [];
     const scopedProjectKeys =
       projectRefs === null
         ? null
@@ -986,7 +1005,7 @@ function ChatsContent() {
           scopedProjectKeys.has(`${task.environmentId}:${task.projectId}`)) &&
         (foldedQuery === "" || foldSearchText(task.title).includes(foldedQuery)),
     );
-  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
+  }, [automationOnly, allPendingTasks, environmentFilter, projectRefs, searchQuery]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
@@ -1307,23 +1326,25 @@ function ChatsContent() {
               title: m(msg("No results")),
               detail: m(msg`No threads matching "${{ query: searchQuery }}".`),
             }
-          : projectScope !== null
-            ? {
-                title: m(msg`No threads in ${{ name: projectScope.title }}`),
-                detail: m(msg("Choose another project or create a new task.")),
-              }
-            : environmentFilter !== "all"
+          : automationOnly
+            ? { title: m(msg("No automation runs yet")), detail: "" }
+            : projectScope !== null
               ? {
-                  title:
-                    selectedEnvironmentLabel === null
-                      ? m(msg("No threads in this environment"))
-                      : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
-                  detail: m(msg("Choose another environment or create a new task.")),
+                  title: m(msg`No threads in ${{ name: projectScope.title }}`),
+                  detail: m(msg("Choose another project or create a new task.")),
                 }
-              : {
-                  title: m(msg("No threads yet")),
-                  detail: m(msg("Create a task to start a new coding session.")),
-                };
+              : environmentFilter !== "all"
+                ? {
+                    title:
+                      selectedEnvironmentLabel === null
+                        ? m(msg("No threads in this environment"))
+                        : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
+                    detail: m(msg("Choose another environment or create a new task.")),
+                  }
+                : {
+                    title: m(msg("No threads yet")),
+                    detail: m(msg("Create a task to start a new coding session.")),
+                  };
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
   const [noticeClearance, setNoticeClearance] = useState(0);
@@ -1368,6 +1389,7 @@ function ChatsContent() {
   );
 
   const hasAnyThreads =
+    automationOnly ||
     threads.some((thread) => thread.archivedAt === null) ||
     allPendingTasks.length > 0 ||
     layout.settledCount > 0 ||
@@ -1595,7 +1617,8 @@ function ChatsContent() {
     changeQuery(text);
   };
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
-  const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
+  const headerFilterGroups =
+    Platform.OS === "android" || !hasAnyThreads || environmentCount === 0 ? chipGroups : [];
   const searchHistory = preferences.threadSearchHistory;
   const showSearchRecents = searchOpen && query === "" && searchHistory.length > 0;
   const openEnvironments = () =>

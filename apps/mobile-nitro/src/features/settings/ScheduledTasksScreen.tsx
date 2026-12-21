@@ -71,7 +71,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { copyText, pickDate, showAlert } from "../../ui/uikit.ts";
 import { openModelPickerForDraft, RUNTIME_MODE_CHOICES } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
-import { ActionRow, Note, SettingsPage, Switch, TextBlock } from "./controls.tsx";
+import { ActionRow, Note, SettingsPage, Switch, TextBlock, ToggleRow } from "./controls.tsx";
 import { EllipsisMenu } from "./EllipsisMenu.tsx";
 import { type SettingsTarget, settingsTargetsAtom } from "./EnvironmentPicker.tsx";
 import {
@@ -170,6 +170,10 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
   const theme = useTheme();
   const navigation = useNavigation<Navigation>();
   const environmentId = props.target.environmentId;
+  const notifications = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.settings
+    .haloAutomationNotifications;
+  const canUpdate = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
+  const [savingNotifications, setSavingNotifications] = useState(false);
   const result = useAtomValue(tasksAtom(environmentId));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const data = AsyncResult.getOrElse(result, () => null);
@@ -216,6 +220,21 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
 
   return (
     <GroupedSection title={props.target.label}>
+      <ToggleRow
+        title={m(msg("Automation notifications"))}
+        description={m(msg("Applies to all automations and devices on this server."))}
+        value={notifications === true}
+        disabled={!canUpdate || savingNotifications || notifications === undefined}
+        onChange={async (haloAutomationNotifications) => {
+          setSavingNotifications(true);
+          const result = await runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+            environmentId,
+            input: { patch: { haloAutomationNotifications } },
+          });
+          setSavingNotifications(false);
+          alertFailure(m(msg("Could not save settings")), result);
+        }}
+      />
       {status === null ? null : (
         <TextBlock
           key="status"

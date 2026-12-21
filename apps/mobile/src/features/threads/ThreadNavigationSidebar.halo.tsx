@@ -45,6 +45,7 @@ import { useDrawerHistory } from "./use-drawer-history";
 
 export interface HaloThreadNavigationSidebarProps {
   readonly showProjectGroups?: boolean;
+  readonly automationOnly?: boolean;
   readonly expandedProjects?: ReadonlySet<string>;
   readonly onToggleProject?: (key: string) => void;
   readonly collapsedSections?: ReadonlySet<string>;
@@ -115,8 +116,11 @@ export function useHaloDrawerListOptions(
   const { options: savedOptions, ...listOptions } = useHomeListOptions(availableEnvironmentIds);
   const isProjectDrawer = props.showProjectGroups === true;
   const options = useMemo(
-    () => drawerListOptions(savedOptions, isProjectDrawer),
-    [savedOptions, isProjectDrawer],
+    () => ({
+      ...drawerListOptions(savedOptions, isProjectDrawer),
+      automationOnly: props.automationOnly ?? savedOptions.automationOnly,
+    }),
+    [savedOptions, isProjectDrawer, props.automationOnly],
   );
   return { ...listOptions, options };
 }
@@ -138,15 +142,18 @@ export function haloDrawerThreadListInput(
   readonly deferOlderSettled?: boolean;
   readonly flatThreadGroups?: boolean;
 } {
-  const browseDrawer = showDrawerProjectGroups(props.showProjectGroups === true, props.searchQuery);
+  const browseDrawer = showDrawerProjectGroups(
+    props.showProjectGroups === true && !props.automationOnly,
+    props.searchQuery,
+  );
   const showProjects = browseDrawer && (props.organization ?? "project") === "project";
   return {
     settledLimit: showProjects ? Number.POSITIVE_INFINITY : shelves.settledVisibleCount,
     workingShelfEnabled: !browseDrawer && shelves.workingShelfEnabled,
     snoozedShelfExpanded: showProjects || shelves.snoozedShelfExpanded,
     settledShelfExpanded: showProjects || (!browseDrawer && shelves.settledShelfExpanded),
-    deferOlderSettled: props.showProjectGroups === true,
-    flatThreadGroups: browseDrawer,
+    deferOlderSettled: props.showProjectGroups === true && !props.automationOnly,
+    flatThreadGroups: browseDrawer || props.automationOnly === true,
   };
 }
 
@@ -272,7 +279,10 @@ export function useHaloThreadNavigationDrawer(input: {
   const gt = useGT();
   const locale = useLocale();
   const navigation = useNavigation();
-  const browseDrawer = showDrawerProjectGroups(props.showProjectGroups === true, props.searchQuery);
+  const browseDrawer = showDrawerProjectGroups(
+    props.showProjectGroups === true && !props.automationOnly,
+    props.searchQuery,
+  );
   const organization = props.organization ?? "project";
   const showProjects = browseDrawer && organization === "project";
   const phoneDrawer = props.phoneDrawer === true;
@@ -350,7 +360,12 @@ export function useHaloThreadNavigationDrawer(input: {
     ];
   }
   // Browsing the iPhone chat list shows each chat's running agents under it; search does not.
-  const liveAgents = useLiveAgentRows(props.visible && phoneDrawer && browseDrawer);
+  const liveAgents = useLiveAgentRows(
+    props.visible &&
+      phoneDrawer &&
+      (browseDrawer || props.automationOnly === true) &&
+      props.searchQuery.trim() === "",
+  );
   items = withLiveAgentRows(items, liveAgents, (item) => {
     const thread =
       item.type === "list-thread"

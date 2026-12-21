@@ -59,6 +59,7 @@ describe("drawer project groups", () => {
     const saved = {
       selectedEnvironmentId: environmentId,
       selectedProjectKey: "specific-project",
+      automationOnly: false,
       projectSortOrder: "updated_at" as const,
       projectGroupingMode: "repository" as const,
     };

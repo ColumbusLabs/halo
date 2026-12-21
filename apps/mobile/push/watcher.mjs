@@ -7,6 +7,7 @@ import * as NodeURL from "node:url";
 import { ORCHESTRATION_PROTOCOL_VERSION, WsRpcGroup } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -31,6 +32,7 @@ const validEventIds = (ids) =>
   Array.isArray(ids) && ids.every((id) => typeof id === "string" && id.length <= 512);
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const SETTINGS_TIMEOUT_MS = 3000;
 
 export const RECONNECT_BASE_MS = 5000;
 export const RECONNECT_MAX_MS = 300000;
@@ -274,6 +276,36 @@ export function readFinalReply(client, { threadId, runId }, timeoutMs = DESCRIBE
   );
 }
 
+export function watchAutomationNotifications(client, setEnabled, ready) {
+  return client
+    .subscribeServerConfig({
+      omitKeybindings: true,
+      workspaceSnapshotsOnDemand: true,
+      providerCatalogsOnDemand: true,
+    })
+    .pipe(
+      Stream.runForEach((event) =>
+        Effect.gen(function* () {
+          const settings =
+            event.type === "snapshot"
+              ? event.config.settings
+              : event.type === "settingsUpdated"
+                ? event.payload.settings
+                : undefined;
+          if (settings === undefined) return;
+          setEnabled(settings.haloAutomationNotifications === true);
+          yield* Deferred.succeed(ready, undefined);
+        }),
+      ),
+      Effect.ignore,
+      Effect.ensuring(
+        Effect.sync(() => setEnabled(false)).pipe(
+          Effect.andThen(Deferred.succeed(ready, undefined)),
+        ),
+      ),
+    );
+}
+
 export async function handleShellItem(
   state,
   item,
@@ -457,24 +489,37 @@ export async function main() {
             if (liveClient === client) liveClient = undefined;
           }),
         );
+        const settingsReady = yield* Deferred.make();
+        yield* watchAutomationNotifications(
+          client,
+          (enabled) => publisher.setAutomationNotifications(enabled),
+          settingsReady,
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
         const options = {
           requestCompletionMarker: true,
           ...(state.sequence === undefined ? {} : { afterSequence: state.sequence }),
         };
         yield* client["orchestration.subscribeShell"](options).pipe(
           Stream.runForEach((item) =>
-            Effect.tryPromise({
-              try: () =>
-                handleShellItem(
-                  state,
-                  item,
-                  checkpointStore,
-                  publisher,
-                  logger,
-                  failureLog,
-                  offlineAlertsEnabled ? () => void heartbeat.beat() : undefined,
-                ),
-              catch: (error) => error,
+            Effect.gen(function* () {
+              if (item.kind === "synchronized") {
+                yield* Deferred.await(settingsReady).pipe(
+                  Effect.timeoutOption(SETTINGS_TIMEOUT_MS),
+                );
+              }
+              yield* Effect.tryPromise({
+                try: () =>
+                  handleShellItem(
+                    state,
+                    item,
+                    checkpointStore,
+                    publisher,
+                    logger,
+                    failureLog,
+                    offlineAlertsEnabled ? () => void heartbeat.beat() : undefined,
+                  ),
+                catch: (error) => error,
+              });
             }),
           ),
         );

@@ -6,6 +6,11 @@ turn failures, and actionable approval and input requests. Tapping a request
 opens the thread that owns it, including a subagent in a fork. The official
 desktop app provides the execution events over its existing authenticated API.
 
+On Halo servers, scheduled-task runs are muted by default, including failure,
+approval, and input alerts. Turn on **Automation notifications** in Scheduled
+Tasks settings to receive them. The watcher reads changes live through the same
+read-only session. Manual runs in the same chat continue to send alerts.
+
 The watcher skips successful completion alerts while Halo is frontmost on
 the unlocked Mac and there has been input in the last five minutes. If it
 cannot check Mac activity, it sends the alert. Failures and requests still

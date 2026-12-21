@@ -344,8 +344,8 @@ test("session must have exactly orchestration read permission", () => {
   );
 });
 
-const completed = (id, at = now) =>
-  row(id, { latestRunId: id, status: "completed", latestRunCompletedAt: at });
+const completed = (id, at = now, extra = {}) =>
+  row(id, { latestRunId: id, status: "completed", latestRunCompletedAt: at, ...extra });
 
 const requestRow = (id, extra = {}) =>
   row(id, {
@@ -514,6 +514,121 @@ test("rejected queue admission leaves the event eligible to be observed again", 
 const settlePublisher = () => new Promise(setImmediate);
 const publisherConfig = { pushUrl: "https://worker.example/v1/events", publishToken: "fixture" };
 const publishEvent = (eventId, kind = "completed") => ({ eventId, kind, occurredAt: now });
+
+test("scheduled-task alerts require opt-in, including subagent requests and runs in mixed chats", async () => {
+  const sent = [];
+  const publisher = new Publisher(publisherConfig, async (_url, { body }) => {
+    sent.push(JSON.parse(body));
+    return new Response(null, { status: 204 });
+  });
+  const state = new WatchState("env", (event) => publisher.enqueue(event));
+  state.begin();
+  state.item(snapshot([]));
+  state.item(synced);
+
+  const reportAutomationRun = (suffix) => {
+    state.item(updated(completed(`job-${suffix}`, now, { latestRunAutomation: true })));
+    state.item(
+      updated(
+        row(`failed-job-${suffix}`, {
+          latestRunId: `failed-job-${suffix}`,
+          latestRunCompletedAt: now,
+          status: "failed",
+          automationThread: true,
+        }),
+      ),
+    );
+    state.item(updated(requestRow(`job-request-${suffix}`, { latestRunAutomation: true })));
+    state.item(
+      updated(
+        row(`child-${suffix}`, {
+          latestRunAutomation: false,
+          lineage: {
+            rootThreadId: `job-request-${suffix}`,
+            parentThreadId: `job-request-${suffix}`,
+            relationshipToParent: "subagent",
+          },
+          pendingRuntimeRequest: { id: `ask-child-${suffix}`, kind: "user_input", createdAt: now },
+        }),
+      ),
+    );
+  };
+
+  reportAutomationRun("muted");
+  state.item(
+    updated(completed("manual", now, { latestRunAutomation: false, automationThread: true })),
+  );
+  state.item(
+    updated(
+      row("manual-fork", {
+        latestRunAutomation: false,
+        lineage: {
+          rootThreadId: "job-request-muted",
+          parentThreadId: "job-request-muted",
+          relationshipToParent: "fork",
+        },
+      }),
+    ),
+  );
+  state.item(
+    updated(
+      requestRow("manual-fork-child", {
+        lineage: {
+          rootThreadId: "job-request-muted",
+          parentThreadId: "manual-fork",
+          relationshipToParent: "subagent",
+        },
+      }),
+    ),
+  );
+  await settlePublisher();
+  NodeAssert.deepEqual(
+    sent.map(({ eventId }) => eventId),
+    ["completed:manual", "approval:ask-manual-fork-child"],
+  );
+
+  publisher.setAutomationNotifications(true);
+  reportAutomationRun("muted");
+  reportAutomationRun("enabled");
+  await settlePublisher();
+  NodeAssert.deepEqual(
+    sent.slice(2).map(({ eventId }) => eventId),
+    [
+      "completed:job-enabled",
+      "failed:failed-job-enabled",
+      "approval:ask-job-request-enabled",
+      "input:ask-child-enabled",
+    ],
+  );
+  NodeAssert.equal(
+    sent.some((event) => "automation" in event),
+    false,
+  );
+});
+
+test("disabling automation alerts aborts queued automation delivery while other alerts continue", async () => {
+  const attempted = [];
+  let automationSignal;
+  const publisher = new Publisher(publisherConfig, async (_url, { body, signal }) => {
+    const { eventId } = JSON.parse(body);
+    attempted.push(eventId);
+    if (eventId === "job-active") {
+      automationSignal = signal;
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      );
+    }
+    return new Response(null, { status: 204 });
+  });
+  publisher.setAutomationNotifications(true);
+  publisher.enqueue({ ...publishEvent("job-active", "approval"), automation: true });
+  publisher.enqueue({ ...publishEvent("job-queued", "failed"), automation: true });
+  publisher.enqueue(publishEvent("manual"));
+  publisher.setAutomationNotifications(false);
+  NodeAssert.equal(automationSignal.aborted, true);
+  await settlePublisher();
+  NodeAssert.deepEqual(attempted, ["job-active", "manual"]);
+});
 
 test("a leased retry waits for Retry-After while later alerts are delivered", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now });
