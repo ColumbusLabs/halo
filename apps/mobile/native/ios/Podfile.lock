@@ -2915,7 +2915,7 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - "ReactCommon/turbomodule/core (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon`)"
   - "ReactNativeDependencies (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)"
-  - "ReactNativeEnrichedMarkdown (from `../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_9885d55b7e8bb69f028fdb36e2a429aa/node_modules/react-native-enriched-markdown`)"
+  - "ReactNativeEnrichedMarkdown (from `../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_32a3ff1dae070f099405c2a869ccf0d3/node_modules/react-native-enriched-markdown`)"
   - RecaptchaInterop
   - "RNGestureHandler (from `../../../node_modules/.pnpm/react-native-gesture-handler@3.5.0_patch_hash=171379dd378f8f11e9187876dec2116e5cbf5f21c_ab5a4400fe4b445365d01bc051cd3044/node_modules/react-native-gesture-handler`)"
   - "RNReanimated (from `../../../node_modules/.pnpm/react-native-reanimated@4.8.0_patch_hash=db905565fb5bd6f0fa7196d5bc417466556aba0abcd814_adf8d602f1b993934ca3af94e9e1eddc/node_modules/react-native-reanimated`)"
@@ -3243,7 +3243,7 @@ EXTERNAL SOURCES:
   ReactNativeDependencies:
     :podspec: "../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
   ReactNativeEnrichedMarkdown:
-    :path: "../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_9885d55b7e8bb69f028fdb36e2a429aa/node_modules/react-native-enriched-markdown"
+    :path: "../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_32a3ff1dae070f099405c2a869ccf0d3/node_modules/react-native-enriched-markdown"
   RNGestureHandler:
     :path: "../../../node_modules/.pnpm/react-native-gesture-handler@3.5.0_patch_hash=171379dd378f8f11e9187876dec2116e5cbf5f21c_ab5a4400fe4b445365d01bc051cd3044/node_modules/react-native-gesture-handler"
   RNReanimated:
