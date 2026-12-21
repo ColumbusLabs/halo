@@ -222,7 +222,8 @@ function WorkflowMemberRow(props: {
     m,
     true,
   );
-  const { detail, error } = workflowMemberDetail(member);
+  const { detail: preview, error } = workflowMemberDetail(member);
+  const detail = presentation.live ? null : preview;
   const metadata = workflowMemberMetadata(member, props.provider.provider, m);
   const labels = [metadata.model, metadata.effort].filter((value) => value !== null);
   const providerName = props.provider.provider

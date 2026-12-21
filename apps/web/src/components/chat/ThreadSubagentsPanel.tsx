@@ -15,6 +15,7 @@ import {
   summarizeSubagentStatuses,
 } from "@t3tools/client-runtime/state/subagent-display";
 import {
+  isActiveSubagentStatus,
   isTerminalSubagentStatus,
   promptTitle,
   workflowMemberModelSelection,
@@ -386,7 +387,7 @@ function RemoteSubagentRow(props: {
   const provider = ctx.providersByEnvironment
     .get(remoteChild.environmentId)
     ?.find((entry) => entry.instanceId === subagent.providerInstanceId);
-  const preview = formatCompactPreview(subagentDetailPreview(subagent));
+  const preview = row.active ? null : formatCompactPreview(subagentDetailPreview(subagent));
 
   return (
     <div role="listitem">
@@ -510,12 +511,14 @@ function SubagentRowItem(props: {
       : attentionKind === "user_input"
         ? gt`Needs input`
         : null;
-  const preview = formatCompactPreview(
-    (subagent ? subagentDetailPreview(subagent) : null) ??
-      (childShell?.latestVisibleMessage?.role === "assistant"
-        ? childShell.latestVisibleMessage.text
-        : null),
-  );
+  const preview = active
+    ? null
+    : formatCompactPreview(
+        (subagent ? subagentDetailPreview(subagent) : null) ??
+          (childShell?.latestVisibleMessage?.role === "assistant"
+            ? childShell.latestVisibleMessage.text
+            : null),
+      );
   const timing = toSubagentElapsedInput(row);
   const hasElapsed = deriveSubagentElapsedMs(timing, 0) !== null;
   // A parked agent is idle but alive; only its label and hover read as waiting.
@@ -544,11 +547,13 @@ function SubagentRowItem(props: {
       {members.map((member) => {
         const memberThreadId = member.childThreadId as ThreadId | null;
         const memberFailed = member.status === "failed";
-        const detail = subagentCardDetail(
-          isTerminalSubagentStatus(member.status)
-            ? (member.error ?? member.result ?? member.progress)
-            : member.progress,
-        );
+        const detail = isActiveSubagentStatus(member.status)
+          ? null
+          : subagentCardDetail(
+              isTerminalSubagentStatus(member.status)
+                ? (member.error ?? member.result ?? member.progress)
+                : member.progress,
+            );
         const descendants =
           memberThreadId !== null ? (ctx.workflowMemberDescendants.get(memberThreadId) ?? []) : [];
         return (

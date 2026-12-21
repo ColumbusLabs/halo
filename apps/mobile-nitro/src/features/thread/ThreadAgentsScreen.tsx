@@ -416,7 +416,7 @@ function AgentRowBody(props: {
         </>
       }
       footer={
-        presentation.detail ? (
+        presentation.detail && !presentation.live ? (
           <Text
             fontSize={13}
             color={presentation.tone === "failed" ? theme.closed : theme.muted}

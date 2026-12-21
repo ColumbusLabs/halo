@@ -738,7 +738,7 @@ function AgentRowBody(props: {
         </>
       }
       footer={
-        presentation.detail ? (
+        presentation.detail && !presentation.live ? (
           <Text
             textRole="label"
             numberOfLines={3}
