@@ -138,6 +138,10 @@ const RUST_PANIC_LOCATION_PATTERN = new RegExp(
   String.raw`^thread '[^']*'(?: \(\d+\))? panicked at (?=\S+ )((?:[A-Za-z]:)?(?:${BARE_CHAR}|[ \\/])+\.rs:\d+:\d+):$`,
   "du",
 );
+// Vitest names an error frame's source relative to its root, after the function if any, e.g.
+// ` ❯ tests/my dir/a.test.ts:3:13` and ` ❯ helper tests/my dir/util.ts:2:9`.
+const VITEST_FRAME_LOCATION_PATTERN =
+  /^\s+❯ (?:[^\s/:]+ )?((?=[^\s:]*\/)(?=[^:]* )[^\s:"`<>](?:[^\s:"`<>]| (?! ))*:\d+:\d+)$/du;
 // psql names a `-f` or `\i` script as given, e.g. `psql:setup.sql:2: ERROR:  syntax error`.
 // The path runs to the line, spaces included.
 const PSQL_LOCATION_PATTERN = new RegExp(
@@ -203,6 +207,12 @@ const C_SOURCE_LOCATION_PATTERN = new RegExp(
   String.raw`^${BARE_CHAR}+\.(?:c(?:c|pp|xx|\+\+)?|h(?:h|pp|xx)?):\d+(?=:? ?$|: )`,
   "u",
 );
+// SwiftLint names a Swift file by its absolute path, spaces included, and ends a rule's title in
+// ` Violation: `, e.g. `/w/my dir/t.swift:1:11: warning: Trailing Semicolon Violation: Lines ...`.
+const SWIFTLINT_SPACED_LOCATION_PATTERN = new RegExp(
+  String.raw`^(?=[^:]* )(?!\s)(?:${BARE_CHAR}|[ /])+\.swift:\d+:\d+(?=: (?:error|warning): [^:]* Violation: )`,
+  "u",
+);
 // Google Test, doctest and Catch2 do not quote a path with a space in a folder, e.g.
 // `my dir/a_test.cc:3: Failure` and Catch2's `my dir/t.cpp:4: FAILED:` (compact: `: failed: `).
 const C_TEST_SPACED_LOCATION_PATTERN = new RegExp(
@@ -263,6 +273,12 @@ const CHECKBASHISMS_FILE_PATTERN = new RegExp(
 // The path runs to the line and column, spaces included.
 const UBSAN_LOCATION_PATTERN = new RegExp(
   String.raw`^(?!\s)(?:${BARE_CHAR}|[ /])+\.\p{L}[\p{L}\p{M}\p{N}_-]*:\d+:\d+(?=: runtime error: )`,
+  "u",
+);
+// RSpec lists each failed example to rerun with its spec as given, e.g. `rspec ./spec/my dir/a_spec.rb:2 # A eq`.
+// The path runs to the line, spaces included.
+const RSPEC_RERUN_LOCATION_PATTERN = new RegExp(
+  String.raw`(?<=^rspec )(?!\s)(?:${BARE_CHAR}|[ /])+?\.rb:\d+(?= # )`,
   "u",
 );
 // SWIG names an interface file or header as given, e.g. `m2.i:2: Error: Syntax error in input(1).`
@@ -1061,6 +1077,9 @@ function extractUnframedLinks(
   const ubsanFile = separatedLine.includes(": runtime error: ")
     ? UBSAN_LOCATION_PATTERN.exec(separatedLine)
     : null;
+  const rspecFile = separatedLine.startsWith("rspec ")
+    ? RSPEC_RERUN_LOCATION_PATTERN.exec(separatedLine)
+    : null;
   const m4File = separatedLine.startsWith("m4:") ? M4_LOCATION_PATTERN.exec(separatedLine) : null;
   const hadolintFile = HADOLINT_LOCATION_PATTERN.exec(separatedLine);
   const minitestFile =
@@ -1113,6 +1132,10 @@ function extractUnframedLinks(
     ? LUA_SPACED_LOCATION_PATTERN.exec(line)?.indices?.[1]
     : undefined;
   const rustPanic = continues ? undefined : RUST_PANIC_LOCATION_PATTERN.exec(line)?.indices?.[1];
+  const vitestFrame =
+    continues || !line.includes("❯ ")
+      ? undefined
+      : VITEST_FRAME_LOCATION_PATTERN.exec(line)?.indices?.[1];
   const webpackModule = continues
     ? undefined
     : WEBPACK_SPACED_MODULE_PATTERN.exec(line)?.indices?.[1];
@@ -1127,17 +1150,20 @@ function extractUnframedLinks(
     (luaLocation ? { 0: line.slice(...luaLocation), index: luaLocation[0] } : null) ??
     (webpackModule ? { 0: line.slice(...webpackModule), index: webpackModule[0] } : null) ??
     (rustPanic ? { 0: line.slice(...rustPanic), index: rustPanic[0] } : null) ??
+    (vitestFrame ? { 0: line.slice(...vitestFrame), index: vitestFrame[0] } : null) ??
     IVERILOG_SPACED_LOCATION_PATTERN.exec(line) ??
     CODESPELL_SPACED_LOCATION_PATTERN.exec(line) ??
     RUBOCOP_SPACED_LOCATION_PATTERN.exec(line) ??
     (flawfinderFile?.[0].includes(" ") ? flawfinderFile : null) ??
     (cpplintFile?.[0].includes(" ") ? cpplintFile : null) ??
+    (line.includes(" Violation: ") ? SWIFTLINT_SPACED_LOCATION_PATTERN.exec(line) : null) ??
     (docutilsFile?.[0].includes(" ") ? docutilsFile : null) ??
     (pydocstyleFile?.[0].includes(" ") ? pydocstyleFile : null) ??
     (roffFile?.[0].includes(" ") ? roffFile : null) ??
     (m4File?.[0].includes(" ") ? m4File : null) ??
     (swigFile?.[0].includes(" ") ? swigFile : null) ??
     (ubsanFile?.[0].includes(" ") ? ubsanFile : null) ??
+    (rspecFile?.[0].includes(" ") ? rspecFile : null) ??
     (continues ? null : C_TEST_SPACED_LOCATION_PATTERN.exec(line)) ??
     (hadolintFile?.[0].includes(" ") ? hadolintFile : null) ??
     (minitestFile?.[0].includes(" ") ? minitestFile : null) ??
