@@ -85,6 +85,7 @@ export function HaloLinearMenu({
   choices,
   empty,
   disabled = false,
+  loading = false,
   nameWhenEmpty = false,
   leading,
   onChange,
@@ -94,11 +95,13 @@ export function HaloLinearMenu({
   readonly choices: ReadonlyArray<LinearChoice & { readonly color?: string }>;
   readonly empty?: string;
   readonly disabled?: boolean;
+  readonly loading?: boolean;
   /** Filters sit in a row, so an unset one shows its title rather than the same "All" as the rest. */
   readonly nameWhenEmpty?: boolean;
   readonly leading?: React.ReactNode;
   readonly onChange: (value: string) => void;
 }) {
+  const gt = useGT();
   const current = choices.find((choice) => choice.id === value);
   const label = current?.name ?? empty ?? title;
   const active = Boolean(current) && (empty !== undefined || value !== "");
@@ -143,6 +146,7 @@ export function HaloLinearMenu({
             {choice.id === value ? <CheckIcon className="size-3.5 shrink-0" aria-hidden /> : null}
           </MenuItem>
         ))}
+        {loading ? <MenuItem disabled>{gt`Loading…`}</MenuItem> : null}
       </MenuPopup>
     </Menu>
   );
@@ -221,7 +225,8 @@ function matchesExpectedIssueFields(actual: LinearDetail, expected: LinearDetail
 
 export interface HaloLinearIssueSheetProps {
   readonly api: LinearClient;
-  readonly workspace: LinearWorkspace;
+  readonly workspace: LinearWorkspace | null;
+  readonly workspaceError?: string;
   readonly filters: LinearFilters;
   readonly issue: LinearIssue | "new";
   readonly presentation?: "inline" | "dialog";
@@ -233,7 +238,7 @@ export interface HaloLinearIssueSheetProps {
 export function HaloLinearIssueSheet(props: HaloLinearIssueSheetProps) {
   const gt = useGT();
   const describe = useHaloLinearError();
-  const { issue, presentation = "inline" } = props;
+  const { issue, presentation = "inline", workspace, workspaceError } = props;
   const linear = props.api;
   const targetIssueId = issue === "new" ? null : issue.id;
   const [loaded, setLoaded] = useState<{
@@ -345,19 +350,20 @@ export function HaloLinearIssueSheet(props: HaloLinearIssueSheetProps) {
   const body = (
     <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-4 p-5">
-        {issue === "new" || data ? (
+        {workspace && (issue === "new" || data) ? (
           <IssueForm
             key={issue === "new" ? "new" : issue.id}
             {...props}
+            workspace={workspace}
             detail={data?.detail}
             initialComments={data?.comments}
             busy={busy}
             setBusy={setBusy}
             onDetailRebased={rebaseSavedDetail}
           />
-        ) : failed ? (
+        ) : failed || (!workspace && workspaceError) ? (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-destructive-foreground">{failed}</p>
+            <p className="text-sm text-destructive-foreground">{failed || workspaceError}</p>
             <Button size="sm" variant="outline" onClick={props.onClose}>
               {gt`Close`}
             </Button>
@@ -413,7 +419,8 @@ function IssueForm({
   busy,
   setBusy,
   onDetailRebased,
-}: HaloLinearIssueSheetProps & {
+}: Omit<HaloLinearIssueSheetProps, "workspace" | "workspaceError"> & {
+  readonly workspace: LinearWorkspace;
   readonly detail: LinearDetail | undefined;
   readonly initialComments: Comments | undefined;
   readonly busy: boolean;

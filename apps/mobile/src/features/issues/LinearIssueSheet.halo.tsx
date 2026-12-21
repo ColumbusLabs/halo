@@ -20,7 +20,8 @@ import type {
 const LINEAR_NAME = "Linear";
 type Props = {
   api: LinearClient;
-  workspace: LinearWorkspace;
+  workspace: LinearWorkspace | undefined;
+  workspaceError: string;
   filters: LinearFilters;
   issue: LinearIssue | "new";
   onClose: () => void;
@@ -30,7 +31,7 @@ type Comments = Awaited<ReturnType<LinearClient["comments"]>>;
 export function LinearIssueSheet(props: Props) {
   const gt = useGT();
   const describe = useLinearError();
-  const { issue } = props;
+  const { issue, workspace, workspaceError } = props;
   const linear = props.api;
   const [data, setData] = useState<{ detail: LinearDetail; comments: Comments }>();
   const [failed, setFailed] = useState("");
@@ -65,17 +66,18 @@ export function LinearIssueSheet(props: Props) {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-4 px-5 pt-4 pb-12"
       >
-        {issue === "new" || data ? (
+        {workspace && (issue === "new" || data) ? (
           <IssueForm
             {...props}
+            workspace={workspace}
             detail={data?.detail}
             initialComments={data?.comments}
             busy={busy}
             setBusy={setBusy}
           />
-        ) : failed ? (
+        ) : failed || (!workspace && workspaceError) ? (
           <>
-            <Text className="text-danger-foreground">{failed}</Text>
+            <Text className="text-danger-foreground">{failed || workspaceError}</Text>
             <Button
               label={gt`Close`}
               onPress={() => {
@@ -101,7 +103,8 @@ function IssueForm({
   initialComments,
   busy,
   setBusy,
-}: Props & {
+}: Omit<Props, "workspace" | "workspaceError"> & {
+  workspace: LinearWorkspace;
   detail: LinearDetail | undefined;
   initialComments: Comments | undefined;
   busy: boolean;

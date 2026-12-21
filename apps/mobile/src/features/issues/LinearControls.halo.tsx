@@ -33,14 +33,17 @@ export function LinearMenu({
   value,
   choices,
   empty,
+  loading,
   onChange,
 }: {
   title: string;
   value: string;
   choices: readonly LinearChoice[];
   empty?: string;
+  loading?: boolean;
   onChange: (value: string) => void;
 }) {
+  const gt = useGT();
   const selected = choices.find((item) => item.id === value);
   const label = selected?.name ?? title;
   return (
@@ -55,6 +58,9 @@ export function LinearMenu({
           title: item.name,
           state: item.id === value ? ("on" as const) : ("off" as const),
         })),
+        ...(loading
+          ? [{ id: "loading", title: gt`Loading…`, attributes: { disabled: true } }]
+          : []),
       ]}
       onSelect={(id) => onChange(id === "clear" ? "" : id)}
     />
