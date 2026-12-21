@@ -268,6 +268,7 @@ import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import {
   HaloThreadChangesPill,
   HaloThreadFeedProviders,
+  shouldShowHaloThreadChangesPill,
   useHaloActivityPauseLabel,
   useHaloFeedTapGuard,
   useHaloModelSwitcher,
@@ -1128,6 +1129,18 @@ function ThreadDetailBody(
     !props.queuedRunEdit
       ? { action: props.commitPushAction, onPress: props.onCommitPush }
       : null;
+  const showChangesPill = shouldShowHaloThreadChangesPill({
+    changeSummary: props.changeSummary,
+    isProviderSubagent,
+    composerSlotHidden:
+      props.activePendingUserInput !== null ||
+      props.creationState?.kind === "failed" ||
+      threadHandoffClosesComposer(props.selectedThread.handoff),
+    isDraft: Boolean(props.draftMode),
+    hasPendingApproval: props.activePendingApproval !== null,
+    hasQueuedRunEdit: props.queuedRunEdit !== null,
+    contentPresentationKind,
+  });
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
@@ -1135,7 +1148,8 @@ function ThreadDetailBody(
     queuedCount > 0 ||
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
-    browserTabCount > 0;
+    browserTabCount > 0 ||
+    showChangesPill;
   const selectedThreadFeed = props.selectedThreadFeed;
   const quietVisibleTurnItems = useQuietVisibleTurnItems(
     selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null,
@@ -2148,6 +2162,16 @@ function ThreadDetailBody(
                         threadId: props.selectedThread.id,
                       });
                     }}
+                    companionPill={
+                      showChangesPill && props.changeSummary ? (
+                        <HaloThreadChangesPill
+                          summary={props.changeSummary}
+                          environmentId={props.environmentId}
+                          threadId={props.selectedThread.id}
+                          threadKey={selectedThreadKey}
+                        />
+                      ) : null
+                    }
                   />
                   <ComposerPanels
                     className="w-full"
@@ -2368,19 +2392,6 @@ function ThreadDetailBody(
                     </View>
                   ) : (
                     <>
-                      {props.changeSummary &&
-                      !props.draftMode &&
-                      props.activePendingApproval === null &&
-                      props.queuedRunEdit === null &&
-                      !showModelSwitcher &&
-                      contentPresentationKind === "ready" ? (
-                        <HaloThreadChangesPill
-                          summary={props.changeSummary}
-                          environmentId={props.environmentId}
-                          threadId={props.selectedThread.id}
-                          threadKey={selectedThreadKey}
-                        />
-                      ) : null}
                       <View
                         className="w-full self-center px-[12px]"
                         style={{ maxWidth: contentMaxWidth }}

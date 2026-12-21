@@ -3,7 +3,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
-import { useHaloUsageSheetListFreeze } from "./ThreadDetailScreen.halo";
+import {
+  shouldShowHaloThreadChangesPill,
+  useHaloUsageSheetListFreeze,
+} from "./ThreadDetailScreen.halo";
 
 const screenFocus = vi.hoisted(() => ({ focused: true }));
 const keyboard = vi.hoisted(() => ({
@@ -159,5 +162,39 @@ describe("useHaloUsageSheetListFreeze", () => {
     screen.render(false);
     screen[Symbol.dispose]();
     expect(screen.freeze.value).toBe(false);
+  });
+});
+
+describe("shouldShowHaloThreadChangesPill", () => {
+  const baseInput = {
+    changeSummary: {
+      kind: "working-tree" as const,
+      count: 4,
+      additions: 32,
+      deletions: 6,
+      sectionId: "working-tree",
+    },
+    isProviderSubagent: false,
+    composerSlotHidden: false,
+    isDraft: false,
+    hasPendingApproval: false,
+    hasQueuedRunEdit: false,
+    contentPresentationKind: "ready",
+  };
+
+  it("shows when ready with changes and an active composer", () => {
+    expect(shouldShowHaloThreadChangesPill(baseInput)).toBe(true);
+  });
+
+  it("hides when changes are absent or another composer state takes over", () => {
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, changeSummary: null })).toBe(false);
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, isProviderSubagent: true })).toBe(false);
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, composerSlotHidden: true })).toBe(false);
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, isDraft: true })).toBe(false);
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, hasPendingApproval: true })).toBe(false);
+    expect(shouldShowHaloThreadChangesPill({ ...baseInput, hasQueuedRunEdit: true })).toBe(false);
+    expect(
+      shouldShowHaloThreadChangesPill({ ...baseInput, contentPresentationKind: "loading" }),
+    ).toBe(false);
   });
 });

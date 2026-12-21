@@ -103,6 +103,27 @@ export function useHaloModelSwitcher(draftKey: string, canShow: boolean) {
   };
 }
 
+/** Whether Halo's floating changes pill should share the status row above the composer. */
+export function shouldShowHaloThreadChangesPill(input: {
+  readonly changeSummary: ThreadChangeSummary | null | undefined;
+  readonly isProviderSubagent: boolean;
+  readonly composerSlotHidden: boolean;
+  readonly isDraft: boolean;
+  readonly hasPendingApproval: boolean;
+  readonly hasQueuedRunEdit: boolean;
+  readonly contentPresentationKind: string;
+}): boolean {
+  return (
+    input.changeSummary != null &&
+    !input.isProviderSubagent &&
+    !input.composerSlotHidden &&
+    !input.isDraft &&
+    !input.hasPendingApproval &&
+    !input.hasQueuedRunEdit &&
+    input.contentPresentationKind === "ready"
+  );
+}
+
 /** The pill above the composer that opens the thread's changes in review. */
 export function HaloThreadChangesPill(props: {
   readonly summary: ThreadChangeSummary;

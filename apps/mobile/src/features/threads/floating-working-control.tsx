@@ -24,6 +24,7 @@ import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
+import { resolveFloatingControlReservedWidth } from "./floatingWorkingCompanion.halo";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 44;
@@ -78,6 +79,7 @@ export function FloatingWorkingControl(props: {
   readonly onOpenAgents: () => void;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
+  readonly companionPill?: ReactNode;
   readonly lift?: SharedValue<number>;
 }) {
   const gt = useGT();
@@ -104,8 +106,21 @@ export function FloatingWorkingControl(props: {
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const hasStatus = props.status !== null;
+  const hasCapsule = hasGit || hasStatus || hasQueue || hasAgents || hasPreview;
+  const hasCompanionPill = props.companionPill != null;
+  const hasLeadingPills = hasCapsule || hasCompanionPill;
+  const [companionPillWidth, setCompanionPillWidth] = useState(0);
   // Only reserve the scroll button's slot while it is visible; otherwise match the composer's side inset.
-  const reservedWidth = props.showScrollToEnd ? SCROLL_BUTTON_WIDTH + CONTROL_ROW_GAP + 24 : 24;
+  const reservedWidth = resolveFloatingControlReservedWidth({
+    baseInset: 24,
+    rowGap: CONTROL_ROW_GAP,
+    scrollButtonWidth: SCROLL_BUTTON_WIDTH,
+    showScrollToEnd: props.showScrollToEnd,
+    hasCapsule,
+    hasCompanionPill,
+    companionPillWidth,
+  });
   const segmentSpace =
     Math.min(overlayWidth, windowWidth) -
     reservedWidth -
@@ -153,8 +168,6 @@ export function FloatingWorkingControl(props: {
     measuredWidthRef.current = width;
     capsuleWidth.set(first ? width : withTiming(width, CONTROL_TIMING));
   };
-  const hasStatus = props.status !== null;
-  const hasCapsule = hasGit || hasStatus || hasQueue || hasAgents || hasPreview;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the Reanimated capsule width value and measured width when the status goes away
   useEffect(() => {
     if (!hasStatus) {
@@ -171,7 +184,7 @@ export function FloatingWorkingControl(props: {
 
   // Pressing "Scroll to end" hides it, so it must act on release, not press-in: React Native's
   // responder stays on a view removed mid-touch, and the next tap (often Send) is lost.
-  if (!hasCapsule && !props.showScrollToEnd) {
+  if (!hasLeadingPills && !props.showScrollToEnd) {
     return null;
   }
 
@@ -360,23 +373,45 @@ export function FloatingWorkingControl(props: {
       entering={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_ENTERING}
       exiting={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_EXITING}
     >
-      {hasCapsule && useGlass ? (
+      {hasLeadingPills && useGlass ? (
         <UniwindGlassContainer
           spacing={GLASS_MERGE_SPACING}
           pointerEvents="box-none"
           className="flex-row items-center gap-4"
         >
           {/* No overflow-hidden on interactive GlassView: clipsToBounds clips UIKit's interactive glass highlight inside the expanding rim. */}
-          <AnimatedGlassView
-            colorScheme={props.colorScheme}
-            glassEffectStyle="regular"
-            isInteractive={capsuleInteractive}
-            pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center rounded-full"
-            style={capsuleStyle}
-          >
-            {capsuleContent}
-          </AnimatedGlassView>
+          {hasCapsule ? (
+            <AnimatedGlassView
+              colorScheme={props.colorScheme}
+              glassEffectStyle="regular"
+              isInteractive={capsuleInteractive}
+              pointerEvents={capsuleInteractive ? "box-none" : "none"}
+              className="h-11 items-center justify-center rounded-full"
+              style={capsuleStyle}
+            >
+              {capsuleContent}
+            </AnimatedGlassView>
+          ) : null}
+
+          {hasCompanionPill ? (
+            <AnimatedGlassView
+              colorScheme={props.colorScheme}
+              glassEffectStyle="regular"
+              isInteractive
+              pointerEvents="box-none"
+              className="h-11 items-center justify-center rounded-full"
+              style={capsuleStyle}
+            >
+              <View
+                className="flex-row items-center"
+                onLayout={(event) =>
+                  setCompanionPillWidth(settleWidth(event.nativeEvent.layout.width))
+                }
+              >
+                {props.companionPill}
+              </View>
+            </AnimatedGlassView>
+          ) : null}
 
           <AnimatedGlassView
             colorScheme={props.colorScheme}
@@ -397,15 +432,34 @@ export function FloatingWorkingControl(props: {
             </Animated.View>
           </AnimatedGlassView>
         </UniwindGlassContainer>
-      ) : hasCapsule ? (
+      ) : hasLeadingPills ? (
         <View pointerEvents="box-none" className="flex-row items-center gap-4">
-          <Animated.View
-            pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
-            style={capsuleStyle}
-          >
-            {capsuleContent}
-          </Animated.View>
+          {hasCapsule ? (
+            <Animated.View
+              pointerEvents={capsuleInteractive ? "box-none" : "none"}
+              className="h-11 items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
+              style={capsuleStyle}
+            >
+              {capsuleContent}
+            </Animated.View>
+          ) : null}
+
+          {hasCompanionPill ? (
+            <Animated.View
+              pointerEvents="box-none"
+              className="h-11 items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
+              style={capsuleStyle}
+            >
+              <View
+                className="flex-row items-center"
+                onLayout={(event) =>
+                  setCompanionPillWidth(settleWidth(event.nativeEvent.layout.width))
+                }
+              >
+                {props.companionPill}
+              </View>
+            </Animated.View>
+          ) : null}
 
           <Animated.View
             pointerEvents={props.showScrollToEnd ? "auto" : "none"}
