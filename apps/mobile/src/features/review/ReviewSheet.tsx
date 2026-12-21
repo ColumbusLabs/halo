@@ -6,7 +6,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
-import type { ReviewSectionItem } from "./reviewModel";
+import { getReviewSectionIdForCheckpoint, type ReviewSectionItem } from "./reviewModel";
 import { useReviewHeaderPresentation } from "./useReviewHeaderPresentation";
 import { T, useGT, Var, plural, part as gtPart } from "gt-react-native";
 import {
@@ -15,6 +15,7 @@ import {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -529,7 +530,9 @@ type ReviewSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly repositoryCwd?: string;
-  readonly initialTurnFile?: ReviewInitialTurnFile;
+  /** A turn's changed file to open at, from a chat file link's Open diff. */
+  readonly turnCount?: number;
+  readonly path?: string;
 }>;
 
 export function ReviewSheet(props: ReviewSheetProps) {
@@ -546,7 +549,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
     setCodeWordBreak,
   } = useAppearancePreferences();
   const [filesSheetOpen, setFilesSheetOpen] = useState(false);
-  const { environmentId, threadId } = props.route.params;
+  const {
+    environmentId,
+    threadId,
+    turnCount: initialTurnCount,
+    path: initialPath,
+  } = props.route.params;
   const environment = useEnvironmentPresentation(environmentId);
   const retryEnvironment = useRetryEnvironment();
   const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
@@ -587,6 +595,13 @@ export function ReviewSheet(props: ReviewSheetProps) {
     repositorySelection !== null && repositorySelection.sectionId === selectedSection?.id
       ? (repositoryGroups?.find((group) => group.key === repositorySelection.key) ?? null)
       : null;
+  // A file link's Open diff names a file of one turn; it stays shown even as a hidden test file.
+  const initialFilePath =
+    initialTurnCount !== undefined &&
+    selectedSection?.id ===
+      getReviewSectionIdForCheckpoint({ checkpointTurnCount: initialTurnCount })
+      ? initialPath
+      : undefined;
   const {
     headerDiffSummary,
     nativeReviewDiffData,
@@ -604,6 +619,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectedSection,
     draftMessage,
     draftContext,
+    includePath: initialFilePath,
     repositoryFilter:
       selectedRepository === null || repositoryGroups === undefined
         ? null
@@ -673,7 +689,17 @@ export function ReviewSheet(props: ReviewSheetProps) {
       : undefined,
   });
   const { collapsedFileIds, toggleExpandedFile, toggleViewedFile, viewedFileIds } = fileVisibility;
-  const { initialTurnFile } = props.route.params;
+  // Halo's jump expands and selects the linked file once; it keys on this object's identity.
+  const initialTurnFile = useMemo<ReviewInitialTurnFile | undefined>(
+    () =>
+      initialTurnCount === undefined || initialPath === undefined
+        ? undefined
+        : {
+            sectionId: getReviewSectionIdForCheckpoint({ checkpointTurnCount: initialTurnCount }),
+            path: initialPath,
+          },
+    [initialTurnCount, initialPath],
+  );
   const [applyInitialFileJump] = useState(createInitialReviewFileJump);
   const targetIsSelectedTurn =
     initialTurnFile !== undefined &&

@@ -93,6 +93,26 @@ it.effect(
     }).pipe(Effect.provide(testLayer)),
 );
 
+it.effect("sends an original M4A recording to Gemini as it arrived", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "hi" }));
+    const service = yield* CloudSpeech.CloudSpeech;
+    yield* saveGeminiKey(service);
+    const m4a = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32]);
+
+    yield* service
+      .transcribe("gemini", m4a, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, undefined, "m4a")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+
+    const body = JSON.parse(
+      new TextDecoder().decode(upstream.mock.calls[0]![1]?.body as Uint8Array),
+    );
+    expect(body.input).toEqual([
+      { type: "audio", data: Buffer.from(m4a).toString("base64"), mime_type: "audio/m4a" },
+    ]);
+  }).pipe(Effect.provide(testLayer)),
+);
+
 it.effect("passes an explicit dictation language to Gemini and keeps auto empty", () =>
   Effect.gen(function* () {
     const upstream = vi.fn<typeof fetch>(async () => completed({ type: "text", text: "bonjour" }));

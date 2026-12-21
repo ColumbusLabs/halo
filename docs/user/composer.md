@@ -21,7 +21,7 @@ The composer renders Markdown live as you type and reveals raw markers when your
 Attach up to **100 files** per message:
 
 - **Images**: Up to 10 MiB each, 80 MiB total per message. HEIC/HEIF photos are converted to JPEG, and oversized photos are resized automatically.
-- **Other files (including videos)**: Up to 2 GiB each on a supported host on the same machine or reached directly over Tailscale, including from mobile. Other connections, including ordinary LAN connections, allow up to 50 MiB each. Hosts can set a lower limit. Video attachments pass a file path. Only [Antigravity](./providers-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
+- **Other files (including videos)**: Up to 2 GiB each on a supported host on this computer or over a direct LAN or Tailscale connection, including from mobile. Other connections allow up to 50 MiB each. Hosts can set a lower limit. Video attachments pass a file path. Only [Antigravity](./providers-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
 
 [Codex Cloud](./providers-codex.md#run-a-task-in-codex-cloud) has a separate image picker and smaller message limit.
 
