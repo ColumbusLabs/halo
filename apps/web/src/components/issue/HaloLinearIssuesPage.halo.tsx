@@ -39,7 +39,7 @@ import { issueTrackerEnvironment } from "~/state/issueTrackers";
 import { useDebouncedValue } from "~/state/queries";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { LinearIcon } from "../Icons";
 import {
   AlertDialog,
@@ -983,7 +983,7 @@ function HaloLinearConnectedList({
                             {item.title}
                           </span>
                           <span className="hidden shrink-0 text-2xs text-muted-foreground sm:inline">
-                            {formatRelativeTimeLabel(item.updatedAt, undefined, resolveNow)}
+                            {formatRelativeTimeLabel(item.updatedAt, resolveNow)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 pl-4 text-xs text-muted-foreground">

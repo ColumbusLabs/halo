@@ -616,7 +616,8 @@ it("stays quiet for finished turns but still alerts approvals when only notifyin
   );
   state.shells.set("two", shell({ hasPendingApprovals: true }));
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
-  expect(TestNotification.sent[0]?.title).toBe("Approval needed");
+  expect(TestNotification.sent[0]?.title).toBe("Test thread");
+  expect(TestNotification.sent[0]?.options.body).toBe("Approval needed");
   expect(state.sound).toHaveBeenCalledTimes(1);
   expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
 });

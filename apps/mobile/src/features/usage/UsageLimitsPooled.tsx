@@ -23,7 +23,7 @@ import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
 import { Fragment, type ReactNode, use, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
-import { relativeTime } from "../../lib/time";
+import { formatRelativeTimeSentence, updatedAgo } from "@t3tools/client-runtime/relative-time";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
@@ -295,7 +295,7 @@ function PoolWindowCard({
         <View className="gap-3 p-4">
           {Number.isFinite(checked) && checked <= now + QUOTA_CLOCK_SKEW_MS ? (
             <Text className="text-xs text-foreground-tertiary">
-              {gt`Updated ${{ time: relativeTime(checkedAt, now, m) }} ago`}
+              {formatRelativeTimeSentence(checkedAt, updatedAgo, m, now)}
             </Text>
           ) : null}
           <QuotaWindow
@@ -357,7 +357,7 @@ function PoolWindowCard({
       </View>
       {Number.isFinite(oldestCheck) && oldestCheck <= now + QUOTA_CLOCK_SKEW_MS ? (
         <Text className="text-xs text-foreground-tertiary">
-          {gt`Updated ${{ time: relativeTime(new Date(oldestCheck).toISOString(), now, m) }} ago`}
+          {formatRelativeTimeSentence(new Date(oldestCheck).toISOString(), updatedAgo, m, now)}
         </Text>
       ) : null}
       {outdated ? (
@@ -728,7 +728,7 @@ export function UsageLimitsSection({
                       </Text>
                       {Number.isFinite(checked) && checked <= now + QUOTA_CLOCK_SKEW_MS ? (
                         <Text className="text-xs text-foreground-tertiary">
-                          {gt`Updated ${{ time: relativeTime(source.checkedAt, now, m) }} ago`}
+                          {formatRelativeTimeSentence(source.checkedAt, updatedAgo, m, now)}
                         </Text>
                       ) : null}
                     </View>
