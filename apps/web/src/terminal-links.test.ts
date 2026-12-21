@@ -709,6 +709,16 @@ describe("extractTerminalLinks", () => {
   });
 
   it.each([
+    [" ❯ tests/my dir/a.test.ts:3:13", "tests/my dir/a.test.ts:3:13", 3],
+    [" ❯ helper tests/my dir/util.ts:2:9", "tests/my dir/util.ts:2:9", 10],
+  ])("opens the spaced file of the Vitest error frame %j at its position", (line, text, start) => {
+    expect(
+      extractTerminalLinks(line).map(({ text, start, end }) => ({ text, start, end })),
+    ).toEqual([{ text, start, end: start + text.length }]);
+    expect(resolveTerminalLinkTarget(text, "/w")).toBe(`/w/${text}`);
+  });
+
+  it.each([
     [
       "my dir/t.rb:1:1: C: [Correctable] Style/FrozenStringLiteralComment: Missing frozen string literal comment.",
       "my dir/t.rb:1:1",
@@ -905,6 +915,21 @@ describe("extractTerminalLinks", () => {
   });
 
   it.each([
+    [
+      "/tmp/my dir/t.swift:1:5: error: Identifier Name Violation: Variable name 'x' should be between 3 and 40 characters long (identifier_name)",
+      "/tmp/my dir/t.swift:1:5",
+    ],
+    [
+      "/tmp/my dir/t.swift:1:11: warning: Trailing Semicolon Violation: Lines should not have trailing semicolons (trailing_semicolon)",
+      "/tmp/my dir/t.swift:1:11",
+    ],
+  ])("opens the spaced file of the SwiftLint violation %j at its position", (line, text) => {
+    expect(
+      extractTerminalLinks(line).map(({ text, start, end }) => ({ text, start, end })),
+    ).toEqual([{ text, start: 0, end: text.length }]);
+  });
+
+  it.each([
     ["a_test.cc:3: Failure", "a_test.cc:3"],
     ["c_test.cpp:2", "c_test.cpp:2"],
     ["d_test.cpp:3:", "d_test.cpp:3"],
@@ -1061,6 +1086,19 @@ describe("extractTerminalLinks", () => {
       ).toEqual([[text, 0, inner]]);
     },
   );
+
+  it.each([
+    ["./spec/my dir/a_spec.rb:2", ["./spec/my", "dir/a_spec.rb:2"]],
+    ["/tmp/spec/my dir/a_spec.rb:2", ["/tmp/spec/my", "dir/a_spec.rb:2"]],
+  ])("opens the spaced spec of the RSpec rerun line for %j at its line", (text, inner) => {
+    expect(
+      extractTerminalLinks(`rspec ${text} # A eq`).map((link) => [
+        link.text,
+        link.start,
+        (link.inner ?? []).map((path) => path.text),
+      ]),
+    ).toEqual([[text, 6, inner]]);
+  });
 
   it.each([
     ["possible bashism in build.sh line 3 (exponentiation is not POSIX):", "build.sh"],
