@@ -153,7 +153,7 @@ describe("Halo Claude MCP startup", () => {
 
       yield* thread.turn("Hello");
       assert.deepEqual(notices(), [
-        "Claude started without the blender MCP server because it didn't respond in time. Restart the agent session to try again.",
+        "Claude started without the blender MCP server because it didn't respond in time. It will try again the next time this chat's session starts.",
       ]);
       yield* thread.turn("Again");
       assert.equal(fake.controller.processCount(), 1);

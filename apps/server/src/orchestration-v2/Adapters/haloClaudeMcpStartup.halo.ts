@@ -40,5 +40,5 @@ export function haloSkippedMcpNotice(servers: ReadonlyArray<string>): string {
     servers.length === 1
       ? `the ${servers[0]} MCP server because it didn't respond in time`
       : `these MCP servers because they didn't respond in time: ${servers.join(", ")}`;
-  return `Claude started without ${skipped}. Restart the agent session to try again.`;
+  return `Claude started without ${skipped}. It will try again the next time this chat's session starts.`;
 }
