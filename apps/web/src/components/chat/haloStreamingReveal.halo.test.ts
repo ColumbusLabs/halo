@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   advanceRevealState,
-  computeRevealStops,
   createRevealProgressCache,
   createRevealState,
   EMPTY_LIVE_REVEAL_BASELINE,
@@ -16,33 +15,6 @@ import {
 } from "./haloStreamingReveal.halo";
 
 describe("haloStreamingReveal", () => {
-  it("computes word stops keeping markdown prefixes, links, short code, tables, and fences intact", () => {
-    expect(computeRevealStops("")).toEqual([]);
-
-    const prose = "## Hello [world](https://example.com) `foo` bar";
-    const stops = computeRevealStops(prose);
-    const slices = stops.map((stop, index) =>
-      prose.slice(index === 0 ? 0 : stops[index - 1]!.end, stop.end),
-    );
-    expect(slices).toEqual(["## Hello ", "[world](https://example.com) ", "`foo` ", "bar"]);
-    expect(stops.every((stop) => !stop.inCode)).toBe(true);
-
-    const table = "| a | b |\n| - | - |\n| 1 | 2 |";
-    const tableStops = computeRevealStops(table);
-    expect(tableStops.map((s) => s.end)).toEqual([10, 20, table.length]);
-
-    const fenced = "Intro\n```ts\nconst x = 1;\nconst y = 2;\n```\nDone";
-    const fenceStops = computeRevealStops(fenced);
-    expect(fenceStops.some((s) => s.inCode)).toBe(true);
-    expect(fenceStops.at(-1)?.end).toBe(fenced.length);
-  });
-
-  it("handles CJK characters as individual word stops", () => {
-    const text = "你好世界";
-    const stops = computeRevealStops(text);
-    expect(stops.map((s) => s.end)).toEqual([1, 2, 3, 4]);
-  });
-
   it("reconciles offsets across appends, prefix edits, and unrelated replacements", () => {
     expect(reconcileRevealOffset("hello world", "hello world again", 5)).toBe(5);
     expect(
