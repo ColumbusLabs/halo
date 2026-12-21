@@ -31,6 +31,7 @@ export const haloReactTests = [
   "src/features/threads/ModelPresetRail.test.tsx",
   "src/features/threads/ThreadDetailScreen.halo.test.tsx",
   "src/features/threads/environmentModelPresets.halo.test.ts",
+  "src/features/threads/haloChatListOnScreen.halo.test.tsx",
   "src/features/threads/ThreadHeaderTitle.test.tsx",
   "src/features/threads/ThreadHeaderUsageRing.test.tsx",
   "src/features/threads/liveCheckoutStatus.halo.test.tsx",

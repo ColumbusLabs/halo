@@ -32,6 +32,7 @@ import {
   type DrawerProjectItem,
 } from "./drawer-project-items";
 import { LiveActivityVisibleContext } from "./live-activity-dots";
+import { useHaloChatListOnScreen } from "./haloChatListOnScreen.halo";
 import { LiveAgentRow, useLiveAgentRows } from "./liveAgentRow.halo";
 import {
   liveAgentListItemsAreEqual,
@@ -99,8 +100,9 @@ export function HaloThreadNavigationSidebarColumn(props: {
   readonly children: ReactNode;
 }) {
   const hostVisible = use(LiveActivityVisibleContext);
+  const onScreen = useHaloChatListOnScreen(props.visible);
   return (
-    <LiveActivityVisibleContext value={hostVisible && props.visible}>
+    <LiveActivityVisibleContext value={hostVisible && onScreen}>
       <WorkspaceSidebarColumn width={props.width} compact={props.showProjectGroups}>
         {props.children}
       </WorkspaceSidebarColumn>
@@ -286,6 +288,7 @@ export function useHaloThreadNavigationDrawer(input: {
   const organization = props.organization ?? "project";
   const showProjects = browseDrawer && organization === "project";
   const phoneDrawer = props.phoneDrawer === true;
+  const onScreen = useHaloChatListOnScreen(props.visible);
 
   const [localExpandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -361,10 +364,10 @@ export function useHaloThreadNavigationDrawer(input: {
   }
   // Browsing the iPhone chat list shows each chat's running agents under it; search does not.
   const liveAgents = useLiveAgentRows(
-    props.visible &&
-      phoneDrawer &&
+    phoneDrawer &&
       (browseDrawer || props.automationOnly === true) &&
       props.searchQuery.trim() === "",
+    onScreen,
   );
   items = withLiveAgentRows(items, liveAgents, (item) => {
     const thread =

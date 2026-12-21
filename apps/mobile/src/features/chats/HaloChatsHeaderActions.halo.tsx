@@ -1,17 +1,13 @@
-import type { ServerProvider } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { DrawerOrganization } from "../../persistence/mobile-preferences";
-import { ThreadHeaderUsageRing } from "../threads/ThreadHeaderUsageRing";
+import { HaloChatsUsageRing } from "./HaloChatsUsageRing.halo";
 
 /** The Chats header's organize menu, search and usage ring, sharing one glass capsule. */
 export function HaloChatsHeaderActions(props: {
-  readonly percent: number | null;
-  readonly windowLabel?: string | undefined;
-  readonly driver?: ServerProvider["driver"] | undefined;
   readonly onOpenUsage: () => void;
   readonly onSearch: () => void;
   readonly organization: DrawerOrganization;
@@ -67,12 +63,7 @@ export function HaloChatsHeaderActions(props: {
       >
         <HeaderSymbol name="magnifyingglass" />
       </Pressable>
-      <ThreadHeaderUsageRing
-        percent={props.percent}
-        windowLabel={props.windowLabel}
-        driver={props.driver}
-        onPress={props.onOpenUsage}
-      />
+      <HaloChatsUsageRing onPress={props.onOpenUsage} />
     </View>
   );
 }
