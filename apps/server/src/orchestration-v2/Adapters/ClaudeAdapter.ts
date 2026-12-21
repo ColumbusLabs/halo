@@ -48,6 +48,11 @@ import {
   detachClaudeCompactionTask,
   isUnusedClaudeCompaction,
 } from "./claudePreparedCompaction.ts";
+import {
+  haloRegisterClaudeMcpServers,
+  haloSkippedMcpNotice,
+  withHaloMcpConnectTimeout,
+} from "./haloClaudeMcpStartup.halo.ts";
 
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -1939,6 +1944,7 @@ export const makeClaudeQueryRunner = (
         });
         return child;
       };
+      let skippedMcpServers: ReadonlyArray<string> = [];
       const queryRuntime = yield* Effect.uninterruptibleMask((restore) =>
         Effect.try({
           try: () =>
@@ -1979,12 +1985,12 @@ export const makeClaudeQueryRunner = (
                   const onStartupPhase = input.onStartupPhase ?? (() => Effect.void);
                   yield* onStartupPhase("mcp");
                   // Errors and mcp_status can echo headers; log only server names.
-                  const failed = yield* Effect.tryPromise({
-                    try: () => queryRuntime.setMcpServers(mcpServers),
+                  const { failed, timedOut: skipped } = yield* Effect.tryPromise({
+                    try: () =>
+                      haloRegisterClaudeMcpServers(queryRuntime, mcpServers, CLAUDE_T3_MCP_SERVER),
                     catch: (cause) => queryRunnerError(cause, "setMcpServers"),
                   }).pipe(
-                    Effect.map((result) => Object.keys(result.errors)),
-                    Effect.orElseSucceed(() => Object.keys(mcpServers)),
+                    Effect.orElseSucceed(() => ({ failed: Object.keys(mcpServers), timedOut: [] })),
                     Effect.timeoutOrElse({
                       duration: CLAUDE_MCP_REGISTRATION_TIMEOUT,
                       orElse: timedOut("setMcpServers"),
@@ -1992,6 +1998,7 @@ export const makeClaudeQueryRunner = (
                     // A timed-out registration reopens the CLI, which boots before it registers again.
                     Effect.ensuring(Effect.suspend(() => onStartupPhase(undefined))),
                   );
+                  skippedMcpServers = skipped;
                   if (failed.length > 0) {
                     yield* Effect.logWarning("orchestration-v2.claude-mcp-servers-unavailable", {
                       threadId: input.threadId,
@@ -2038,6 +2045,7 @@ export const makeClaudeQueryRunner = (
       );
 
       return {
+        ...(skippedMcpServers.length === 0 ? {} : { unavailableMcpServers: skippedMcpServers }),
         messages: Stream.fromAsyncIterable(
           claudeQueryMessages(queryRuntime),
           (cause) => cause,
@@ -6986,6 +6994,53 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             Option.getOrUndefined(availability)?.autoDisabledBy,
           );
           const nativeItemId = `auto-mode-unavailable:${turn.providerTurnId}`;
+          const now = yield* DateTime.now;
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver: CLAUDE_PROVIDER,
+            turnItem: {
+              id: idAllocator.derive.turnItemFromProviderItem({
+                driver: CLAUDE_PROVIDER,
+                nativeItemId,
+              }),
+              threadId: turn.input.threadId,
+              runId: turn.input.runId,
+              nodeId: turn.input.rootNodeId,
+              providerThreadId: turn.input.providerThread.id,
+              providerTurnId: turn.providerTurnId,
+              nativeItemRef: {
+                driver: CLAUDE_PROVIDER,
+                nativeId: nativeItemId,
+                strength: "weak",
+              },
+              parentItemId: null,
+              ordinal: yield* resolveItemOrdinal(turn, nativeItemId),
+              type: "system_notice",
+              status: "completed",
+              title: notice,
+              message: notice,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+            },
+          });
+        });
+        const announcedSkippedMcp = new WeakSet<ClaudeAgentSdkQuerySession>();
+        const announceSkippedMcpServers = Effect.fnUntraced(function* (
+          turn: ActiveClaudeTurnContext,
+          live: ClaudeLiveQueryContext,
+        ) {
+          const servers = live.query.unavailableMcpServers ?? [];
+          if (
+            servers.length === 0 ||
+            isClaudeProviderContinuationTurn(turn.input) ||
+            announcedSkippedMcp.has(live.query)
+          ) {
+            return;
+          }
+          announcedSkippedMcp.add(live.query);
+          const notice = haloSkippedMcpNotice(servers);
+          const nativeItemId = `mcp-servers-skipped:${turn.providerTurnId}`;
           const now = yield* DateTime.now;
           yield* emitProviderEvent({
             type: "turn_item.updated",
@@ -15856,16 +15911,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             settings: adapterOptions.settings,
             promptSuggestions,
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
-            environment: claudeQueryEnvironment(
-              {
-                ...adapterOptions.environment,
-                ...ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
-              },
-              turnInput.appThread,
-              turnInput.appThread.lineage.relationshipToParent === "subagent"
-                ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
-                : undefined,
-              shouldResume,
+            environment: withHaloMcpConnectTimeout(
+              claudeQueryEnvironment(
+                {
+                  ...adapterOptions.environment,
+                  ...ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
+                },
+                turnInput.appThread,
+                turnInput.appThread.lineage.relationshipToParent === "subagent"
+                  ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
+                  : undefined,
+                shouldResume,
+              ),
+              mcpOverrides.mcpServers,
+              CLAUDE_T3_MCP_SERVER,
             ),
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
             ...(mcpOverrides.allowedTools === undefined
@@ -16515,6 +16574,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // An init that arrived before this turn attached, as on a reused session.
               yield* announceAutoFallback(context, querySession);
+              yield* announceSkippedMcpServers(context, querySession);
               yield* emitProviderEvent({
                 type: "provider_turn.updated",
                 driver: CLAUDE_PROVIDER,
