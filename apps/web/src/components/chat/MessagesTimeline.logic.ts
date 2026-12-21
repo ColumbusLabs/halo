@@ -2374,6 +2374,7 @@ export function deriveMessagesTimelineRows(
     });
   };
   let hasActivityRow = false;
+  let lastCompactionRunId: RunId | null = null;
   const hasActiveCompaction =
     activeCompactionEntry !== undefined || (activeRunIsCompaction && !compactionRunFinished);
   const appendActiveWorkRows = () => {
@@ -2512,7 +2513,7 @@ export function deriveMessagesTimelineRows(
         compaction.status !== "cancelled" &&
         compaction.status !== "interrupted" &&
         !isOrchestrationV2WorkActive(compaction.status);
-      nextRows.push({
+      const compactionRow: MessagesTimelineRow = {
         kind: "context-compaction",
         id: timelineEntry.id,
         historyEndOrdinal: timelineEntryHistoryOrdinal(timelineEntry),
@@ -2528,7 +2529,18 @@ export function deriveMessagesTimelineRows(
             ? contextCompactionTokenCounts(compaction, input.locale)
             : null,
         active,
-      });
+      };
+      const previousRow = nextRows.at(-1);
+      if (
+        previousRow?.kind === "context-compaction" &&
+        !previousRow.failed &&
+        lastCompactionRunId === (compactionRunId ?? null)
+      ) {
+        nextRows[nextRows.length - 1] = compactionRow;
+      } else {
+        nextRows.push(compactionRow);
+      }
+      lastCompactionRunId = compactionRunId ?? null;
       continue;
     }
 
@@ -2817,6 +2829,7 @@ export function deriveMessagesTimelineRows(
           tokenCounts: null,
           active: pending,
         });
+        lastCompactionRunId = compactionRunId;
       }
       continue;
     }
