@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_HALO_USAGE_LIMITS_PREFERENCES,
   haloFiveHourVisibilitySummary,
+  haloHttpQuotaWindowPreferenceKey,
   haloUsageWindowPreferenceKey,
   isHaloUsageLimitsCustomized,
   moveHaloUsageProviderOrder,
@@ -248,23 +249,27 @@ export function HaloUsageLimitsCustomizePopover({
   );
 }
 
+type UsagePresentations = Parameters<typeof UsageLimitsPooled>[0]["presentations"];
+
 /**
- * Halo's `/usage` limits wrapper: applies the shared `haloUsageLimitsPreferences`
- * (provider order, hidden windows, and 5-hour toggle) so `/usage`, the sidebar ring,
- * and `HaloThreadUsageCard` stay 100% unified.
+ * Pure filter for `/usage`: applies shared `haloUsageLimitsPreferences` across provider instances,
+ * pooled hub accounts, and HTTP `quotaAccounts` (using exact per-instance source/account/window
+ * keys matching `resolveThreadHttpQuotas` and the Customize popover).
  */
-export function HaloUsageLimitsSection({
-  selectedEnvironmentIds,
-  hiddenProviders,
-  now,
-}: {
+export function filterHaloUsageLimitsPresentations<T extends UsagePresentations>(input: {
+  readonly presentations: T;
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly prefs: HaloUsageLimitsPreferences;
   readonly now: number;
-}) {
-  const gt = useGT();
-  const [prefs, setPrefs] = useHaloUsageLimitsPreferences();
-  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+}): {
+  readonly allCards: HaloUsageProviderCard[];
+  readonly orderedAllCards: HaloUsageProviderCard[];
+  readonly visibleCards: HaloUsageProviderCard[];
+  readonly hiddenSet: ReadonlySet<string>;
+  readonly selected: UsagePresentations;
+} {
+  const { presentations, selectedEnvironmentIds, hiddenProviders, prefs, now } = input;
   const hiddenDrivers = new Set<ServerProvider["driver"]>(
     [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
   );
@@ -298,8 +303,6 @@ export function HaloUsageLimitsSection({
   const orderedAllCards = orderHaloUsageProviders(allCards, prefs.providerOrder);
   const visibleCards = filterHaloUsageCards(allCards, prefs);
   const hiddenSet = new Set(prefs.hiddenWindows);
-  const customized = isHaloUsageLimitsCustomized(prefs);
-  const fiveHour = haloFiveHourVisibilitySummary(hiddenSet, allCards);
 
   const driverRank = new Map<ServerProvider["driver"], number>();
   orderedAllCards.forEach((card, index) => {
@@ -328,6 +331,10 @@ export function HaloUsageLimitsSection({
       if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(id)) return [];
       const config = presentation.serverConfig;
       if (config === null) return [[id, presentation] as const];
+
+      const providersByInstanceId = new Map(
+        config.providers.map((provider) => [provider.instanceId, provider]),
+      );
 
       const filteredProviders = config.providers
         .filter((provider) => isDriverVisible(provider.driver))
@@ -373,7 +380,50 @@ export function HaloUsageLimitsSection({
             const rightOrder = driverRank.get(right.driver) ?? Number.POSITIVE_INFINITY;
             return leftOrder - rightOrder;
           });
-        return accounts.length === 0 && source.accounts.length > 0 ? [] : [{ ...source, accounts }];
+
+        const quotaAccounts = source.quotaAccounts?.flatMap((account) => {
+          const providerInstanceId = account.providerInstanceId;
+          if (providerInstanceId !== undefined) {
+            const ownerProvider = providersByInstanceId.get(providerInstanceId);
+            if (ownerProvider && !isDriverVisible(ownerProvider.driver)) {
+              return [];
+            }
+          }
+          if (account.windows.length === 0) return [account];
+          const keptWindows =
+            providerInstanceId === undefined
+              ? account.windows
+              : account.windows.filter(
+                  (window) =>
+                    !hiddenSet.has(
+                      haloHttpQuotaWindowPreferenceKey(
+                        providerInstanceId,
+                        source.id,
+                        account.id,
+                        window.id,
+                      ),
+                    ),
+                );
+          if (keptWindows.length === 0) return [];
+          return [{ ...account, windows: keptWindows }];
+        });
+
+        const hadAccounts = source.accounts.length > 0;
+        const hadQuotaAccounts = (source.quotaAccounts?.length ?? 0) > 0;
+        if (
+          (hadAccounts || hadQuotaAccounts) &&
+          accounts.length === 0 &&
+          (quotaAccounts?.length ?? 0) === 0
+        ) {
+          return [];
+        }
+        return [
+          {
+            ...source,
+            accounts,
+            ...(quotaAccounts !== undefined ? { quotaAccounts } : {}),
+          },
+        ];
       });
 
       return [
@@ -391,6 +441,37 @@ export function HaloUsageLimitsSection({
       ];
     }),
   );
+
+  return { allCards, orderedAllCards, visibleCards, hiddenSet, selected };
+}
+
+/**
+ * Halo's `/usage` limits wrapper: applies the shared `haloUsageLimitsPreferences`
+ * (provider order, hidden windows, and 5-hour toggle) so `/usage`, the sidebar ring,
+ * and `HaloThreadUsageCard` stay 100% unified.
+ */
+export function HaloUsageLimitsSection({
+  selectedEnvironmentIds,
+  hiddenProviders,
+  now,
+}: {
+  readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
+  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const [prefs, setPrefs] = useHaloUsageLimitsPreferences();
+  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const { allCards, orderedAllCards, visibleCards, hiddenSet, selected } =
+    filterHaloUsageLimitsPresentations({
+      presentations,
+      selectedEnvironmentIds,
+      hiddenProviders,
+      prefs,
+      now,
+    });
+  const customized = isHaloUsageLimitsCustomized(prefs);
+  const fiveHour = haloFiveHourVisibilitySummary(hiddenSet, allCards);
 
   return (
     <div className="flex flex-col gap-5">

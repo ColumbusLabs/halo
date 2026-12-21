@@ -35,9 +35,8 @@ import {
 } from "./modelPresets.halo";
 import type { ModelEsque } from "./providerIconUtils";
 
-// Track geometry in px. The thumb stays PAD inside the track at both ends.
-const THUMB = 24;
-const PAD = 4;
+// Match the thumb diameter so the first and last stops sit flush with the track.
+const THUMB = 28;
 const DRAG_THRESHOLD = 4;
 
 function GeminiMark({ className }: { className?: string }) {
@@ -127,9 +126,9 @@ function ModelPresetRail(props: {
   const unavailable = gt`Unavailable`;
 
   const fractionForClientX = (clientX: number, rect: DOMRect) => {
-    const travel = rect.width - 2 * PAD - THUMB;
+    const travel = rect.width - THUMB;
     if (stops.length < 2 || travel <= 0) return stops.length === 1 ? 0.5 : 0;
-    return Math.max(0, Math.min(1, (clientX - rect.left - PAD - THUMB / 2) / travel));
+    return Math.max(0, Math.min(1, (clientX - rect.left - THUMB / 2) / travel));
   };
 
   const stopIndexForFraction = (value: number) => {
@@ -171,50 +170,55 @@ function ModelPresetRail(props: {
   };
 
   const color = accent ?? "var(--color-update-foreground)";
-  const span = `(100% - ${2 * PAD + THUMB}px)`;
+  const span = `(100% - ${THUMB}px)`;
   const fraction = (index: number) => (stops.length === 1 ? 0.5 : index / (stops.length - 1));
-  const centerOf = (index: number) => `calc(${PAD + THUMB / 2}px + ${span} * ${fraction(index)})`;
+  const centerOf = (index: number) => `calc(${THUMB / 2}px + ${span} * ${fraction(index)})`;
   const activeFraction = dragFraction ?? fraction(focusIndex);
   const dragging = dragFraction !== null;
   const showThumb = dragging || previewIndex >= 0;
-  const status =
-    preview?.available === false ? (
-      <span className="text-muted-foreground">{unavailable}</span>
-    ) : shown.effort ? (
-      <span style={{ color }}>{shown.effort}</span>
-    ) : null;
+  const status = preview?.available === false ? unavailable : shown.effort;
 
   return (
-    <div className="flex w-72 flex-col gap-3" data-model-preset-rail onKeyDown={onKeyDown}>
-      <div className="relative flex min-h-10 items-center justify-center">
-        <button
-          type="button"
-          data-model-preset-header
-          aria-label={gt`All models`}
-          onClick={props.onAllModels}
-          className="max-w-[calc(100%-3.5rem)] min-w-0 cursor-pointer rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <span className="flex min-w-0 flex-col items-center" aria-live="polite">
-            <span className="max-w-full truncate text-sm font-medium">
-              {status ?? <span className="text-foreground">{shown.label}</span>}
-            </span>
-            <span className="flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground">
-              <HaloModelBrandIcon
-                model={shown.model}
-                driverKind={shown.driverKind}
-                className="size-3.5"
-              />
-              <span className="min-w-0 truncate">{status ? shown.label : gt`All models`}</span>
-              <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-            </span>
-          </span>
-        </button>
+    <div
+      className="flex w-[min(15.75rem,calc(100vw-4rem))] flex-col gap-2.5 pb-0.5"
+      data-model-preset-rail
+      onKeyDown={onKeyDown}
+    >
+      <div className="relative flex h-7 items-center justify-center">
+        <SharedTooltipTrigger
+          label={[shown.label, status].filter(Boolean).join(" ")}
+          render={
+            <button
+              type="button"
+              data-model-preset-header
+              aria-label={gt`All models`}
+              onClick={props.onAllModels}
+              className="flex h-full max-w-[calc(100%-3.5rem)] min-w-0 cursor-pointer items-center rounded-lg px-1.5 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span
+                className="flex min-w-0 items-center gap-1 whitespace-nowrap text-sm"
+                aria-live="polite"
+              >
+                <HaloModelBrandIcon
+                  model={shown.model}
+                  driverKind={shown.driverKind}
+                  className="me-0.5 size-3.5"
+                />
+                <span className="min-w-0 truncate font-medium text-foreground">{shown.label}</span>
+                {status ? (
+                  <span className="max-w-[45%] truncate text-muted-foreground">{status}</span>
+                ) : null}
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              </span>
+            </button>
+          }
+        />
         <SharedTooltipTrigger
           render={
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              className="absolute end-0 top-0"
+              className="absolute end-0 top-1/2 -translate-y-1/2"
               aria-label={gt`Edit presets`}
               onClick={props.onEditPresets}
             >
@@ -229,7 +233,7 @@ function ModelPresetRail(props: {
           role="radiogroup"
           aria-label={gt`Model presets`}
           dir="ltr"
-          className="relative h-8 w-full touch-none select-none rounded-full border border-border bg-muted/40"
+          className="relative h-7 w-full touch-none select-none before:absolute before:inset-x-0 before:inset-y-0.5 before:rounded-full before:bg-foreground/10 before:ring-1 before:ring-inset before:ring-foreground/5"
           onPointerDown={(event) => {
             if (event.button !== 0 || stops.length === 0) return;
             suppressClickRef.current = false;
@@ -285,12 +289,12 @@ function ModelPresetRail(props: {
           <span
             aria-hidden
             className={cn(
-              "absolute top-1 left-1 h-6 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
+              "absolute inset-y-0.5 left-0 rounded-l-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
               dragging && "transition-none",
               !showThumb && "opacity-0",
             )}
             style={{
-              width: `calc(${THUMB}px + ${span} * ${activeFraction})`,
+              width: `calc(${THUMB / 2}px + ${span} * ${activeFraction})`,
               backgroundColor: color,
             }}
           />
@@ -321,7 +325,7 @@ function ModelPresetRail(props: {
                   };
                 }}
                 className={cn(
-                  "absolute top-1 flex size-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  "absolute top-0 flex size-7 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   !stop.available && "cursor-not-allowed",
                 )}
                 style={{ left: centerOf(index) }}
@@ -332,7 +336,7 @@ function ModelPresetRail(props: {
                 <span
                   aria-hidden
                   className={cn(
-                    "size-1.5 rounded-full bg-muted-foreground",
+                    "size-1 rounded-full bg-foreground/60",
                     stop.available ? "opacity-60" : "opacity-22",
                   )}
                 />
@@ -343,11 +347,11 @@ function ModelPresetRail(props: {
             aria-hidden
             data-model-preset-thumb
             className={cn(
-              "pointer-events-none absolute top-1 size-6 -translate-x-1/2 rounded-full bg-foreground shadow-md ring-1 ring-black/10 transition-[left] duration-200 ease-out motion-reduce:transition-none",
+              "pointer-events-none absolute top-0 size-7 -translate-x-1/2 rounded-full bg-white shadow-sm ring-1 ring-black/10 transition-[left] duration-200 ease-out motion-reduce:transition-none",
               dragging && "transition-none",
               !showThumb && "opacity-0",
             )}
-            style={{ left: `calc(${PAD + THUMB / 2}px + ${span} * ${activeFraction})` }}
+            style={{ left: `calc(${THUMB / 2}px + ${span} * ${activeFraction})` }}
           />
         </div>
       ) : null}
@@ -541,6 +545,7 @@ export function useHaloPresetRail(input: {
         side="top"
         align="center"
         padding="compact"
+        data-halo-preset-popup=""
         initialFocus={initialFocusRef}
       >
         <HaloPresetRailPanel

@@ -31,6 +31,18 @@ export function haloUsageWindowPreferenceKey(providerInstanceId: string, rowKey:
   return `${providerInstanceId}::${rowKey}`;
 }
 
+export function haloHttpQuotaWindowPreferenceKey(
+  providerInstanceId: string,
+  sourceId: string,
+  accountId: string,
+  windowId: string,
+): string {
+  return haloUsageWindowPreferenceKey(
+    providerInstanceId,
+    JSON.stringify([sourceId, accountId, windowId]),
+  );
+}
+
 export function isFiveHourUsageWindow(window: {
   readonly id?: string | undefined;
   readonly kind: ServerProviderUsageWindow["kind"];

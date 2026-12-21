@@ -7,6 +7,8 @@ import { Button } from "../../components/ui/Button";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import type { SecretTextInputProps } from "../../components/ui/SecretTextInput.types";
 
+import { trackSecretKeyboard, pasteSecretText } from "./secretFieldEvents.halo";
+
 export type SecretFieldFocus = { id: string; keyboardShown: boolean } | null;
 export type SetSecretFieldFocus = Dispatch<SetStateAction<SecretFieldFocus>>;
 
@@ -18,28 +20,24 @@ export function SecretRequestField({
 }) {
   const gt = useGT();
   const id = useId();
-  const subscription = useRef<ReturnType<typeof Keyboard.addListener> | null>(null);
-  const blur = useCallback(() => {
-    subscription.current?.remove();
-    subscription.current = null;
-    setFocus((current) => (current?.id === id ? null : current));
-  }, [id, setFocus]);
+  const stopTracking = useRef<(() => void) | null>(null);
+  const releaseFocus = useCallback(() => {
+    stopTracking.current?.();
+    stopTracking.current = null;
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A recycled or resolved card can disappear without a native blur.
-  useEffect(() => blur, [blur]);
+  useEffect(() => releaseFocus, [releaseFocus]);
 
   const focus = () => {
-    // Let the keyboard lift the field once, then ignore Passwords bar height changes.
-    setFocus({ id, keyboardShown: Keyboard.isVisible() });
-    subscription.current?.remove();
-    subscription.current = Keyboard.addListener("keyboardDidShow", () => {
-      setFocus((current) =>
-        current?.id === id && !current.keyboardShown ? { id, keyboardShown: true } : current,
-      );
-    });
+    releaseFocus();
+    stopTracking.current = trackSecretKeyboard(Keyboard, id, setFocus);
+    props.onFocus?.();
   };
-  const paste = (text: string) => {
-    if (props.editable && text.length > 0) props.onChangeText(text);
+  const blur = () => {
+    releaseFocus();
+    props.onBlur?.();
   };
+  const paste = (text: unknown) => pasteSecretText(props.editable, text, props.onChangeText);
   const label = gt({ context: "verb" })`Paste`;
   return (
     <View className="flex-row items-center gap-2">
@@ -50,7 +48,7 @@ export function SecretRequestField({
         <ClipboardPasteButton
           accessibilityLabel={label}
           accessibilityHint={props.accessibilityLabel}
-          acceptedContentTypes={["plain-text"]}
+          acceptedContentTypes={["plain-text", "url"]}
           displayMode="labelOnly"
           style={{ width: 84, height: 44, opacity: props.editable ? 1 : 0.5 }}
           pointerEvents={props.editable ? "auto" : "none"}

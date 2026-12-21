@@ -76,6 +76,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           >
             <HaloPacedMarkdown
               revealKey={readAloudId}
+              messageCreatedAt={row.message.createdAt}
               text={messageText}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}

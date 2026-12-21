@@ -411,12 +411,13 @@ export class Publisher {
     fetchImpl = fetch,
     acknowledge = () => {},
     describe = async () => null,
-    { readDevices = () => [], pruneDevices = async () => {} } = {},
+    { readDevices = () => [], pruneDevices = async () => {}, isMonitoringHalo } = {},
   ) {
     this.config = config;
     this.fetch = fetchImpl;
     this.acknowledge = acknowledge;
     this.describe = describe;
+    this.isMonitoringHalo = isMonitoringHalo;
     this.readDevices = readDevices;
     this.pruneDevices = pruneDevices;
     this.previews = config.previews !== false;
@@ -491,6 +492,15 @@ export class Publisher {
   async publish(entry) {
     const { event } = entry;
     const id = event.eventId;
+    if (event.kind === "completed" && this.isMonitoringHalo) {
+      const watching = await this.isMonitoringHalo();
+      if (this.queue.get(id) !== entry) return;
+      if (watching) {
+        this.queue.delete(id);
+        await this.acknowledge(id);
+        return;
+      }
+    }
     if (this.previews && event.reply && !event.preview && entry.reply === undefined) {
       const text = await withTimeout(() => this.describe(event.reply), DESCRIBE_TIMEOUT_MS);
       entry.reply = notificationText(text, PREVIEW_LIMIT);

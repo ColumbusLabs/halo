@@ -13,6 +13,9 @@ import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import {
   buildFixedTimeSchedule,
   isWebhookDedupeTemplate,
+  MAX_FIXED_TIMES_OF_DAY,
+  normalizeFixedTimeOfDay,
+  normalizeFixedTimesOfDay,
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   type ScheduledTaskWebhookSignature,
@@ -40,6 +43,7 @@ export type ScheduleDraft = WebhookDedupeDraft & {
 export const DEFAULT_SCHEDULE: ScheduleDraft = {
   mode: "fixed_time",
   timeOfDay: "09:00",
+  additionalTimes: [],
   runAt: "",
   weekdays: [1, 2, 3, 4, 5],
   intervalMinutes: "15",
@@ -55,19 +59,20 @@ export const DEFAULT_SCHEDULE: ScheduleDraft = {
 export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): ScheduleDraft {
   switch (task.schedule.type) {
     case "fixed_times":
-    case "fixed_time":
+    case "fixed_time": {
+      const times =
+        task.schedule.type === "fixed_times"
+          ? (normalizeFixedTimesOfDay(task.schedule.timesOfDay) ?? task.schedule.timesOfDay)
+          : [normalizeFixedTimeOfDay(task.schedule.timeOfDay) ?? task.schedule.timeOfDay];
       return {
         ...DEFAULT_SCHEDULE,
-        ...(task.schedule.type === "fixed_times"
-          ? {
-              timeOfDay: task.schedule.timesOfDay[0] ?? "",
-              additionalTimes: task.schedule.timesOfDay.slice(1),
-            }
-          : { timeOfDay: task.schedule.timeOfDay }),
+        timeOfDay: times[0] ?? "",
+        additionalTimes: times.slice(1),
         weekdays: task.schedule.weekdays?.length
           ? [...new Set(task.schedule.weekdays)].sort((a, b) => a - b)
           : [0, 1, 2, 3, 4, 5, 6],
       };
+    }
     case "once":
       return { ...DEFAULT_SCHEDULE, mode: "once", runAt: task.schedule.runAt };
     case "interval":
@@ -156,22 +161,25 @@ export function scheduleFromDraft(
     return minutes >= 1 && Number.isSafeInteger(everyMs) ? { type: "interval", everyMs } : null;
   }
   const weekdays = [...new Set(draft.weekdays)].sort((a, b) => a - b);
+  const normalizedPrimary = normalizeFixedTimeOfDay(draft.timeOfDay);
   if (
-    !/^([01]?\d|2[0-3]):[0-5]\d$/.test(draft.timeOfDay) ||
+    normalizedPrimary === null ||
     weekdays.length === 0 ||
     weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
   ) {
     return null;
   }
-  // The single-time editor must preserve the other slots on an existing automation.
-  if (draft.additionalTimes) {
-    return buildFixedTimeSchedule([draft.timeOfDay, ...draft.additionalTimes], weekdays);
+  const additionalTimes = draft.additionalTimes ?? [];
+  // The single-time editor must preserve hidden slots and refuse collisions that would drop one.
+  if (additionalTimes.length > 0) {
+    if (1 + additionalTimes.length > MAX_FIXED_TIMES_OF_DAY) return null;
+    const normalizedAdditional = normalizeFixedTimesOfDay(additionalTimes);
+    if (normalizedAdditional === null || normalizedAdditional.includes(normalizedPrimary)) {
+      return null;
+    }
+    return buildFixedTimeSchedule([normalizedPrimary, ...normalizedAdditional], weekdays);
   }
-  return {
-    type: "fixed_time",
-    timeOfDay: draft.timeOfDay,
-    ...(weekdays.length === 7 ? {} : { weekdays }),
-  };
+  return buildFixedTimeSchedule([normalizedPrimary], weekdays);
 }
 
 /** Monday first, as apps/mobile lists them. */
@@ -241,10 +249,11 @@ export function describeSchedule(
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));
   const zone = scheduleTimeZoneLabel(timeZone, task.nextRunAt);
-  const time =
+  const rawTimes =
     task.schedule.type === "fixed_times"
-      ? task.schedule.timesOfDay.map(formatTime).join(", ")
-      : formatTime(task.schedule.timeOfDay);
+      ? (normalizeFixedTimesOfDay(task.schedule.timesOfDay) ?? task.schedule.timesOfDay)
+      : [task.schedule.timeOfDay];
+  const time = rawTimes.map(formatTime).join(", ");
   return zone === undefined
     ? resolve(msg`${{ days }} at ${{ time }}`)
     : resolve(msg`${{ days }} at ${{ time }} ${{ zone }}`);

@@ -74,3 +74,16 @@ export function haloPostTurnCommit(input: {
     hasWorkingTreeChanges,
   };
 }
+
+export function sameCommitTarget(
+  previous: HaloPostTurnCommitState,
+  current: HaloPostTurnCommitState | null,
+): boolean {
+  return (
+    current !== null &&
+    previous.expectedBranch === current.expectedBranch &&
+    previous.action === current.action &&
+    previous.confirm === current.confirm &&
+    previous.aheadCount === current.aheadCount
+  );
+}

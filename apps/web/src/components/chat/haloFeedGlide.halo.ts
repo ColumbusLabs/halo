@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 
-import { haloRevealActivity } from "./haloRevealActivity.halo";
+import { haloRevealActivity, type RevealActivityStore } from "./haloRevealActivity.halo";
 
 // Compositor-only exponential feed glide (τ = 95ms, maxShift = 240px) matching mobile's
 // FeedScrollSmoother. Cancels on user scroll gestures or prefers-reduced-motion.
@@ -38,86 +38,116 @@ function computeFeedGlideShift(input: {
   return nearEnd ? moved : 0;
 }
 
-let glideArmedState = false;
-let glideDisarmTimer: ReturnType<typeof setTimeout> | null = null;
-const glideArmedListeners = new Set<() => void>();
-let glideActivityUnsubscribe: (() => void) | null = null;
-
-function notifyGlideArmedListeners() {
-  for (const listener of glideArmedListeners) listener();
+interface FeedGlideArmedStore {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => boolean;
 }
 
-function syncGlideArmedState() {
-  if (haloRevealActivity.isAnyActive()) {
-    if (glideDisarmTimer !== null) {
-      clearTimeout(glideDisarmTimer);
-      glideDisarmTimer = null;
-    }
-    if (!glideArmedState) {
-      glideArmedState = true;
-      notifyGlideArmedListeners();
-    }
-  } else if (glideArmedState && glideDisarmTimer === null) {
-    glideDisarmTimer = setTimeout(() => {
-      glideDisarmTimer = null;
-      if (!haloRevealActivity.isAnyActive() && glideArmedState) {
-        glideArmedState = false;
-        notifyGlideArmedListeners();
-      }
-    }, FEED_GLIDE_GRACE_MS);
-  }
-}
+const glideArmedStores = new WeakMap<RevealActivityStore, FeedGlideArmedStore>();
 
-function subscribeGlideArmed(listener: () => void): () => void {
-  if (glideArmedListeners.size === 0) {
-    glideArmedState = haloRevealActivity.isAnyActive();
-    glideActivityUnsubscribe = haloRevealActivity.subscribe(syncGlideArmedState);
-  }
-  glideArmedListeners.add(listener);
-  return () => {
-    glideArmedListeners.delete(listener);
-    if (glideArmedListeners.size === 0) {
-      glideActivityUnsubscribe?.();
-      glideActivityUnsubscribe = null;
-      if (glideDisarmTimer !== null) {
-        clearTimeout(glideDisarmTimer);
-        glideDisarmTimer = null;
+function getGlideArmedStore(activity: RevealActivityStore): FeedGlideArmedStore {
+  const existing = glideArmedStores.get(activity);
+  if (existing) return existing;
+
+  let armedState = false;
+  let disarmTimer: ReturnType<typeof setTimeout> | null = null;
+  const listeners = new Set<() => void>();
+  let unsubscribeActivity: (() => void) | null = null;
+
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+
+  const sync = () => {
+    if (activity.isAnyActive()) {
+      if (disarmTimer !== null) {
+        clearTimeout(disarmTimer);
+        disarmTimer = null;
       }
-      glideArmedState = false;
+      if (!armedState) {
+        armedState = true;
+        notify();
+      }
+    } else if (armedState && disarmTimer === null) {
+      disarmTimer = setTimeout(() => {
+        disarmTimer = null;
+        if (!activity.isAnyActive() && armedState) {
+          armedState = false;
+          notify();
+        }
+      }, FEED_GLIDE_GRACE_MS);
     }
   };
-}
 
-function getGlideArmedSnapshot(): boolean {
-  return glideArmedState || haloRevealActivity.isAnyActive();
+  const store: FeedGlideArmedStore = {
+    subscribe: (listener) => {
+      if (listeners.size === 0) {
+        armedState = activity.isAnyActive();
+        unsubscribeActivity = activity.subscribe(sync);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          unsubscribeActivity?.();
+          unsubscribeActivity = null;
+          if (disarmTimer !== null) {
+            clearTimeout(disarmTimer);
+            disarmTimer = null;
+          }
+          armedState = false;
+        }
+      };
+    },
+    getSnapshot: () => armedState || activity.isAnyActive(),
+  };
+
+  glideArmedStores.set(activity, store);
+  return store;
 }
 
 const subscribeNoop = () => () => {};
 const getFalseSnapshot = () => false;
 
-/** True while any streaming reveal is active (plus an 800ms grace window) and motion is allowed. */
-export function useHaloFeedGlideArmed(enabled: boolean): boolean {
-  return useSyncExternalStore(
-    enabled ? subscribeGlideArmed : subscribeNoop,
-    enabled ? getGlideArmedSnapshot : getFalseSnapshot,
+/** True while any streaming reveal in this feed is active (plus an 800ms grace window) and motion is allowed. */
+export function useHaloFeedGlideArmed(
+  enabled: boolean,
+  activity: RevealActivityStore = haloRevealActivity,
+): boolean {
+  const store = getGlideArmedStore(activity);
+  const read = enabled ? store.getSnapshot : getFalseSnapshot;
+  const armed = useSyncExternalStore(
+    enabled ? store.subscribe : subscribeNoop,
+    read,
     getFalseSnapshot,
   );
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- catches reveal registrations made earlier in the same commit
+  useLayoutEffect(() => {
+    if (read() !== armed) rerender();
+  });
+  return armed;
 }
 
 /**
  * Attaches compositor-only exponential decay glide to a timeline scroll container.
  * Returns a cleanup callback that restores styles and removes all listeners.
  */
-export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
+export function attachHaloFeedGlide(
+  scrollNode: HTMLElement,
+  activity: RevealActivityStore = haloRevealActivity,
+): () => void {
   const win = scrollNode.ownerDocument.defaultView ?? window;
   const reducedMotionQuery =
     typeof win.matchMedia === "function"
       ? win.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
-  let armed = haloRevealActivity.isAnyActive();
+  let armed = activity.isAnyActive();
   let reducedMotion = reducedMotionQuery?.matches ?? false;
-  let userInteracting = false;
+  let userGestureActive = false;
+  const activePointers = new Set<number>();
+  let activeTouchCount = 0;
   let glide = 0;
   let lastSample: FeedScrollSample | null = null;
   let rafId: number | null = null;
@@ -125,6 +155,9 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
   let disarmTimer: ReturnType<typeof setTimeout> | null = null;
   let userInteractTimer: ReturnType<typeof setTimeout> | null = null;
   let transformedTarget: HTMLElement | null = null;
+
+  const isUserInteracting = () =>
+    userGestureActive || activePointers.size > 0 || activeTouchCount > 0;
 
   const getContentTarget = (): HTMLElement | null => {
     const child = scrollNode.firstElementChild;
@@ -164,7 +197,7 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
 
   const tick = (now: number) => {
     rafId = null;
-    if (reducedMotion || userInteracting || glide === 0) {
+    if (reducedMotion || isUserInteracting() || glide === 0) {
       resetGlide();
       return;
     }
@@ -182,18 +215,70 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
 
   const ensureLoop = () => {
     if (rafId !== null || glide === 0) return;
-    lastFrameMs = performance.now();
+    lastFrameMs = win.performance.now();
     rafId = win.requestAnimationFrame(tick);
   };
 
   const markUserGesture = () => {
-    userInteracting = true;
+    userGestureActive = true;
     resetGlide();
     if (userInteractTimer !== null) clearTimeout(userInteractTimer);
     userInteractTimer = setTimeout(() => {
       userInteractTimer = null;
-      userInteracting = false;
+      userGestureActive = false;
     }, USER_GESTURE_SUPPRESS_MS);
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    activePointers.add(event.pointerId);
+    resetGlide();
+  };
+
+  const onPointerRelease = (event: PointerEvent) => {
+    if (activePointers.delete(event.pointerId) && activePointers.size === 0) {
+      markUserGesture();
+    }
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    // Native scrollbar drags can release without firing pointerup on the window.
+    if (event.pointerType === "mouse" && event.buttons === 0 && activePointers.size > 0) {
+      activePointers.clear();
+      markUserGesture();
+    }
+  };
+
+  const onMouseUp = () => {
+    if (activePointers.size > 0) {
+      activePointers.clear();
+      markUserGesture();
+    }
+  };
+
+  const onTouchStart = (event: Event) => {
+    const touches = "touches" in event ? (event as TouchEvent).touches?.length : undefined;
+    activeTouchCount = touches !== undefined && touches > 0 ? touches : activeTouchCount + 1;
+    resetGlide();
+  };
+
+  const onTouchMove = () => {
+    resetGlide();
+  };
+
+  const onTouchRelease = (event: Event) => {
+    if (activeTouchCount === 0) return;
+    const touches = "touches" in event ? (event as TouchEvent).touches?.length : undefined;
+    activeTouchCount = touches !== undefined ? touches : Math.max(0, activeTouchCount - 1);
+    if (activeTouchCount === 0) {
+      markUserGesture();
+    }
+  };
+
+  const onWindowBlur = () => {
+    const hadDrag = activePointers.size > 0 || activeTouchCount > 0;
+    activePointers.clear();
+    activeTouchCount = 0;
+    if (hadDrag) markUserGesture();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -207,7 +292,7 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
     };
     const previous = lastSample;
     lastSample = next;
-    if (!armed || reducedMotion || userInteracting) return;
+    if (!armed || reducedMotion || isUserInteracting()) return;
 
     const shift = computeFeedGlideShift({
       previous,
@@ -224,7 +309,7 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
   };
 
   const syncArmed = () => {
-    if (haloRevealActivity.isAnyActive()) {
+    if (activity.isAnyActive()) {
       if (disarmTimer !== null) {
         clearTimeout(disarmTimer);
         disarmTimer = null;
@@ -243,22 +328,38 @@ export function attachHaloFeedGlide(scrollNode: HTMLElement): () => void {
     if (reducedMotion) resetGlide();
   };
 
-  const unsubscribeActivity = haloRevealActivity.subscribe(syncArmed);
+  const unsubscribeActivity = activity.subscribe(syncArmed);
   reducedMotionQuery?.addEventListener("change", onReducedMotionChange);
   scrollNode.addEventListener("scroll", onScroll, { passive: true });
   scrollNode.addEventListener("wheel", markUserGesture, { passive: true });
-  scrollNode.addEventListener("pointerdown", markUserGesture, { passive: true });
-  scrollNode.addEventListener("touchstart", markUserGesture, { passive: true });
+  scrollNode.addEventListener("pointerdown", onPointerDown, { passive: true });
+  scrollNode.addEventListener("touchstart", onTouchStart, { passive: true });
+  scrollNode.addEventListener("touchmove", onTouchMove, { passive: true });
   scrollNode.addEventListener("keydown", onKeyDown, { passive: true });
+  win.addEventListener("pointerup", onPointerRelease, { capture: true, passive: true });
+  win.addEventListener("pointercancel", onPointerRelease, { capture: true, passive: true });
+  win.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+  win.addEventListener("mouseup", onMouseUp, { capture: true, passive: true });
+  win.addEventListener("touchend", onTouchRelease, { capture: true, passive: true });
+  win.addEventListener("touchcancel", onTouchRelease, { capture: true, passive: true });
+  win.addEventListener("blur", onWindowBlur);
 
   return () => {
     unsubscribeActivity();
     reducedMotionQuery?.removeEventListener("change", onReducedMotionChange);
     scrollNode.removeEventListener("scroll", onScroll);
     scrollNode.removeEventListener("wheel", markUserGesture);
-    scrollNode.removeEventListener("pointerdown", markUserGesture);
-    scrollNode.removeEventListener("touchstart", markUserGesture);
+    scrollNode.removeEventListener("pointerdown", onPointerDown);
+    scrollNode.removeEventListener("touchstart", onTouchStart);
+    scrollNode.removeEventListener("touchmove", onTouchMove);
     scrollNode.removeEventListener("keydown", onKeyDown);
+    win.removeEventListener("pointerup", onPointerRelease, true);
+    win.removeEventListener("pointercancel", onPointerRelease, true);
+    win.removeEventListener("pointermove", onPointerMove, true);
+    win.removeEventListener("mouseup", onMouseUp, true);
+    win.removeEventListener("touchend", onTouchRelease, true);
+    win.removeEventListener("touchcancel", onTouchRelease, true);
+    win.removeEventListener("blur", onWindowBlur);
     if (disarmTimer !== null) clearTimeout(disarmTimer);
     if (userInteractTimer !== null) clearTimeout(userInteractTimer);
     resetGlide();

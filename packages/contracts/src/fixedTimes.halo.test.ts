@@ -6,12 +6,16 @@ import {
   buildFixedTimeSchedule,
   createFixedTimeDraftRow,
   draftFixedTimes,
+  evaluateFixedTimesSaveGuard,
   fixedScheduleTimesOfDay,
+  hasMultipleDistinctFixedTimes,
   isFixedTimeSchedule,
+  MAX_FIXED_TIMES_OF_DAY,
   normalizeFixedTimeOfDay,
   normalizeFixedTimesOfDay,
   normalizeFixedWeekdays,
   removeFixedTimeRow,
+  resolveFixedTimesSupport,
   splitFixedScheduleTimes,
   suggestNextFixedTime,
   updateFixedTimeRow,
@@ -133,6 +137,103 @@ describe("fixedTimes.halo pure helpers", () => {
     const rowB = createFixedTimeDraftRow("08:00");
     expect(rowA.id).not.toBe(rowB.id);
   });
+
+  it("caps raw times at 1440 without arbitrary product restrictions and scans all day minutes for suggestions", () => {
+    expect(MAX_FIXED_TIMES_OF_DAY).toBe(1440);
+    const allMinutes = Array.from({ length: MAX_FIXED_TIMES_OF_DAY }, (_, minute) => {
+      const hour = String(Math.floor(minute / 60)).padStart(2, "0");
+      const min = String(minute % 60).padStart(2, "0");
+      return `${hour}:${min}`;
+    });
+    expect(normalizeFixedTimesOfDay(allMinutes)).toEqual(allMinutes);
+    expect(buildFixedTimeSchedule(allMinutes)).toEqual({
+      type: "fixed_times",
+      timesOfDay: allMinutes,
+    });
+    expect(hasMultipleDistinctFixedTimes(allMinutes)).toBe(true);
+
+    // 1440 raw duplicate entries still normalize to one fixed_time; 1441 raw entries are rejected.
+    const dupesAtCap = Array.from({ length: MAX_FIXED_TIMES_OF_DAY }, () => "09:00");
+    expect(normalizeFixedTimesOfDay(dupesAtCap)).toEqual(["09:00"]);
+    expect(buildFixedTimeSchedule(dupesAtCap)).toEqual({
+      type: "fixed_time",
+      timeOfDay: "09:00",
+    });
+    expect(hasMultipleDistinctFixedTimes(dupesAtCap)).toBe(false);
+
+    const overCap = [...dupesAtCap, "09:00"];
+    expect(normalizeFixedTimesOfDay(overCap)).toBeNull();
+    expect(buildFixedTimeSchedule(overCap)).toBeNull();
+    expect(hasMultipleDistinctFixedTimes(overCap)).toBe(false);
+
+    // Exhaust every hour at :00 and every minute of 09:xx; suggestion still finds an unused minute.
+    const exhaustedLocal = [
+      ...Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`),
+      ...Array.from({ length: 60 }, (_, min) => `09:${String(min).padStart(2, "0")}`),
+    ];
+    const suggested = suggestNextFixedTime(exhaustedLocal);
+    expect(exhaustedLocal).not.toContain(suggested);
+    expect(normalizeFixedTimeOfDay(suggested)).toBe(suggested);
+  });
+
+  it("treats loading, disconnected, and errored environments as unknown separately from unsupported", () => {
+    expect(
+      resolveFixedTimesSupport({ connected: true, loaded: false, supportsFixedTimes: undefined }),
+    ).toBe("unknown");
+    expect(
+      resolveFixedTimesSupport({ connected: false, loaded: true, supportsFixedTimes: true }),
+    ).toBe("unknown");
+    expect(
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: "Request failed",
+        supportsFixedTimes: true,
+      }),
+    ).toBe("unknown");
+    expect(
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: "Request failed",
+        supportsFixedTimes: undefined,
+      }),
+    ).toBe("unknown");
+    expect(
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: null,
+        supportsFixedTimes: undefined,
+      }),
+    ).toBe("unsupported");
+    expect(
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: null,
+        supportsFixedTimes: false,
+      }),
+    ).toBe("unsupported");
+    expect(
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: null,
+        supportsFixedTimes: true,
+      }),
+    ).toBe("supported");
+
+    // Save guard blocks unknown without false unsupported rejection, and allows single-time saves.
+    expect(evaluateFixedTimesSaveGuard({ type: "fixed_times" }, "unknown")).toBe("block_unknown");
+    expect(evaluateFixedTimesSaveGuard({ type: "fixed_times" }, "unsupported")).toBe(
+      "reject_unsupported",
+    );
+    expect(evaluateFixedTimesSaveGuard({ type: "fixed_times" }, "supported")).toBe("allow");
+    expect(evaluateFixedTimesSaveGuard({ type: "fixed_time" }, "unknown")).toBe("allow");
+    expect(evaluateFixedTimesSaveGuard({ type: "fixed_time" }, "unsupported")).toBe("allow");
+    expect(evaluateFixedTimesSaveGuard(null, "unsupported")).toBe("allow");
+  });
 });
 
 describe("fixed_times contracts and compatibility", () => {
@@ -157,6 +258,18 @@ describe("fixed_times contracts and compatibility", () => {
     expect(() => decodeUpsertSchedule({ type: "fixed_times", timesOfDay: ["25:00"] })).toThrow();
     expect(() =>
       decodeUpsertSchedule({ type: "fixed_times", timesOfDay: ["07:37"], weekdays: [7] }),
+    ).toThrow();
+
+    const maxTimes = Array.from({ length: MAX_FIXED_TIMES_OF_DAY }, () => "07:37");
+    expect(decodeUpsertSchedule({ type: "fixed_times", timesOfDay: maxTimes }).type).toBe(
+      "fixed_times",
+    );
+    expect(decodeSchedule({ type: "fixed_times", timesOfDay: maxTimes }).type).toBe("fixed_times");
+    expect(() =>
+      decodeUpsertSchedule({ type: "fixed_times", timesOfDay: [...maxTimes, "07:37"] }),
+    ).toThrow();
+    expect(() =>
+      decodeSchedule({ type: "fixed_times", timesOfDay: [...maxTimes, "07:37"] }),
     ).toThrow();
   });
 

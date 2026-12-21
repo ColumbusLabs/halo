@@ -59,6 +59,7 @@ import { pickCustomFrontend } from "../../window/DesktopFrontendPicker.ts";
 import {
   HALO_SET_WINDOW_THEME_CHANNEL,
   persistHaloWindowTheme,
+  persistHaloWindowThemeSource,
 } from "../../window/haloWindowTheme.halo.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -460,10 +461,9 @@ export const setTheme = DesktopIpc.makeIpcMethod({
     const environmentOption = yield* Effect.serviceOption(DesktopEnvironment.DesktopEnvironment);
     if (Option.isSome(environmentOption)) {
       const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
-      persistHaloWindowTheme({
+      persistHaloWindowThemeSource({
         stateDir: environmentOption.value.stateDir,
         themeSource: theme,
-        backgroundColor: null,
         shouldUseDarkColors,
       });
     }

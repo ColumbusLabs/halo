@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { ORCHESTRATION_PROTOCOL_VERSION, WsRpcGroup } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -24,6 +25,7 @@ import {
   acceptShellItem,
   hasReadOnlyScope,
 } from "./watcher-core.mjs";
+import { isMonitoringHalo } from "./macPresence.halo.mjs";
 
 const validEventIds = (ids) =>
   Array.isArray(ids) && ids.every((id) => typeof id === "string" && id.length <= 512);
@@ -388,7 +390,12 @@ export async function main() {
       }
     },
     describe,
-    { readDevices, pruneDevices },
+    {
+      readDevices,
+      pruneDevices,
+      isMonitoringHalo:
+        Effect.runSync(HostProcess.Platform) === "darwin" ? isMonitoringHalo : undefined,
+    },
   );
   publisher.setRequestsPaused(true);
   const heartbeat = createHeartbeat({

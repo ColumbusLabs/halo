@@ -600,7 +600,7 @@ export function LiveWorkEntryTimelineRow({
         <WorkLogRow
           icon={
             <HaloLiveThoughtIcon
-              active={row.active}
+              active={row.active && thoughtIsStatus && !failed}
               className="flex size-4 items-center justify-center text-icon-muted"
             >
               <ToolActivityIconView

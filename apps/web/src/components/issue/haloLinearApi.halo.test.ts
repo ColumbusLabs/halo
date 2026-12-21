@@ -1,3 +1,15 @@
+import { RemoteEnvironmentAuthorization } from "@t3tools/client-runtime/authorization";
+import {
+  BearerConnectionTarget,
+  PrimaryConnectionTarget,
+  RelayConnectionTarget,
+  type PreparedConnection,
+} from "@t3tools/client-runtime/connection";
+import { ManagedRelay } from "@t3tools/client-runtime/relay";
+import { EnvironmentAuthInvalidError, EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -9,6 +21,29 @@ import {
   LinearFailure,
   type LinearDetail,
 } from "./haloLinearApi.halo";
+
+const encodeAuthInvalid = Schema.encodeSync(Schema.toCodecJson(EnvironmentAuthInvalidError));
+const ENV_ID = EnvironmentId.make("env-halo-linear");
+const FIXED_EXPIRY_MS = 1_800_000_000_000;
+
+function headerValue(headers: HeadersInit | undefined, name: string): string | null {
+  return new Headers(headers).get(name);
+}
+
+function makeRemoteAuthService(
+  authorizeDpopHttp: RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization["Service"]["authorizeDpopHttp"],
+) {
+  const unexpected = () => Effect.die(new Error("unexpected remote auth call"));
+  return RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
+    authorizeBearer: unexpected,
+    authorizeDpop: unexpected,
+    authorizeDirectDpop: unexpected,
+    authorizeDirectDpopHttp: unexpected,
+    authorizeDpopHttp,
+    rememberCheckedDescriptor: () => Effect.void,
+    renewDpopBeforeExpiry: () => Effect.void,
+  });
+}
 
 describe("issueFilter", () => {
   it("builds filters for open status, team, unassigned, priority, and identifier search", () => {
@@ -145,6 +180,371 @@ describe("haloLinearClient", () => {
     await expect(client.update(original, { title: "My edit" })).rejects.toEqual(
       new LinearFailure("conflict"),
     );
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses cookie credentials through the authenticated environment HTTP path", async () => {
+    const target = new PrimaryConnectionTarget({
+      environmentId: ENV_ID,
+      label: "Local",
+      httpBaseUrl: "https://cookie.halo.test",
+      wsBaseUrl: "wss://cookie.halo.test/ws",
+    });
+    const prepared: PreparedConnection = {
+      environmentId: ENV_ID,
+      label: "Local",
+      httpBaseUrl: "https://cookie.halo.test",
+      socketUrl: "wss://cookie.halo.test/ws",
+      httpAuthorization: null,
+      target,
+    };
+
+    const seen: Array<{
+      url: string;
+      method: string;
+      auth: string | null;
+      credentials: RequestCredentials | undefined;
+    }> = [];
+    const send = vi.fn<typeof fetch>(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      seen.push({
+        url,
+        method: init?.method ?? (input instanceof Request ? input.method : "GET"),
+        auth: headerValue(
+          init?.headers ?? (input instanceof Request ? input.headers : undefined),
+          "authorization",
+        ),
+        credentials: init?.credentials,
+      });
+      if (url.endsWith(HALO_LINEAR_STATUS_PATH)) {
+        return Response.json({ connected: true });
+      }
+      return Response.json({
+        data: {
+          viewer: { id: "u1", name: "Zach" },
+          organization: { id: "org1", name: "Halo" },
+        },
+      });
+    });
+
+    const client = haloLinearClient({ environmentId: ENV_ID, prepared, send });
+    expect(await client.status()).toEqual({ connected: true });
+    expect(await client.verify()).toEqual({
+      viewer: { id: "u1", name: "Zach" },
+      organization: { id: "org1", name: "Halo" },
+    });
+
+    expect(seen).toEqual([
+      {
+        url: `https://cookie.halo.test${HALO_LINEAR_STATUS_PATH}`,
+        method: "GET",
+        auth: null,
+        credentials: "include",
+      },
+      {
+        url: `https://cookie.halo.test${HALO_LINEAR_GRAPHQL_PATH}`,
+        method: "POST",
+        auth: null,
+        credentials: "include",
+      },
+    ]);
+  });
+
+  it("uses bearer headers with omitted cookies through the authenticated environment HTTP path", async () => {
+    const prepared: PreparedConnection = {
+      environmentId: ENV_ID,
+      label: "Remote",
+      httpBaseUrl: "https://bearer.halo.test",
+      socketUrl: "wss://bearer.halo.test/ws",
+      httpAuthorization: { _tag: "Bearer", token: "bearer-secret-token" },
+      target: new BearerConnectionTarget({
+        environmentId: ENV_ID,
+        label: "Remote",
+        connectionId: "conn-1",
+      }),
+    };
+
+    const seen: Array<{
+      url: string;
+      auth: string | null;
+      credentials: RequestCredentials | undefined;
+    }> = [];
+    const send = vi.fn<typeof fetch>(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      seen.push({
+        url,
+        auth: headerValue(
+          init?.headers ?? (input instanceof Request ? input.headers : undefined),
+          "authorization",
+        ),
+        credentials: init?.credentials,
+      });
+      if (url.endsWith(HALO_LINEAR_STATUS_PATH)) {
+        return Response.json({ connected: true });
+      }
+      return Response.json({
+        data: {
+          viewer: { id: "u1", name: "Zach" },
+          organization: { id: "org1", name: "Halo" },
+        },
+      });
+    });
+
+    const client = haloLinearClient({ environmentId: ENV_ID, prepared, send });
+    expect(await client.status()).toEqual({ connected: true });
+    expect(await client.verify()).toEqual({
+      viewer: { id: "u1", name: "Zach" },
+      organization: { id: "org1", name: "Halo" },
+    });
+
+    expect(seen).toEqual([
+      {
+        url: `https://bearer.halo.test${HALO_LINEAR_STATUS_PATH}`,
+        auth: "Bearer bearer-secret-token",
+        credentials: "omit",
+      },
+      {
+        url: `https://bearer.halo.test${HALO_LINEAR_GRAPHQL_PATH}`,
+        auth: "Bearer bearer-secret-token",
+        credentials: "omit",
+      },
+    ]);
+  });
+
+  it("signs DPoP proofs and refreshes expired DPoP credentials for status and GraphQL", async () => {
+    const relayTarget = new RelayConnectionTarget({
+      environmentId: ENV_ID,
+      label: "Relay Mac",
+    });
+    const prepared: PreparedConnection = {
+      environmentId: ENV_ID,
+      label: "Relay Mac",
+      httpBaseUrl: "https://relay-old.halo.test",
+      socketUrl: "wss://relay-old.halo.test/ws",
+      httpAuthorization: {
+        _tag: "Dpop",
+        accessToken: "stale-access-token",
+        expiresAtEpochMs: FIXED_EXPIRY_MS,
+      },
+      target: relayTarget,
+    };
+
+    const authRequests: Array<{ readonly rejectedAccessToken?: string }> = [];
+    const proofInputs: Array<{ readonly method: string; readonly url: string }> = [];
+    let proofCounter = 0;
+
+    const environmentLayer = Layer.mergeAll(
+      Layer.succeed(
+        ManagedRelay.ManagedRelayDpopSigner,
+        ManagedRelay.ManagedRelayDpopSigner.of({
+          thumbprint: Effect.succeed("thumb-1"),
+          createProof: (input) =>
+            Effect.sync(() => {
+              proofInputs.push({ method: input.method, url: input.url });
+              return `proof-${++proofCounter}-${input.accessToken ?? "none"}`;
+            }),
+        }),
+      ),
+      Layer.succeed(
+        RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
+        makeRemoteAuthService((input) => {
+          authRequests.push(
+            input.rejectedAccessToken === undefined
+              ? {}
+              : { rejectedAccessToken: input.rejectedAccessToken },
+          );
+          const refreshed = input.rejectedAccessToken !== undefined;
+          return Effect.succeed({
+            environmentId: ENV_ID,
+            label: "Relay Mac",
+            httpBaseUrl: refreshed ? "https://relay-new.halo.test" : "https://relay-old.halo.test",
+            httpAuthorization: {
+              _tag: "Dpop" as const,
+              accessToken: refreshed ? "fresh-access-token" : "stale-access-token",
+              expiresAtEpochMs: FIXED_EXPIRY_MS,
+            },
+          });
+        }),
+      ),
+    );
+
+    const seen: Array<{
+      url: string;
+      method: string;
+      auth: string | null;
+      dpop: string | null;
+      credentials: RequestCredentials | undefined;
+    }> = [];
+    let statusAttempts = 0;
+    let graphqlAttempts = 0;
+
+    const send = vi.fn<typeof fetch>(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const headers = init?.headers ?? (input instanceof Request ? input.headers : undefined);
+      seen.push({
+        url,
+        method: init?.method ?? (input instanceof Request ? input.method : "GET"),
+        auth: headerValue(headers, "authorization"),
+        dpop: headerValue(headers, "dpop"),
+        credentials: init?.credentials,
+      });
+
+      if (url.endsWith(HALO_LINEAR_STATUS_PATH)) {
+        statusAttempts += 1;
+        if (statusAttempts === 1) {
+          return Response.json(
+            encodeAuthInvalid(
+              new EnvironmentAuthInvalidError({
+                code: "auth_invalid",
+                reason: "invalid_credential",
+                traceId: "trace-1",
+              }),
+            ),
+            { status: 401 },
+          );
+        }
+        return Response.json({ connected: true });
+      }
+
+      graphqlAttempts += 1;
+      if (graphqlAttempts === 1) {
+        return Response.json(
+          encodeAuthInvalid(
+            new EnvironmentAuthInvalidError({
+              code: "auth_invalid",
+              reason: "invalid_credential",
+              traceId: "trace-2",
+            }),
+          ),
+          { status: 401 },
+        );
+      }
+      return Response.json({
+        data: {
+          viewer: { id: "u1", name: "Zach" },
+          organization: { id: "org1", name: "Halo" },
+        },
+      });
+    });
+
+    const client = haloLinearClient({
+      environmentId: ENV_ID,
+      prepared,
+      send,
+      environmentLayer,
+    });
+
+    expect(await client.status()).toEqual({ connected: true });
+    expect(await client.verify()).toEqual({
+      viewer: { id: "u1", name: "Zach" },
+      organization: { id: "org1", name: "Halo" },
+    });
+
+    expect(authRequests).toEqual([
+      {},
+      { rejectedAccessToken: "stale-access-token" },
+      {},
+      { rejectedAccessToken: "stale-access-token" },
+    ]);
+    expect(seen).toEqual([
+      {
+        url: `https://relay-old.halo.test${HALO_LINEAR_STATUS_PATH}`,
+        method: "GET",
+        auth: "DPoP stale-access-token",
+        dpop: "proof-1-stale-access-token",
+        credentials: "omit",
+      },
+      {
+        url: `https://relay-new.halo.test${HALO_LINEAR_STATUS_PATH}`,
+        method: "GET",
+        auth: "DPoP fresh-access-token",
+        dpop: "proof-2-fresh-access-token",
+        credentials: "omit",
+      },
+      {
+        url: `https://relay-old.halo.test${HALO_LINEAR_GRAPHQL_PATH}`,
+        method: "POST",
+        auth: "DPoP stale-access-token",
+        dpop: "proof-3-stale-access-token",
+        credentials: "omit",
+      },
+      {
+        url: `https://relay-new.halo.test${HALO_LINEAR_GRAPHQL_PATH}`,
+        method: "POST",
+        auth: "DPoP fresh-access-token",
+        dpop: "proof-4-fresh-access-token",
+        credentials: "omit",
+      },
+    ]);
+    expect(proofInputs).toEqual([
+      { method: "GET", url: `https://relay-old.halo.test${HALO_LINEAR_STATUS_PATH}` },
+      { method: "GET", url: `https://relay-new.halo.test${HALO_LINEAR_STATUS_PATH}` },
+      { method: "POST", url: `https://relay-old.halo.test${HALO_LINEAR_GRAPHQL_PATH}` },
+      { method: "POST", url: `https://relay-new.halo.test${HALO_LINEAR_GRAPHQL_PATH}` },
+    ]);
+  });
+
+  it("does not trigger DPoP refresh when upstream Linear itself returns a non-environment 401", async () => {
+    const relayTarget = new RelayConnectionTarget({
+      environmentId: ENV_ID,
+      label: "Relay Mac",
+    });
+    const prepared: PreparedConnection = {
+      environmentId: ENV_ID,
+      label: "Relay Mac",
+      httpBaseUrl: "https://relay.halo.test",
+      socketUrl: "wss://relay.halo.test/ws",
+      httpAuthorization: {
+        _tag: "Dpop",
+        accessToken: "valid-env-token",
+        expiresAtEpochMs: FIXED_EXPIRY_MS,
+      },
+      target: relayTarget,
+    };
+
+    let authorizeCalls = 0;
+    const environmentLayer = Layer.mergeAll(
+      Layer.succeed(
+        ManagedRelay.ManagedRelayDpopSigner,
+        ManagedRelay.ManagedRelayDpopSigner.of({
+          thumbprint: Effect.succeed("thumb-1"),
+          createProof: () => Effect.succeed("proof-1"),
+        }),
+      ),
+      Layer.succeed(
+        RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
+        makeRemoteAuthService(() => {
+          authorizeCalls += 1;
+          return Effect.succeed({
+            environmentId: ENV_ID,
+            label: "Relay Mac",
+            httpBaseUrl: "https://relay.halo.test",
+            httpAuthorization: {
+              _tag: "Dpop" as const,
+              accessToken: "valid-env-token",
+              expiresAtEpochMs: FIXED_EXPIRY_MS,
+            },
+          });
+        }),
+      ),
+    );
+
+    const send = vi.fn<typeof fetch>(async () =>
+      Response.json(
+        { errors: [{ extensions: { code: "AUTHENTICATION_ERROR" } }] },
+        { status: 401 },
+      ),
+    );
+
+    const client = haloLinearClient({
+      environmentId: ENV_ID,
+      prepared,
+      send,
+      environmentLayer,
+    });
+
+    await expect(client.verify()).rejects.toEqual(new LinearFailure("access"));
+    expect(authorizeCalls).toBe(1);
     expect(send).toHaveBeenCalledTimes(1);
   });
 });

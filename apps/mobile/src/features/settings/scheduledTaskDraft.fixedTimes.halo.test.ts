@@ -1,14 +1,26 @@
 import {
+  EnvironmentId,
+  MAX_FIXED_TIMES_OF_DAY,
   ProjectId,
   ProviderInstanceId,
   ScheduledTaskId,
   createFixedTimeDraftRow,
+  evaluateFixedTimesSaveGuard,
   removeFixedTimeRow,
+  resolveFixedTimesSupport,
   suggestNextFixedTime,
   type ScheduledTask,
 } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  markScheduledTaskEditorSaved,
+  scheduledTaskEditorHasChanges,
+  scheduledTaskEditorSessionAtom,
+  startScheduledTaskEditor,
+  updateScheduledTaskEditor,
+} from "./scheduled-task-editor-state";
 import {
   DEFAULT_SCHEDULE,
   editDraft,
@@ -42,6 +54,10 @@ const multiTask: ScheduledTask = {
 };
 
 describe("mobile fixed_times draft", () => {
+  afterEach(() => {
+    appAtomRegistry.set(scheduledTaskEditorSessionAtom, null);
+  });
+
   it("round-trips fixed_times with shared weekdays and detects extra-time changes", () => {
     const initial = editDraft(multiTask);
     expect(initial.schedule.mode).toBe("fixed_time");
@@ -110,5 +126,116 @@ describe("mobile fixed_times draft", () => {
     expect(removed).toEqual({ timeOfDay: "14:37", extraTimesOfDay: [] });
     expect(removeFixedTimeRow(removed.timeOfDay, removed.extraTimesOfDay, 0)).toEqual(removed);
     expect(suggestNextFixedTime(["07:37", "08:37"])).toBe("09:37");
+  });
+
+  it("enforces the 1440 raw times cap and preserves fixed_times across pause and resume", () => {
+    const initial = editDraft(multiTask);
+    const paused = { ...initial, enabled: false };
+    expect(hasScheduledTaskDraftChanges(initial, paused)).toBe(true);
+    expect(scheduleFromDraft(paused.schedule)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
+    const resumed = { ...paused, enabled: true };
+    expect(hasScheduledTaskDraftChanges(initial, resumed)).toBe(false);
+    expect(scheduleFromDraft(resumed.schedule)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
+
+    const atCap = {
+      ...DEFAULT_SCHEDULE,
+      timeOfDay: "00:00",
+      extraTimesOfDay: Array.from({ length: MAX_FIXED_TIMES_OF_DAY - 1 }, (_, index) => {
+        const minute = index + 1;
+        const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+        const mm = String(minute % 60).padStart(2, "0");
+        return createFixedTimeDraftRow(`${hh}:${mm}`);
+      }),
+    };
+    const built = scheduleFromDraft(atCap);
+    expect(built?.type).toBe("fixed_times");
+    if (built?.type === "fixed_times") {
+      expect(built.timesOfDay).toHaveLength(MAX_FIXED_TIMES_OF_DAY);
+    }
+
+    const overCap = {
+      ...DEFAULT_SCHEDULE,
+      timeOfDay: "09:00",
+      extraTimesOfDay: Array.from({ length: MAX_FIXED_TIMES_OF_DAY }, () =>
+        createFixedTimeDraftRow("09:00"),
+      ),
+    };
+    expect(scheduleFromDraft(overCap)).toBeNull();
+  });
+
+  it("guards saves on unknown/stale/unsupported environments and tracks editor session switches and pause/resume", () => {
+    const envA = EnvironmentId.make("env-a");
+    const envB = EnvironmentId.make("env-b");
+    const initialDraft = editDraft(multiTask);
+    const multiSchedule = scheduleFromDraft(initialDraft.schedule);
+    expect(multiSchedule?.type).toBe("fixed_times");
+
+    // Loading, errored with stale previousSuccess, and disconnected environments stay unknown (no false unsupported alert).
+    for (const support of [
+      resolveFixedTimesSupport({ connected: true, loaded: false, supportsFixedTimes: undefined }),
+      resolveFixedTimesSupport({
+        connected: true,
+        loaded: true,
+        error: "Connection dropped",
+        supportsFixedTimes: false,
+      }),
+      resolveFixedTimesSupport({ connected: false, loaded: true, supportsFixedTimes: true }),
+    ]) {
+      expect(support).toBe("unknown");
+      expect(evaluateFixedTimesSaveGuard(multiSchedule, support)).toBe("block_unknown");
+    }
+
+    // Explicit unsupported environment rejects fixed_times while allowing single fixed_time.
+    const unsupported = resolveFixedTimesSupport({
+      connected: true,
+      loaded: true,
+      error: null,
+      supportsFixedTimes: undefined,
+    });
+    expect(evaluateFixedTimesSaveGuard(multiSchedule, unsupported)).toBe("reject_unsupported");
+    expect(
+      evaluateFixedTimesSaveGuard(
+        scheduleFromDraft({ ...initialDraft.schedule, extraTimesOfDay: [] }),
+        unsupported,
+      ),
+    ).toBe("allow");
+
+    // Editor session tracks pause/resume and detects environment switch before React commits.
+    startScheduledTaskEditor({
+      environmentId: envA,
+      environmentLabel: "Env A",
+      draft: initialDraft,
+    });
+    updateScheduledTaskEditor(
+      (current) => (current ? { ...current, draft: { ...current.draft, enabled: false } } : null),
+      null,
+    );
+    const pausedSession = appAtomRegistry.get(scheduledTaskEditorSessionAtom);
+    expect(
+      scheduledTaskEditorHasChanges(pausedSession?.initial ?? null, pausedSession?.current ?? null),
+    ).toBe(true);
+    expect(scheduleFromDraft(pausedSession!.current!.draft.schedule)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
+    markScheduledTaskEditorSaved();
+    const savedSession = appAtomRegistry.get(scheduledTaskEditorSessionAtom);
+    expect(
+      scheduledTaskEditorHasChanges(savedSession?.initial ?? null, savedSession?.current ?? null),
+    ).toBe(false);
+
+    // Switching environment updates the session environmentId immediately, guarding stale envA saves.
+    updateScheduledTaskEditor(
+      (current) =>
+        current ? { ...current, environmentId: envB, environmentLabel: "Env B" } : null,
+      null,
+    );
+    expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.environmentId).toBe(envB);
   });
 });

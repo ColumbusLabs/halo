@@ -54,6 +54,8 @@ const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { attachHaloFeedGlide, useHaloFeedGlideArmed } from "./haloFeedGlide.halo";
+import { HaloTimelineRevealContext, useHaloTimelineReveal } from "./HaloPacedMarkdown.halo";
+import { HaloRevealActivityContext } from "./haloRevealActivity.halo";
 import {
   memo,
   use,
@@ -542,7 +544,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
   const [alignedThreadKey, setAlignedThreadKey] = useState<string | null>(null);
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const feedGlideArmed = useHaloFeedGlideArmed(!prefersReducedMotion);
+  const haloReveal = useHaloTimelineReveal({
+    threadKey: listIdentityKey,
+    detailLive: !syncing && !detailBehindShell,
+    entries: timelineEntries,
+  });
+  const feedGlideArmed = useHaloFeedGlideArmed(!prefersReducedMotion, haloReveal.activity);
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
     () => new Map(),
@@ -1062,23 +1069,39 @@ const ConversationTimeline = memo(function ConversationTimeline({
     size: true,
   };
 
-  const lastMinimapRefreshRef = useRef<{ threadKey: string; count: number } | null>(null);
+  const lastMinimapRefreshRef = useRef<{
+    readonly threadKey: string;
+    readonly count: number;
+    readonly lastRowIndex: number;
+    readonly followingEnd: boolean;
+    readonly atEnd: boolean;
+    readonly scrollLength: number;
+  } | null>(null);
+  const invalidateMinimapRefresh = useStableCallback(() => {
+    lastMinimapRefreshRef.current = null;
+  });
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     if (!state || minimapItems.length === 0) {
       return;
     }
-    // Skip DOM geometry reads on every streaming chunk while following the bottom unless turn count changed.
+    const lastRowIndex = minimapItems.at(-1)?.rowIndex ?? -1;
+    const previous = lastMinimapRefreshRef.current;
+    // Skip DOM geometry reads on every streaming chunk while steadily following the bottom.
     if (
       isWorking &&
       state.isFollowingEnd &&
-      lastMinimapRefreshRef.current?.threadKey === listIdentityKey &&
-      lastMinimapRefreshRef.current.count === minimapItems.length
+      previous !== null &&
+      previous.threadKey === listIdentityKey &&
+      previous.count === minimapItems.length &&
+      previous.lastRowIndex === lastRowIndex &&
+      previous.followingEnd &&
+      previous.atEnd &&
+      previous.scrollLength === state.scrollLength
     ) {
       return;
     }
-    lastMinimapRefreshRef.current = { threadKey: listIdentityKey, count: minimapItems.length };
 
     const firstBufferedIndex = state.startBuffered;
     const firstBufferedRow: HTMLElement | undefined =
@@ -1127,12 +1150,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
       visibleEnd: currentRange.end,
       rowIndices: minimapRowIndices,
     });
+    const atEnd =
+      viewport !== undefined &&
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
     minimapRef.current?.setCurrentIndex(nextCurrentIndex);
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    minimapRef.current?.setAtEnd(
-      viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+    minimapRef.current?.setAtEnd(atEnd);
+    lastMinimapRefreshRef.current =
+      minimapRef.current === null
+        ? null
+        : {
+            threadKey: listIdentityKey,
+            count: minimapItems.length,
+            lastRowIndex,
+            followingEnd: state.isFollowingEnd,
+            atEnd,
+            scrollLength: state.scrollLength,
+          };
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1298,7 +1332,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const dispatchHistoryAutoLoadStable = useStableCallback(dispatchHistoryAutoLoad);
 
   const handleScroll = () => {
-    if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
+    const state = listRef.current?.getState?.();
+    if (restoringThreadPosition || state?.data !== rows) return;
+    if (!state.isFollowingEnd) invalidateMinimapRefresh();
     const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
     if (isAtEnd !== undefined && !citationPositioning) {
       onIsAtEndChange(isAtEnd);
@@ -1481,13 +1517,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       const previous = listViewportSizeRef.current;
       listViewportSizeRef.current = { width, height };
       if (previous === null || (previous.width === width && previous.height === height)) return;
+      invalidateMinimapRefresh();
+      scheduleMinimapRefresh();
       markLayoutResized();
       pinEndOnResize(previous.height);
     },
   );
   const handleItemSizeChanged = useStableCallback(() => {
+    if (layoutResizedRef.current) {
+      invalidateMinimapRefresh();
+      pinEndOnResize();
+    }
     scheduleMinimapRefresh();
-    if (layoutResizedRef.current) pinEndOnResize();
   });
   // The content lane only moves or changes width with the viewport, the chat
   // width setting or the canvas insets (which resize its row frame), never with
@@ -1508,6 +1549,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       const widths = `${frame.clientWidth}:${laneWidth}`;
       if (widths === measuredLaneWidthRef.current) return;
       measuredLaneWidthRef.current = widths;
+      invalidateMinimapRefresh();
+      scheduleMinimapRefresh();
       const viewportElement = lane.closest<HTMLElement>("[data-assistant-citation-viewport]");
       if (viewportElement) measureTimelineGutter(viewportElement);
     });
@@ -1517,6 +1560,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (!viewportElement) return;
     const stopObserving = observeResize(viewportElement, () => {
       measureTimelineGutter(viewportElement);
+      invalidateMinimapRefresh();
       scheduleMinimapRefresh();
     });
     return () => {
@@ -1696,7 +1740,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const stopPreservingReadingPosition = scrollNode
       ? preserveReadingPosition(scrollNode, shouldPreserveReadingPosition)
       : undefined;
-    const stopFeedGlide = scrollNode ? attachHaloFeedGlide(scrollNode) : undefined;
+    const stopFeedGlide = scrollNode
+      ? attachHaloFeedGlide(scrollNode, haloReveal.activity)
+      : undefined;
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
       if (
         (navigation.source === "wheel" || navigation.source === "key") &&
@@ -1750,6 +1796,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         cancelAnimationFrame(minimapRefreshFrameRef.current);
         minimapRefreshFrameRef.current = null;
       }
+      invalidateMinimapRefresh();
       if (layoutResizeResetFrameRef.current !== null) {
         cancelAnimationFrame(layoutResizeResetFrameRef.current);
         layoutResizeResetFrameRef.current = null;
@@ -1846,30 +1893,33 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
-      {gapControls(item.id)}
-      <div
-        className="messages-timeline-row-frame"
-        onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
-      >
+      <HaloTimelineRevealContext value={haloReveal.revealContext}>
+        {gapControls(item.id)}
         <div
-          ref={observeLaneWidth}
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
-          data-timeline-root="true"
+          className="messages-timeline-row-frame"
+          onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
         >
-          <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
-          </AudioPreviewUnmountContext>
+          <div
+            ref={observeLaneWidth}
+            // An HTML preview can run wider than this lane, which stays the chat column's width.
+            className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+            data-timeline-root="true"
+          >
+            <AudioPreviewUnmountContext value={onAudioUnmount}>
+              <TimelineRowContent row={item} />
+            </AudioPreviewUnmountContext>
+          </div>
         </div>
-      </div>
+      </HaloTimelineRevealContext>
     </TimelineRowCtx>
   );
   const listExtraData = {
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
+    revealContext: haloReveal.revealContext,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
@@ -1936,96 +1986,98 @@ const ConversationTimeline = memo(function ConversationTimeline({
     <TooltipProvider>
       {activityAnnouncer}
       <MarkdownFindContext value={findActive}>
-        <TimelineRowActivityCtx value={activityState}>
-          <TooltipScrollDismissArea
-            ref={attachTimelineViewportElement}
-            className="relative h-full min-h-0 @container-size"
-            data-assistant-citation-viewport="true"
-            data-thread-find-key={listIdentityKey}
-            data-timeline-loading={loading ? "true" : undefined}
-            // Scopes the find ::highlight rules in index.css to a timeline that is searching.
-            data-thread-find-highlights={findActive ? "" : undefined}
-          >
-            {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
-            citationThreadRef ? (
-              <AssistantSelectionToolbar
-                isWorking={isWorking}
-                viewport={timelineViewportElement}
-                threadRef={citationThreadRef}
-                {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
-                {...(getShortcutContext ? { getShortcutContext } : {})}
-                {...(onAskAssistantTextInSideChat
-                  ? { onAskInSideChat: onAskAssistantTextInSideChat }
-                  : {})}
-                {...(readFromHere ? { readFromHere } : {})}
+        <HaloRevealActivityContext value={haloReveal.activity}>
+          <TimelineRowActivityCtx value={activityState}>
+            <TooltipScrollDismissArea
+              ref={attachTimelineViewportElement}
+              className="relative h-full min-h-0 @container-size"
+              data-assistant-citation-viewport="true"
+              data-thread-find-key={listIdentityKey}
+              data-timeline-loading={loading ? "true" : undefined}
+              // Scopes the find ::highlight rules in index.css to a timeline that is searching.
+              data-thread-find-highlights={findActive ? "" : undefined}
+            >
+              {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
+              citationThreadRef ? (
+                <AssistantSelectionToolbar
+                  isWorking={isWorking}
+                  viewport={timelineViewportElement}
+                  threadRef={citationThreadRef}
+                  {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
+                  {...(getShortcutContext ? { getShortcutContext } : {})}
+                  {...(onAskAssistantTextInSideChat
+                    ? { onAskInSideChat: onAskAssistantTextInSideChat }
+                    : {})}
+                  {...(readFromHere ? { readFromHere } : {})}
+                />
+              ) : null}
+              <LegendList<MessagesTimelineRow>
+                ref={setTimelineList}
+                data={rows}
+                extraData={listExtraData}
+                keyExtractor={keyExtractor}
+                getItemType={getItemType}
+                renderItem={renderItem}
+                estimatedItemSize={90}
+                initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
+                // Legend needs a data refresh to mount new pins without a scroll event.
+                dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
+                {...(alwaysRender ? { alwaysRender } : {})}
+                onLoad={handleListLoad}
+                {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+                contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
+                maintainScrollAtEnd={maintainScrollAtEnd}
+                onLayout={pinEndOnViewportResize}
+                // A restore owns the scroll position until it lands. Anchoring would
+                // move it for the previous thread's header as the list swaps threads.
+                maintainVisibleContentPosition={
+                  findActive || citationPositioning || restoringThreadPosition
+                    ? false
+                    : maintainVisibleContentPosition
+                }
+                maintainScrollAtEndThreshold={1}
+                onScroll={handleScroll}
+                onItemSizeChanged={handleItemSizeChanged}
+                onMetricsChange={handleListMetricsChange}
+                // Keyboard scrolling only moves the focused element; F6 and clicks land here.
+                tabIndex={-1}
+                data-workspace-focus-default
+                // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
+                showsHorizontalScrollIndicator={false}
+                className={cn(
+                  "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
+                  topFadeEnabled && "topbar-scroll-fade",
+                  // Scrolling to an unmeasured row lands a frame late; don't paint the rows it passes.
+                  restoringThreadPosition &&
+                    anchorLastUserMessage &&
+                    restoreRowIndex >= 0 &&
+                    alignedThreadKey !== listIdentityKey &&
+                    "invisible",
+                )}
+                ListHeaderComponent={listHeader}
+                ListFooterComponent={timelineListFooter}
               />
-            ) : null}
-            <LegendList<MessagesTimelineRow>
-              ref={setTimelineList}
-              data={rows}
-              extraData={listExtraData}
-              keyExtractor={keyExtractor}
-              getItemType={getItemType}
-              renderItem={renderItem}
-              estimatedItemSize={90}
-              initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
-              // Legend needs a data refresh to mount new pins without a scroll event.
-              dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
-              {...(alwaysRender ? { alwaysRender } : {})}
-              onLoad={handleListLoad}
-              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-              contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
-              maintainScrollAtEnd={maintainScrollAtEnd}
-              onLayout={pinEndOnViewportResize}
-              // A restore owns the scroll position until it lands. Anchoring would
-              // move it for the previous thread's header as the list swaps threads.
-              maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
-                  ? false
-                  : maintainVisibleContentPosition
-              }
-              maintainScrollAtEndThreshold={1}
-              onScroll={handleScroll}
-              onItemSizeChanged={handleItemSizeChanged}
-              onMetricsChange={handleListMetricsChange}
-              // Keyboard scrolling only moves the focused element; F6 and clicks land here.
-              tabIndex={-1}
-              data-workspace-focus-default
-              // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
-              showsHorizontalScrollIndicator={false}
-              className={cn(
-                "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
-                topFadeEnabled && "topbar-scroll-fade",
-                // Scrolling to an unmeasured row lands a frame late; don't paint the rows it passes.
-                restoringThreadPosition &&
-                  anchorLastUserMessage &&
-                  restoreRowIndex >= 0 &&
-                  alignedThreadKey !== listIdentityKey &&
-                  "invisible",
-              )}
-              ListHeaderComponent={listHeader}
-              ListFooterComponent={timelineListFooter}
-            />
-            {timelineScrollNode ? (
-              <TimelineMinimap
-                ref={minimapRef}
-                scrollNode={timelineScrollNode}
-                items={minimapItems}
-                hasPersistentGutter={minimapHasPersistentGutter}
-                hitStrip={minimapHitStrip}
-                stripMap={minimapStripMap}
-                onSelect={(item) => {
-                  navigateTimeline();
-                  void listRef.current?.scrollToIndex({
-                    index: item.rowIndex,
-                    animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                    viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                  });
-                }}
-              />
-            ) : null}
-          </TooltipScrollDismissArea>
-        </TimelineRowActivityCtx>
+              {timelineScrollNode ? (
+                <TimelineMinimap
+                  ref={minimapRef}
+                  scrollNode={timelineScrollNode}
+                  items={minimapItems}
+                  hasPersistentGutter={minimapHasPersistentGutter}
+                  hitStrip={minimapHitStrip}
+                  stripMap={minimapStripMap}
+                  onSelect={(item) => {
+                    navigateTimeline();
+                    void listRef.current?.scrollToIndex({
+                      index: item.rowIndex,
+                      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+                      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+                    });
+                  }}
+                />
+              ) : null}
+            </TooltipScrollDismissArea>
+          </TimelineRowActivityCtx>
+        </HaloRevealActivityContext>
       </MarkdownFindContext>
     </TooltipProvider>
   );

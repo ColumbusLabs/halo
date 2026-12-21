@@ -139,6 +139,7 @@ import {
   useMarkThreadVisited,
   useThreadActions,
 } from "../hooks/useThreadActions";
+import { haloNewChatProject } from "./sidebar/haloNewChat.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { isHaloProject } from "./sidebar/HaloProjectIcon.halo";
 import { HaloSidebarIconPicker } from "./sidebar/HaloSidebarIconPicker.halo";
@@ -3791,22 +3792,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
   const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
-  const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
-    hasEnvironmentFilter,
-    scopeGroups.length,
-    projectGroups.length,
-  );
+  const newChatGroups =
+    !boringSidebarEnabled && chosenProjectGroups.length ? chosenProjectGroups : scopeGroups;
+  const canReuseCurrentProject = HALO_SIDEBAR
+    ? newChatGroups.length > 0
+    : shouldCreateNewThreadInCurrentProject(
+        hasEnvironmentFilter,
+        scopeGroups.length,
+        projectGroups.length,
+      );
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
-    const scopedProjectRef = resolveScopedNewThreadProjectRef({
-      shiftKey: event?.shiftKey ?? false,
-      scopedProjectGroups:
-        hasEnvironmentFilter && scopeGroups.length === 1
-          ? scopeGroups
-          : boringSidebarEnabled
-            ? []
-            : scopedProjectGroups,
-      viewed,
-    });
+    const scopedProjectRef =
+      HALO_SIDEBAR && !event?.shiftKey
+        ? haloNewChatProject(newChatGroups, viewed, newThreadContext.defaultProjectRef)
+        : resolveScopedNewThreadProjectRef({
+            shiftKey: event?.shiftKey ?? false,
+            scopedProjectGroups:
+              hasEnvironmentFilter && scopeGroups.length === 1
+                ? scopeGroups
+                : boringSidebarEnabled
+                  ? []
+                  : scopedProjectGroups,
+            viewed,
+          });
     if (scopedProjectRef) {
       if (isMobile) setOpenMobile(false);
       void handleNewThread(scopedProjectRef);

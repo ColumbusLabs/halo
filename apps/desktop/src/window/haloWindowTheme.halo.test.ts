@@ -2,8 +2,12 @@ import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import { afterEach, describe } from "vite-plus/test";
 
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as ElectronTheme from "../electron/ElectronTheme.ts";
+import { setTheme } from "../ipc/methods/window.ts";
 import {
   HALO_DARK_WINDOW_BACKGROUND,
   HALO_LIGHT_WINDOW_BACKGROUND,
@@ -13,6 +17,7 @@ import {
   loadPersistedHaloWindowTheme,
   normalizeHaloWindowBackgroundColor,
   persistHaloWindowTheme,
+  persistHaloWindowThemeSource,
   readPersistedHaloWindowTheme,
   resolveHaloWindowBackgroundColor,
   setLiveHaloWindowTheme,
@@ -51,6 +56,59 @@ describe("haloWindowTheme", () => {
       expect(getLiveHaloWindowTheme()).toEqual({ themeSource: "dark", backgroundColor: "#1e222a" });
       expect(resolveHaloWindowBackgroundColor(true)).toBe("#1e222a");
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "preserves compatible custom canvas when setTheme updates themeSource and resets on polarity flip",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "halo-window-theme-" });
+        persistHaloWindowTheme({
+          stateDir,
+          themeSource: "dark",
+          backgroundColor: "#1e222a",
+          shouldUseDarkColors: true,
+        });
+
+        let shouldUseDarkColors = true;
+        const ipcLayer = Layer.mergeAll(
+          Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+            stateDir,
+          } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
+          Layer.succeed(ElectronTheme.ElectronTheme, {
+            shouldUseDarkColors: Effect.sync(() => shouldUseDarkColors),
+            setSource: () => Effect.void,
+            onUpdated: () => Effect.void,
+          }),
+        );
+
+        // Upstream setTheme IPC with matching dark polarity must not overwrite custom canvas.
+        yield* setTheme.handler("dark").pipe(Effect.provide(ipcLayer));
+        expect(readPersistedHaloWindowTheme(stateDir)).toEqual({
+          themeSource: "dark",
+          backgroundColor: "#1e222a",
+        });
+
+        // Switching to system while OS is dark also keeps the custom dark canvas.
+        yield* setTheme.handler("system").pipe(Effect.provide(ipcLayer));
+        expect(readPersistedHaloWindowTheme(stateDir)).toEqual({
+          themeSource: "system",
+          backgroundColor: "#1e222a",
+        });
+
+        // Switching to light polarity must not carry a dark custom canvas into light mode.
+        shouldUseDarkColors = false;
+        const flipped = persistHaloWindowThemeSource({
+          stateDir,
+          themeSource: "light",
+          shouldUseDarkColors: false,
+        });
+        expect(flipped).toEqual({
+          themeSource: "light",
+          backgroundColor: HALO_LIGHT_WINDOW_BACKGROUND,
+        });
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(

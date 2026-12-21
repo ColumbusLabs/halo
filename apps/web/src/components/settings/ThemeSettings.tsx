@@ -26,7 +26,6 @@ import {
   T3_CHAT_THEME,
   EMBER_THEME,
   GROVE_THEME,
-  HALO_CHARCOAL_THEME,
   IRIS_THEME,
   OCEAN_THEME,
 } from "../../themePalette";
@@ -646,9 +645,9 @@ export function ThemeLibrary({
     setIsThemeRemovalOpen(false);
   };
 
-  // Default Halo dark already is Halo Charcoal, so treat legacy saved "halo-charcoal" as default.
+  // Default Halo dark already is Halo Charcoal, so treat legacy saved "halo-charcoal" and default halves as default.
   const normalizeCardId = (id: string | null): string | null =>
-    id === HALO_CHARCOAL_THEME.id ? null : id;
+    id === null ? null : (getThemeDefinition(id)?.id ?? null);
   const rawBaseCardId = getThemeDefinition(theme)?.id ?? null;
   const lightOwner = normalizeCardId(themeHalves?.light ?? rawBaseCardId);
   const darkOwner = normalizeCardId(themeHalves?.dark ?? rawBaseCardId);

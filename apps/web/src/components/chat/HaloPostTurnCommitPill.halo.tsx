@@ -35,6 +35,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import {
   haloPostTurnCommit,
   latestCompletedRunAt,
+  sameCommitTarget,
   type HaloPostTurnCommitState,
   type HaloPostTurnCommitTimestamp,
 } from "./haloPostTurnCommit.halo";
@@ -56,6 +57,13 @@ export const HaloPostTurnCommitPill = memo(function HaloPostTurnCommitPill(
   if (!props.enabled || !props.gitCwd || !props.threadId || !completedAt) return null;
   return (
     <HaloPostTurnCommitPillActive
+      key={JSON.stringify([
+        props.environmentId,
+        props.threadId,
+        props.projectId,
+        props.gitCwd,
+        completedAt,
+      ])}
       environmentId={props.environmentId}
       threadId={props.threadId}
       projectId={props.projectId}
@@ -91,8 +99,10 @@ function HaloPostTurnCommitPillActive({
   const status = AsyncResult.getOrElse(statusResult, () => null);
   const vcsActionState = useAtomValue(vcsActionManager.stateAtom(scope));
   const runStackedAction = useGitStackedAction(scope);
-  const [confirming, setConfirming] = useState<HaloPostTurnCommitState | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<
+    HaloPostTurnCommitState["action"] | null
+  >(null);
+  const submitting = submittingAction !== null;
 
   const running = submitting || vcsActionState.isRunning;
   const state = haloPostTurnCommit({
@@ -103,9 +113,8 @@ function HaloPostTurnCommitPillActive({
   });
 
   const execute = async (target: HaloPostTurnCommitState) => {
-    if (running) return;
-    setConfirming(null);
-    setSubmitting(true);
+    if (running || !sameCommitTarget(target, state)) return;
+    setSubmittingAction(target.action);
     const result = await runStackedAction.run({
       actionId: randomUUID(),
       action: target.action,
@@ -113,7 +122,7 @@ function HaloPostTurnCommitPillActive({
       threadId,
       ...(projectId ? { projectId } : {}),
     });
-    setSubmitting(false);
+    setSubmittingAction(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
@@ -127,8 +136,25 @@ function HaloPostTurnCommitPillActive({
   };
 
   if (!state && !submitting) return null;
+  return <HaloCommitAction state={state} submittingAction={submittingAction} onExecute={execute} />;
+}
 
-  const activeAction = state?.action ?? "commit_push";
+export function HaloCommitAction({
+  state,
+  submittingAction,
+  onExecute,
+}: {
+  readonly state: HaloPostTurnCommitState | null;
+  readonly submittingAction: HaloPostTurnCommitState["action"] | null;
+  readonly onExecute: (target: HaloPostTurnCommitState) => void;
+}) {
+  const gt = useGT();
+  const submitting = submittingAction !== null;
+  const [confirming, setConfirming] = useState<HaloPostTurnCommitState | null>(null);
+  if (confirming && !sameCommitTarget(confirming, state)) setConfirming(null);
+  if (!state && !submitting) return null;
+
+  const activeAction = submittingAction ?? state?.action;
   const label = submitting
     ? activeAction === "commit_push"
       ? gt`Committing & pushing…`
@@ -146,17 +172,17 @@ function HaloPostTurnCommitPillActive({
         className="ms-auto [&+[data-composer-shoulder-tab]]:ms-0"
       >
         <ComposerBanner.Row
-          render={<button type="button" disabled={running} />}
+          render={<button type="button" disabled={submitting} />}
           aria-label={label}
           className="text-muted-foreground transition-colors duration-200 hover:text-foreground disabled:opacity-64"
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {
-            if (!state || running) return;
+            if (!state || submitting) return;
             if (state.confirm) {
               setConfirming(state);
               return;
             }
-            void execute(state);
+            onExecute(state);
           }}
         >
           <ComposerBanner.Icon>
@@ -194,7 +220,10 @@ function HaloPostTurnCommitPillActive({
             <Button
               size="sm"
               onClick={() => {
-                if (confirming) void execute(confirming);
+                if (confirming && sameCommitTarget(confirming, state)) {
+                  setConfirming(null);
+                  onExecute(confirming);
+                }
               }}
             >
               {confirming?.action === "commit_push" ? gt`Commit & push` : gt`Push`}

@@ -1,17 +1,23 @@
-import { useLayoutEffect, useReducer, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useReducer,
+  useSyncExternalStore,
+} from "react";
 
 // Which reveal leaves are still streaming or rolling text in. A reply's actions wait for its own
 // leaves; the feed glide stays armed only while something here is active; the live working row
 // switches to quiet dots-only mode while an assistant reply is actively revealing above it.
 
-interface RevealActivityStore {
+export interface RevealActivityStore {
   readonly start: (key: string) => () => void;
   readonly isSettled: (prefix: string) => boolean;
   readonly isAnyActive: () => boolean;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-function createRevealActivityStore(): RevealActivityStore {
+export function createRevealActivityStore(): RevealActivityStore {
   const active = new Map<string, number>();
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -47,10 +53,18 @@ function createRevealActivityStore(): RevealActivityStore {
 
 export const haloRevealActivity = createRevealActivityStore();
 
+/** Scopes reveal activity to one mounted timeline feed instead of sharing state globally. */
+export const HaloRevealActivityContext = createContext<RevealActivityStore>(haloRevealActivity);
+
+export function useHaloRevealActivityStore(): RevealActivityStore {
+  return useContext(HaloRevealActivityContext);
+}
+
 /** False while any reveal under `revealKey` is still rolling text in. */
 export function useHaloRevealSettled(revealKey: string): boolean {
-  const read = () => haloRevealActivity.isSettled(revealKey);
-  const settled = useSyncExternalStore(haloRevealActivity.subscribe, read, read);
+  const store = useContext(HaloRevealActivityContext);
+  const read = () => store.isSettled(revealKey);
+  const settled = useSyncExternalStore(store.subscribe, read, read);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   // A leaf mounting in the same commit registers in its layout effect, before this hook subscribes;
   // re-reading here keeps that change from waiting until after the first paint.

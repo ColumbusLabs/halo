@@ -150,6 +150,75 @@ export function HaloLinearMenu({
 
 type Comments = Awaited<ReturnType<LinearClient["comments"]>>;
 
+interface SavedIssueFields {
+  readonly title?: string;
+  readonly description?: string;
+  readonly priority?: number;
+  readonly stateId?: string;
+  readonly projectId?: string | null;
+  readonly assigneeId?: string | null;
+  readonly dueDate?: string | null;
+  readonly labelIds?: readonly string[];
+}
+
+function sameLabelSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const a = [...left].toSorted();
+  const b = [...right].toSorted();
+  return a.every((value, index) => value === b[index]);
+}
+
+function applySavedIssueFields(
+  base: LinearDetail,
+  saved: SavedIssueFields,
+  workspace: LinearWorkspace,
+): LinearDetail {
+  const nextState =
+    saved.stateId !== undefined
+      ? (workspace.states.find((state) => state.id === saved.stateId) ?? base.state)
+      : base.state;
+  const nextProject =
+    "projectId" in saved
+      ? saved.projectId === null
+        ? null
+        : (() => {
+            const found = workspace.projects.find((project) => project.id === saved.projectId);
+            return found ? { id: found.id, name: found.name } : base.project;
+          })()
+      : base.project;
+  const nextAssignee =
+    "assigneeId" in saved
+      ? saved.assigneeId === null
+        ? null
+        : (workspace.users.find((user) => user.id === saved.assigneeId) ?? base.assignee)
+      : base.assignee;
+  return {
+    ...base,
+    title: saved.title ?? base.title,
+    description: saved.description !== undefined ? saved.description : base.description,
+    priority: saved.priority ?? base.priority,
+    state: nextState,
+    project: nextProject,
+    assignee: nextAssignee,
+    dueDate: "dueDate" in saved ? (saved.dueDate ?? null) : base.dueDate,
+    labelIds: saved.labelIds !== undefined ? [...saved.labelIds] : base.labelIds,
+  };
+}
+
+function matchesExpectedIssueFields(actual: LinearDetail, expected: LinearDetail): boolean {
+  return (
+    actual.title === expected.title &&
+    (actual.description ?? "") === (expected.description ?? "") &&
+    actual.state.id === expected.state.id &&
+    (actual.project?.id ?? null) === (expected.project?.id ?? null) &&
+    actual.priority === expected.priority &&
+    (actual.assignee?.id ?? null) === (expected.assignee?.id ?? null) &&
+    (actual.dueDate ?? null) === (expected.dueDate ?? null) &&
+    (actual.archivedAt ?? null) === (expected.archivedAt ?? null) &&
+    sameLabelSet(actual.labelIds, expected.labelIds)
+  );
+}
+
 export interface HaloLinearIssueSheetProps {
   readonly api: LinearClient;
   readonly workspace: LinearWorkspace;
@@ -157,7 +226,7 @@ export interface HaloLinearIssueSheetProps {
   readonly issue: LinearIssue | "new";
   readonly presentation?: "inline" | "dialog";
   readonly onStartChat?: (issue: LinearIssue | LinearDetail) => void;
-  readonly onSaved?: () => void;
+  readonly onSaved?: (saved?: LinearDetail) => void;
   readonly onClose: () => void;
 }
 
@@ -166,51 +235,59 @@ export function HaloLinearIssueSheet(props: HaloLinearIssueSheetProps) {
   const describe = useHaloLinearError();
   const { issue, presentation = "inline" } = props;
   const linear = props.api;
-  const targetIssue = issue === "new" ? null : issue;
+  const targetIssueId = issue === "new" ? null : issue.id;
   const [loaded, setLoaded] = useState<{
-    readonly issue: LinearIssue;
+    readonly issueId: string;
     readonly api: LinearClient;
     readonly detail: LinearDetail;
     readonly comments: Comments;
   } | null>(null);
   const [failure, setFailure] = useState<{
-    readonly issue: LinearIssue;
+    readonly issueId: string;
     readonly api: LinearClient;
     readonly message: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const report = useEffectEvent((target: LinearIssue, targetApi: LinearClient, error: unknown) => {
-    setFailure({ issue: target, api: targetApi, message: describe(error) });
+  const report = useEffectEvent((issueId: string, targetApi: LinearClient, error: unknown) => {
+    setFailure({ issueId, api: targetApi, message: describe(error) });
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read fresh fields for editing, independent of the list snapshot.
   useEffect(() => {
-    if (!targetIssue) return;
+    if (!targetIssueId) return;
     let current = true;
-    void Promise.all([linear.detail(targetIssue.id), linear.comments(targetIssue.id)]).then(
+    void Promise.all([linear.detail(targetIssueId), linear.comments(targetIssueId)]).then(
       ([detail, comments]) => {
         if (current) {
           setFailure(null);
-          setLoaded({ issue: targetIssue, api: linear, detail, comments });
+          setLoaded({ issueId: targetIssueId, api: linear, detail, comments });
         }
       },
       (error) => {
-        if (current) report(targetIssue, linear, error);
+        if (current) report(targetIssueId, linear, error);
       },
     );
     return () => {
       current = false;
     };
-  }, [targetIssue, linear]);
+  }, [targetIssueId, linear]);
 
   const data =
-    targetIssue !== null && loaded?.issue === targetIssue && loaded.api === linear
+    targetIssueId !== null && loaded?.issueId === targetIssueId && loaded.api === linear
       ? { detail: loaded.detail, comments: loaded.comments }
       : null;
   const failed =
-    targetIssue !== null && failure?.issue === targetIssue && failure.api === linear
+    targetIssueId !== null && failure?.issueId === targetIssueId && failure.api === linear
       ? failure.message
       : "";
+
+  const rebaseSavedDetail = (nextDetail: LinearDetail) => {
+    setLoaded((current) =>
+      current && current.issueId === nextDetail.id && current.api === linear
+        ? { ...current, detail: nextDetail }
+        : current,
+    );
+  };
 
   const titleText = issue === "new" ? gt`New Linear issue` : issue.identifier;
 
@@ -270,12 +347,13 @@ export function HaloLinearIssueSheet(props: HaloLinearIssueSheetProps) {
       <div className="flex flex-col gap-4 p-5">
         {issue === "new" || data ? (
           <IssueForm
-            key={issue === "new" ? "new" : `${issue.id}:${data?.detail.updatedAt ?? ""}`}
+            key={issue === "new" ? "new" : issue.id}
             {...props}
             detail={data?.detail}
             initialComments={data?.comments}
             busy={busy}
             setBusy={setBusy}
+            onDetailRebased={rebaseSavedDetail}
           />
         ) : failed ? (
           <div className="flex flex-col items-start gap-3">
@@ -334,11 +412,13 @@ function IssueForm({
   initialComments,
   busy,
   setBusy,
+  onDetailRebased,
 }: HaloLinearIssueSheetProps & {
   readonly detail: LinearDetail | undefined;
   readonly initialComments: Comments | undefined;
   readonly busy: boolean;
   readonly setBusy: (busy: boolean) => void;
+  readonly onDetailRebased: (detail: LinearDetail) => void;
 }) {
   const gt = useGT();
   const resolveNow = useMessages();
@@ -380,14 +460,19 @@ function IssueForm({
   } | null>(null);
   const lock = useRef(false);
 
-  const run = async (work: () => Promise<void>, closeAfter = false) => {
+  const run = async (work: () => Promise<LinearDetail | undefined | void>, closeAfter = false) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
-      await work();
-      onSaved?.();
+      const savedDetail = await work();
+      if (savedDetail) {
+        onDetailRebased(savedDetail);
+        onSaved?.(savedDetail);
+      } else {
+        onSaved?.();
+      }
       if (closeAfter) onClose();
     } catch (e) {
       setError(describe(e));
@@ -409,11 +494,9 @@ function IssueForm({
       new Date(dueDate).toISOString().slice(0, 10) === dueDate);
 
   const labelsChanged =
-    detail === undefined
-      ? labels.length > 0
-      : JSON.stringify(labels) !== JSON.stringify(detail.labelIds);
+    detail === undefined ? labels.length > 0 : !sameLabelSet(labels, detail.labelIds);
 
-  const fields = {
+  const fields: SavedIssueFields = {
     ...(!detail || title.trim() !== detail.title ? { title: title.trim() } : {}),
     ...(!detail || description !== (detail.description ?? "") ? { description } : {}),
     ...(!detail || priority !== String(detail.priority) ? { priority: Number(priority) } : {}),
@@ -559,11 +642,22 @@ function IssueForm({
             size="sm"
             disabled={busy || !canSave}
             onClick={() =>
-              void run(
-                () =>
-                  detail ? api.update(detail, fields) : api.create({ teamId: team, ...fields }),
-                detail === undefined,
-              )
+              void run(async () => {
+                if (!detail) {
+                  await api.create({ teamId: team, ...fields });
+                  return undefined;
+                }
+                const savedFields = fields;
+                await api.update(detail, savedFields);
+                const expectedDetail = applySavedIssueFields(detail, savedFields, workspace);
+                // Rebase only to server state that matches our exact saved fields: if another
+                // client modified the issue concurrently, keep our pre-save updatedAt so we
+                // never clobber their change or mask a real conflict on the next save.
+                const refreshed = await api.detail(detail.id).catch(() => null);
+                return refreshed && matchesExpectedIssueFields(refreshed, expectedDetail)
+                  ? refreshed
+                  : expectedDetail;
+              }, detail === undefined)
             }
           >
             {busy ? <Spinner className="size-3.5" /> : null}

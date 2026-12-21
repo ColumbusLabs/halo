@@ -6,7 +6,12 @@ import {
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { environmentServerConfigsAtom, themeServerSettingsAtom } from "../state/server";
-import { getThemeDefinition, singleAppearanceOf, subscribeToCustomThemes } from "../themePalette";
+import {
+  getThemeDefinition,
+  HALO_CHARCOAL_THEME,
+  singleAppearanceOf,
+  subscribeToCustomThemes,
+} from "../themePalette";
 import { getClientSettings, persistClientSettingsUpdate } from "./useSettings";
 import { getThemeSnapshot, setAppearanceMode, setTheme } from "./useTheme";
 
@@ -78,7 +83,7 @@ function adoptDefaultTheme(): void {
     defaultTheme,
     defaultThemeSetAt,
     appliedGeneration: readAppliedGeneration(storageKey),
-    resolves: definition !== null || defaultTheme === "",
+    resolves: definition !== null || defaultTheme === "" || defaultTheme === HALO_CHARCOAL_THEME.id,
   });
   if (generation === null) return;
   if (definition === null) {

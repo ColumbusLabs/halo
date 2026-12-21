@@ -393,7 +393,7 @@ const release = Command.make(
         env: {
           ...localPath,
           // Halo reaches the Mac over Tailscale; blank keys keep T3 Connect out of the build.
-          ...Object.fromEntries(ConnectKeys.map((key) => [key, ""])),
+          ...haloDesktopReleaseBlankConnectEnv(),
           ...rustPathRemapEnv(home),
           T3CODE_DESKTOP_UPDATE_REPOSITORY: HALO_DESKTOP_UPDATE_REPOSITORY,
           APPLE_API_KEY: keyPath,
@@ -492,10 +492,17 @@ const ConnectKeys = [
   "VITE_CLERK_CLI_OAUTH_CLIENT_ID",
   "T3CODE_RELAY_URL",
   "VITE_T3CODE_RELAY_URL",
+  "T3CODE_RELAY_CLIENT_OTLP_TRACES_URL",
   "VITE_RELAY_OTLP_TRACES_URL",
+  "T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET",
   "VITE_RELAY_OTLP_TRACES_DATASET",
+  "T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN",
   "VITE_RELAY_OTLP_TRACES_TOKEN",
 ] as const;
+
+export function haloDesktopReleaseBlankConnectEnv(): Record<string, string> {
+  return Object.fromEntries(ConnectKeys.map((key) => [key, ""]));
+}
 
 if (import.meta.main) {
   // The shell wins; otherwise read the App Store Connect key from the git-ignored repo .env files.

@@ -5,11 +5,16 @@ import { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
 import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
+
+class TestApprovalError extends Schema.TaggedError<TestApprovalError>()("TestApprovalError", {
+  message: Schema.String,
+}) {}
 
 const state = vi.hoisted(() => ({
   mode: "notifications",
@@ -22,12 +27,20 @@ const state = vi.hoisted(() => ({
   unlock: vi.fn(),
   badge: vi.fn(),
   respondToApproval: vi.fn(),
+  respondToApprovalRun: null as null | ((value: unknown) => Effect.Effect<void, TestApprovalError>),
   settingsListeners: new Set<() => void>(),
   reply: null as string | null,
+  replyHandler: null as null | ((present: (reply: string | null) => void) => void),
 }));
-// The reply is read from the server; here it answers at once.
+// The reply is read from the server; tests may capture the callback to simulate a delayed response.
 vi.mock(import("../state/haloLatestReply.halo"), () => ({
-  haloWithLatestReply: (_registry, _environmentId, _threadId, present) => present(state.reply),
+  haloWithLatestReply: (_registry, _environmentId, _threadId, present) => {
+    if (state.replyHandler) {
+      state.replyHandler(present);
+      return;
+    }
+    present(state.reply);
+  },
 }));
 vi.mock(import("./ui/toast"), async (original) => {
   const actual = await original();
@@ -73,14 +86,24 @@ vi.mock(import("../state/threads"), async (original) => {
       get delegatedUnderParentAtom() {
         return noDelegatedAtom as never;
       },
+      get hiddenThreadKeysAtom() {
+        return hiddenThreadKeysAtom as never;
+      },
+      get anyEnvironmentHidingAtom() {
+        return anyEnvironmentHidingAtom as never;
+      },
+      get threadRefsAtom() {
+        return threadRefsAtom as never;
+      },
     },
     threadEnvironment: {
       ...actual.threadEnvironment,
       respondToApproval: {
         label: "test:respond-to-approval",
         run: (_registry: unknown, value: unknown) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
             state.respondToApproval(value);
+            return state.respondToApprovalRun ? state.respondToApprovalRun(value) : Effect.void;
           }),
       } as never,
     },
@@ -126,6 +149,11 @@ const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
 const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
 const noRequestsAtom = Atom.make(new Map());
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
+const hiddenThreadKeysAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
+const anyEnvironmentHidingAtom = Atom.make<boolean>(false);
+const threadRefsAtom = Atom.make<
+  ReadonlyArray<{ readonly environmentId: string; readonly threadId: string }>
+>([]);
 const projectsAtom = Atom.make(
   ["project", "other"].map((id) => ({
     id,
@@ -161,6 +189,10 @@ const thread = {
   id: "thread",
   title: "Test thread",
   archivedAt: null as string | null,
+  deletedAt: null as string | null,
+  lastVisitedAt: null as string | null,
+  snoozedAt: null as string | null,
+  snoozedUntil: null as string | null,
   hasPendingApprovals: false,
   hasPendingUserInput: false,
   pendingRequestId: "request-1",
@@ -221,8 +253,10 @@ function toV2ThreadShell(input: typeof thread) {
     archivedAt: input.archivedAt ? DateTime.makeUnsafe(input.archivedAt) : null,
     settledOverride: null,
     settledAt: null,
-    lastVisitedAt: null,
-    deletedAt: null,
+    snoozedAt: input.snoozedAt ? DateTime.makeUnsafe(input.snoozedAt) : null,
+    snoozedUntil: input.snoozedUntil ? DateTime.makeUnsafe(input.snoozedUntil) : null,
+    lastVisitedAt: input.lastVisitedAt ? DateTime.makeUnsafe(input.lastVisitedAt) : null,
+    deletedAt: input.deletedAt ? DateTime.makeUnsafe(input.deletedAt) : null,
   };
 }
 
@@ -247,10 +281,15 @@ function setup() {
   state.mode = "notifications";
   state.inApp = false;
   state.reply = null;
+  state.replyHandler = null;
+  state.respondToApprovalRun = null;
   state.settingsListeners.clear();
   useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
   registry.set(environmentIdsAtom, ["one", "two"]);
+  registry.set(hiddenThreadKeysAtom, new Set<string>());
+  registry.set(anyEnvironmentHidingAtom, false);
+  registry.set(threadRefsAtom, []);
   state.shells.set("one", shell());
   state.shells.set("two", shell());
   focused = false;
@@ -275,17 +314,87 @@ function setup() {
       return () => routeListeners.delete(listener);
     },
   } as unknown as AnyRouter;
+  let stopCoordinator: (() => void) | null = null;
   return {
     start: () => {
-      stack.defer(startThreadNotifications(testRegistry, router));
+      const stop = startThreadNotifications(testRegistry, router);
+      stopCoordinator = stop;
+      stack.defer(() => {
+        stopCoordinator?.();
+        stopCoordinator = null;
+      });
+    },
+    stop: () => {
+      stopCoordinator?.();
+      stopCoordinator = null;
     },
     setEnvironmentIds: (ids: ReadonlyArray<string>) => testRegistry.set(environmentIdsAtom, ids),
+    setHiddenThreadKeys: (keys: ReadonlySet<string>) =>
+      testRegistry.set(hiddenThreadKeysAtom, keys),
+    setHidingState: (
+      hiding: boolean,
+      refs: ReadonlyArray<{ readonly environmentId: string; readonly threadId: string }>,
+    ) => {
+      testRegistry.set(threadRefsAtom, refs);
+      testRegistry.set(anyEnvironmentHidingAtom, hiding);
+    },
     openThread: (environmentId: string, threadId: string) => {
       route.params = { environmentId, threadId };
       for (const listener of routeListeners) listener();
     },
     changeSettings: () => {
       for (const listener of state.settingsListeners) listener();
+    },
+    installDesktopBridges: (options: {
+      readonly platform: "darwin" | "win32" | "linux";
+      readonly showMacNotification?: ReturnType<typeof vi.fn>;
+      readonly closeMacNotification?: ReturnType<typeof vi.fn>;
+      readonly exposeMacBridge?: boolean;
+    }) => {
+      const previousDesktopBridge = window.desktopBridge;
+      const previousHaloBridge = (window as { haloDesktopBridge?: unknown }).haloDesktopBridge;
+      const macEventListeners = new Set<(event: unknown) => void>();
+      const revealWindow = vi.fn().mockResolvedValue(undefined);
+      const showMacNotification = options.showMacNotification ?? vi.fn().mockResolvedValue(true);
+      const closeMacNotification =
+        options.closeMacNotification ?? vi.fn().mockResolvedValue(undefined);
+      const onMacNotificationEvent = vi.fn((listener: (event: unknown) => void) => {
+        macEventListeners.add(listener);
+        return () => {
+          macEventListeners.delete(listener);
+        };
+      });
+      window.desktopBridge = {
+        getClientPlatform: () => options.platform,
+        revealWindow,
+        onNotificationBadgeClear: () => () => {},
+        setNotificationBadge: vi.fn().mockResolvedValue(undefined),
+      } as never;
+      if (options.exposeMacBridge !== false) {
+        (window as { haloDesktopBridge?: unknown }).haloDesktopBridge = {
+          showMacNotification,
+          closeMacNotification,
+          onMacNotificationEvent,
+        };
+      }
+      stack.defer(() => {
+        if (previousDesktopBridge === undefined) delete window.desktopBridge;
+        else window.desktopBridge = previousDesktopBridge;
+        if (previousHaloBridge === undefined) {
+          delete (window as { haloDesktopBridge?: unknown }).haloDesktopBridge;
+        } else {
+          (window as { haloDesktopBridge?: unknown }).haloDesktopBridge = previousHaloBridge;
+        }
+      });
+      return {
+        revealWindow,
+        showMacNotification,
+        closeMacNotification,
+        onMacNotificationEvent,
+        emitMacEvent: (event: unknown) => {
+          for (const listener of macEventListeners) listener(event);
+        },
+      };
     },
     [Symbol.asyncDispose]: () => stack.disposeAsync(),
   };
@@ -604,62 +713,443 @@ it("keeps unvisited thread badges and active pending approvals intact across win
   expect(state.badge).toHaveBeenLastCalledWith(0);
 });
 
-it("uses macOS main-process actionable approval notifications when haloDesktopBridge is present", async () => {
+it("retains pending approval badge until acknowledged and prevents double responses on macOS", async () => {
   await using app = setup();
-  const macEventListeners = new Set<(event: unknown) => void>();
-  const showMacNotification = vi.fn().mockResolvedValue(true);
-  const closeMacNotification = vi.fn().mockResolvedValue(undefined);
-  (window as { haloDesktopBridge?: unknown }).haloDesktopBridge = {
-    showMacNotification,
-    closeMacNotification,
-    onMacNotificationEvent: (listener: (event: unknown) => void) => {
-      macEventListeners.add(listener);
-      return () => {
-        macEventListeners.delete(listener);
-      };
-    },
-  };
-  try {
-    app.start();
-    state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-42" }));
-    await vi.waitFor(() => expect(showMacNotification).toHaveBeenCalledTimes(1));
-    expect(TestNotification.sent).toHaveLength(0);
-    expect(state.badge).toHaveBeenLastCalledWith(1);
-    const call = showMacNotification.mock.calls[0]![0];
-    expect(call).toMatchObject({
-      title: "Test thread",
-      body: "Approval needed",
-      environmentId: "one",
-      threadId: "thread",
-      approvalRequestId: "req-42",
-      approveLabel: "Approve",
-      denyLabel: "Deny",
-    });
-
-    // Clicking Approve routes the decision back and clears the badge.
-    for (const listener of macEventListeners) {
-      listener({
-        type: "approval",
-        tag: call.tag,
-        environmentId: "one",
-        threadId: "thread",
-        requestId: "req-42",
-        decision: "accept",
-      });
-    }
-    expect(state.badge).toHaveBeenLastCalledWith(0);
-    expect(closeMacNotification).toHaveBeenCalledWith(call.tag);
-    await vi.waitFor(() =>
-      expect(state.respondToApproval).toHaveBeenCalledWith({
-        environmentId: EnvironmentId.make("one"),
-        input: {
-          threadId: "thread",
-          requestId: "req-42",
-          decision: "accept",
-        },
-      }),
+  const bridge = app.installDesktopBridges({ platform: "darwin" });
+  let resolveRpc!: () => void;
+  state.respondToApprovalRun = () =>
+    Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRpc = resolve;
+        }),
     );
-  } finally {
-    delete (window as { haloDesktopBridge?: unknown }).haloDesktopBridge;
-  }
+
+  app.start();
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-42" }));
+  await vi.waitFor(() => expect(bridge.showMacNotification).toHaveBeenCalledTimes(1));
+  expect(TestNotification.sent).toHaveLength(0);
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+  const call = bridge.showMacNotification.mock.calls[0]![0];
+  expect(call).toMatchObject({
+    title: "Test thread",
+    body: "Approval needed",
+    environmentId: "one",
+    threadId: "thread",
+    approvalRequestId: "req-42",
+    approveLabel: "Approve",
+    denyLabel: "Deny",
+  });
+
+  // Clicking Approve starts the RPC, retains the badge while in flight, and blocks duplicates.
+  const approvalEvent = {
+    type: "approval",
+    tag: call.tag,
+    environmentId: "one",
+    threadId: "thread",
+    requestId: "req-42",
+    decision: "accept",
+  };
+  bridge.emitMacEvent({ ...approvalEvent, requestId: "replaced-request" });
+  bridge.emitMacEvent({ ...approvalEvent, environmentId: "other-server" });
+  expect(state.respondToApproval).not.toHaveBeenCalled();
+  bridge.emitMacEvent(approvalEvent);
+  bridge.emitMacEvent(approvalEvent);
+  await vi.waitFor(() => expect(state.respondToApproval).toHaveBeenCalledTimes(1));
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+  expect(bridge.closeMacNotification).not.toHaveBeenCalled();
+
+  // Only after acknowledgement does the badge clear; further duplicate events stay ignored.
+  resolveRpc();
+  await vi.waitFor(() => expect(state.badge).toHaveBeenLastCalledWith(0));
+  expect(bridge.closeMacNotification).toHaveBeenCalledWith(call.tag);
+  bridge.emitMacEvent(approvalEvent);
+  expect(state.respondToApproval).toHaveBeenCalledTimes(1);
 });
+
+it("keeps a newer replacement approval badged when an older approval RPC resolves", async () => {
+  await using app = setup();
+  const bridge = app.installDesktopBridges({ platform: "darwin" });
+  let resolveFirstRpc!: () => void;
+  state.respondToApprovalRun = () =>
+    Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirstRpc = resolve;
+        }),
+    );
+
+  app.start();
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-1" }));
+  await vi.waitFor(() => expect(bridge.showMacNotification).toHaveBeenCalledTimes(1));
+  const tag = bridge.showMacNotification.mock.calls[0]![0].tag;
+
+  bridge.emitMacEvent({
+    type: "approval",
+    tag,
+    environmentId: "one",
+    threadId: "thread",
+    requestId: "req-1",
+    decision: "accept",
+  });
+  await vi.waitFor(() => expect(state.respondToApproval).toHaveBeenCalledTimes(1));
+
+  // A second approval replaces the same thread tag while req-1's RPC is still in flight.
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-2" }));
+  await vi.waitFor(() => expect(bridge.showMacNotification).toHaveBeenCalledTimes(2));
+  bridge.closeMacNotification.mockClear();
+
+  resolveFirstRpc();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+  expect(bridge.closeMacNotification).not.toHaveBeenCalled();
+});
+
+it("reports failed approval RPC, retains badge, reveals thread, and clears after reconnect recovery", async () => {
+  await using app = setup();
+  const bridge = app.installDesktopBridges({ platform: "darwin" });
+  state.respondToApprovalRun = () =>
+    Effect.fail(new TestApprovalError({ message: "Environment offline" }));
+
+  app.start();
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-offline" }));
+  await vi.waitFor(() => expect(bridge.showMacNotification).toHaveBeenCalledTimes(1));
+  const tag = bridge.showMacNotification.mock.calls[0]![0].tag;
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Environment disconnects; pending approval stays retained while temporarily unavailable.
+  state.shells.set("one", {
+    ...shell({ hasPendingApprovals: true, pendingRequestId: "req-offline" }),
+    status: "cached",
+  });
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  bridge.emitMacEvent({
+    type: "approval",
+    tag,
+    environmentId: "one",
+    threadId: "thread",
+    requestId: "req-offline",
+    decision: "accept",
+  });
+
+  await vi.waitFor(() =>
+    expect(state.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        title: "Failed to submit approval decision.",
+        description: "Environment offline",
+      }),
+    ),
+  );
+  expect(window.focus).toHaveBeenCalled();
+  expect(bridge.revealWindow).toHaveBeenCalled();
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: EnvironmentId.make("one"), threadId: "thread" },
+  });
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+  expect(bridge.closeMacNotification).not.toHaveBeenCalled();
+
+  // Opening/focusing the revealed thread and reconnecting with an updated visit still keeps the badge
+  // until the pending approval itself is resolved.
+  focused = true;
+  app.openThread("one", "thread");
+  state.shells.set(
+    "one",
+    shell({
+      hasPendingApprovals: true,
+      pendingRequestId: "req-offline",
+      lastVisitedAt: "2026-09-13T07:06:00.000Z",
+    }),
+  );
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Once the approval resolves after reconnect, the badge clears.
+  state.shells.set("one", shell({ hasPendingApprovals: false }));
+  expect(bridge.closeMacNotification).toHaveBeenCalledWith(tag);
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+});
+
+it("clears archived and deleted entries without dropping temporarily unavailable environments", async () => {
+  await using app = setup();
+  state.shells.set(
+    "one",
+    shell({ id: "archived-thread" }, { id: "deleted-thread" }, { id: "removed-approval" }),
+  );
+  state.shells.set("two", shell({ id: "offline-thread" }));
+  app.start();
+
+  state.shells.set(
+    "one",
+    shell(
+      {
+        id: "archived-thread",
+        latestTurn: { turnId: "t1", state: "completed", completedAt: "2026-09-13T07:01:00.000Z" },
+      },
+      {
+        id: "deleted-thread",
+        latestTurn: { turnId: "t2", state: "completed", completedAt: "2026-09-13T07:02:00.000Z" },
+      },
+      { id: "removed-approval", hasPendingApprovals: true, pendingRequestId: "req-gone" },
+    ),
+  );
+  state.shells.set(
+    "two",
+    shell({
+      id: "offline-thread",
+      latestTurn: { turnId: "t3", state: "completed", completedAt: "2026-09-13T07:03:00.000Z" },
+    }),
+  );
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(4));
+  const [archivedNotif, deletedNotif, removedApprovalNotif, offlineNotif] = TestNotification.sent;
+  expect(state.badge).toHaveBeenLastCalledWith(4);
+
+  // Environment "two" goes temporarily unavailable (cached -> empty) even while tag hiding is on.
+  state.shells.set("two", { status: "cached", snapshot: Option.none() });
+  state.shells.set("two", { status: "empty", snapshot: Option.none() });
+  app.setHidingState(true, [
+    { environmentId: "one", threadId: "archived-thread" },
+    { environmentId: "one", threadId: "deleted-thread" },
+    { environmentId: "one", threadId: "removed-approval" },
+  ]);
+  expect(offlineNotif!.close).not.toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(4);
+
+  // Archiving, deleting, and removing from a live snapshot clear only those entries.
+  state.shells.set(
+    "one",
+    shell(
+      {
+        id: "archived-thread",
+        archivedAt: "2026-09-13T07:05:00.000Z",
+        latestTurn: { turnId: "t1", state: "completed", completedAt: "2026-09-13T07:01:00.000Z" },
+      },
+      {
+        id: "deleted-thread",
+        deletedAt: "2026-09-13T07:05:00.000Z",
+        latestTurn: { turnId: "t2", state: "completed", completedAt: "2026-09-13T07:02:00.000Z" },
+      },
+    ),
+  );
+  expect(archivedNotif!.close).toHaveBeenCalled();
+  expect(deletedNotif!.close).toHaveBeenCalled();
+  expect(removedApprovalNotif!.close).toHaveBeenCalled();
+  expect(offlineNotif!.close).not.toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+});
+
+it("guards delayed reply extraction against identity, mode, eligibility, focus/visited, and lifecycle changes", async () => {
+  await using app = setup();
+  const pendingReplies: Array<(reply: string | null) => void> = [];
+  state.replyHandler = (present) => {
+    pendingReplies.push(present);
+  };
+  app.start();
+
+  const triggerCompletion = (turnId: string, completedAt: string) => {
+    state.shells.set("one", shell({ latestTurn: { turnId, state: "running", completedAt: null } }));
+    state.shells.set("one", shell({ latestTurn: { turnId, state: "completed", completedAt } }));
+  };
+
+  // 1. Identity changed (new run started) before reply resolves.
+  triggerCompletion("t1", "2026-09-13T07:01:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  state.shells.set(
+    "one",
+    shell({ latestTurn: { turnId: "t2", state: "running", completedAt: null } }),
+  );
+  pendingReplies.shift()!("Stale reply");
+  expect(TestNotification.sent).toHaveLength(0);
+
+  // 2. Thread visited before reply resolves.
+  triggerCompletion("t3", "2026-09-13T07:02:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  state.shells.set(
+    "one",
+    shell({
+      lastVisitedAt: "2026-09-13T07:02:30.000Z",
+      latestTurn: { turnId: "t3", state: "completed", completedAt: "2026-09-13T07:02:00.000Z" },
+    }),
+  );
+  pendingReplies.shift()!("Visited reply");
+  expect(TestNotification.sent).toHaveLength(0);
+
+  // 3. Window focused on this thread before reply resolves.
+  triggerCompletion("t4", "2026-09-13T07:03:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  focused = true;
+  app.openThread("one", "thread");
+  pendingReplies.shift()!("Focused reply");
+  expect(TestNotification.sent).toHaveLength(0);
+  focused = false;
+  app.openThread("one", "other");
+
+  // 4. Thread becomes ineligible (archived / hidden) before reply resolves.
+  triggerCompletion("t5", "2026-09-13T07:04:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  state.shells.set(
+    "one",
+    shell({
+      archivedAt: "2026-09-13T07:04:30.000Z",
+      latestTurn: { turnId: "t5", state: "completed", completedAt: "2026-09-13T07:04:00.000Z" },
+    }),
+  );
+  pendingReplies.shift()!("Archived reply");
+  expect(TestNotification.sent).toHaveLength(0);
+  state.shells.set("one", shell());
+
+  // 5. Mode changed before reply resolves.
+  triggerCompletion("t6", "2026-09-13T07:05:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  state.mode = "sound";
+  app.changeSettings();
+  pendingReplies.shift()!("Old mode reply");
+  expect(TestNotification.sent).toHaveLength(0);
+  expect(state.sound).not.toHaveBeenCalled();
+
+  // 6. Coordinator disposed before reply resolves.
+  state.mode = "notifications";
+  app.changeSettings();
+  triggerCompletion("t7", "2026-09-13T07:06:00.000Z");
+  await vi.waitFor(() => expect(pendingReplies).toHaveLength(1));
+  app.stop();
+  pendingReplies.shift()!("Disposed reply");
+  expect(TestNotification.sent).toHaveLength(0);
+});
+
+it("guards native Mac notification fallback against replacement races, focus, mode, eligibility, and disposal", async () => {
+  await using app = setup();
+  const pendingShows: Array<{
+    readonly resolve: (shown: boolean) => void;
+    readonly reject: (error: unknown) => void;
+  }> = [];
+  const showMacNotification = vi.fn(
+    () =>
+      new Promise<boolean>((resolve, reject) => {
+        pendingShows.push({ resolve, reject });
+      }),
+  );
+  const bridge = app.installDesktopBridges({ platform: "darwin", showMacNotification });
+  app.start();
+
+  // Replacement race: req-1 is superseded by req-2 before req-1 fails to show.
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-1" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(1));
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-2" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(2));
+  pendingShows[1]!.resolve(true);
+  pendingShows[0]!.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(TestNotification.sent).toHaveLength(0);
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Clear req-2 and test a valid fallback on rejection -> shows browser Notification.
+  state.shells.set("one", shell({ hasPendingApprovals: false }));
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-3" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(3));
+  pendingShows[2]!.reject(new Error("IPC failed"));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  // Focus change while showMacNotification is in flight blocks browser fallback.
+  state.shells.set("one", shell({ hasPendingApprovals: false }));
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-4" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(4));
+  focused = true;
+  pendingShows[3]!.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+  focused = false;
+
+  // Visited completion while showMacNotification is in flight blocks browser fallback.
+  state.shells.set(
+    "one",
+    shell({ latestTurn: { turnId: "tc", state: "running", completedAt: null } }),
+  );
+  state.shells.set(
+    "one",
+    shell({
+      latestTurn: { turnId: "tc", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+    }),
+  );
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(5));
+  state.shells.set(
+    "one",
+    shell({
+      lastVisitedAt: "2026-09-13T07:05:30.000Z",
+      latestTurn: { turnId: "tc", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+    }),
+  );
+  pendingShows[4]!.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+
+  // Mode disabled while showMacNotification is in flight blocks browser fallback.
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-mode" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(6));
+  state.mode = "sound";
+  app.changeSettings();
+  pendingShows[5]!.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+
+  // Archived/ineligible thread while showMacNotification is in flight blocks browser fallback.
+  state.mode = "notifications";
+  app.changeSettings();
+  state.shells.set("one", shell({ hasPendingApprovals: false }));
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-arch" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(7));
+  state.shells.set(
+    "one",
+    shell({
+      hasPendingApprovals: true,
+      pendingRequestId: "req-arch",
+      archivedAt: "2026-09-13T07:06:00.000Z",
+    }),
+  );
+  pendingShows[6]!.resolve(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+
+  // Disposal while showMacNotification is in flight blocks fallback and closes late true result.
+  state.shells.set("one", shell({ hasPendingApprovals: false }));
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-5" }));
+  await vi.waitFor(() => expect(pendingShows).toHaveLength(8));
+  bridge.closeMacNotification.mockClear();
+  app.stop();
+  pendingShows[7]!.resolve(true);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(bridge.closeMacNotification).toHaveBeenCalled();
+  expect(TestNotification.sent).toHaveLength(1);
+});
+
+it.each(["win32", "linux"] as const)(
+  "limits Mac notification bridge usage to Darwin platforms (%s)",
+  async (platform) => {
+    await using app = setup();
+    const bridge = app.installDesktopBridges({ platform });
+    using _platform = vi
+      .spyOn(navigator, "platform", "get")
+      .mockReturnValue(platform === "win32" ? "Win32" : "Linux x86_64");
+    app.start();
+
+    state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "req-nonmac" }));
+    await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+    expect(bridge.showMacNotification).not.toHaveBeenCalled();
+    expect(bridge.onMacNotificationEvent).not.toHaveBeenCalled();
+    expect(state.badge).toHaveBeenLastCalledWith(1);
+  },
+);

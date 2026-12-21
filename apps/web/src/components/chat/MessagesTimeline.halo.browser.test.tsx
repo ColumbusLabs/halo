@@ -1,9 +1,11 @@
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   EnvironmentId,
+  MessageId,
   NodeId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -18,6 +20,7 @@ import { act, render } from "../../../test/render";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
+type Entry = TimelineProps["timelineEntries"][number];
 
 const CREATED_AT = "2026-03-17T19:12:28.000Z";
 const childThreadId = ThreadId.make("review-thread");
@@ -125,5 +128,145 @@ describe("Halo delegated task row", () => {
     });
     await act(async () => (open.first().element() as HTMLElement).click());
     expect(onOpenThread).toHaveBeenCalledWith(childThreadId, undefined, "primary");
+  });
+});
+
+function makeTurnEntries(streamingTailText: string): Entry[] {
+  const filler = (label: string) =>
+    Array.from({ length: 18 }, (_, i) => `${label} line ${i + 1} with enough content.`).join(
+      "\n\n",
+    );
+  const runId = RunId.make("run-minimap");
+  const mk = (id: string, role: "user" | "assistant", text: string, streaming = false): Entry => ({
+    id: `entry-${id}`,
+    kind: "message",
+    createdAt: CREATED_AT,
+    message: {
+      id: MessageId.make(id),
+      role,
+      text,
+      runId,
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+      streaming,
+    },
+  });
+  return [
+    mk("u-1", "user", "First turn prompt"),
+    mk("a-1", "assistant", filler("First reply")),
+    mk("u-2", "user", "Second turn prompt"),
+    mk("a-2", "assistant", filler("Second reply")),
+    mk("u-3", "user", "Third turn prompt"),
+    mk("a-3", "assistant", streamingTailText, true),
+  ];
+}
+
+describe("Halo streaming minimap refresh", () => {
+  it("refreshes the minimap when returning to bottom or resizing while streaming without per-frame DOM reads", async () => {
+    const listRef = createRef<LegendListRef | null>();
+    const routeThreadKey = `environment-local:minimap-stream-${Math.random().toString(36).slice(2)}`;
+    const container = document.createElement("div");
+    container.style.cssText =
+      "height: 360px; width: 1200px; display: flex; flex-direction: column;";
+
+    const baseTimelineProps = (entries: Entry[]): TimelineProps => ({
+      isWorking: true,
+      listRef,
+      latestRun: {
+        runId: RunId.make("run-minimap"),
+        status: "running",
+        startedAt: CREATED_AT,
+        completedAt: null,
+      },
+      turnDiffSummaries: [],
+      runs: [],
+      routeThreadKey,
+      onOpenThread: () => {},
+      onForkFromRun: async () => {},
+      supportsConversationRollback: false,
+      onRevertToTurnCount: () => {},
+      isRevertingCheckpoint: false,
+      onImageExpand: () => {},
+      activeThreadEnvironmentId: EnvironmentId.make("environment-local"),
+      markdownCwd: undefined,
+      resolvedTheme: "light",
+      timestampFormat: "locale",
+      workspaceRoot: undefined,
+      anchorMessageId: null,
+      onAnchorReady: () => {},
+      onAnchorSizeChanged: () => {},
+      contentInsetEndAdjustment: 0,
+      emptyPlaceholderInset: 0,
+      liveFollowEnabled: true,
+      onIsAtEndChange: () => {},
+      timelineEntries: entries,
+    });
+
+    const initialTail = "Streaming tail paragraph one.\n\nStreaming tail paragraph two.";
+    await using screen = await render(
+      <MessagesTimeline {...baseTimelineProps(makeTurnEntries(initialTail))} />,
+      { container },
+    );
+
+    const strips = () => [...container.querySelectorAll<HTMLSpanElement>("[data-minimap-strip]")];
+    const nextTurnButton = () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Next turn"]');
+
+    // Wait for initial bottom pin and minimap strips to reflect the bottom turn.
+    await vi.waitFor(() => {
+      const s = strips();
+      expect(s).toHaveLength(3);
+      expect(s[0]!.dataset.inView).toBe("false");
+      expect(s[2]!.dataset.inView).toBe("true");
+      expect(nextTurnButton()?.disabled).toBe(true);
+    });
+
+    const scrollNode = listRef.current!.getScrollableNode()!;
+
+    // Steady streaming at the bottom must skip per-frame getBoundingClientRect reads on the scroll viewport.
+    const rectSpy = vi.spyOn(scrollNode, "getBoundingClientRect");
+    await screen.rerender(
+      <MessagesTimeline
+        {...baseTimelineProps(makeTurnEntries(`${initialTail} appended chunk one`))}
+      />,
+    );
+    await vi.waitFor(() => expect(container.textContent).toContain("appended chunk one"));
+    expect(rectSpy).not.toHaveBeenCalled();
+    rectSpy.mockRestore();
+
+    // Scroll up to the first turn while still streaming: minimap moves to turn 1 and enables Next turn.
+    await act(async () => {
+      scrollNode.scrollTop = 0;
+      scrollNode.dispatchEvent(new Event("scroll"));
+    });
+    await vi.waitFor(() => {
+      const s = strips();
+      expect(s[0]!.dataset.inView).toBe("true");
+      expect(s[2]!.dataset.inView).toBe("false");
+      expect(nextTurnButton()?.disabled).toBe(false);
+    });
+
+    // Return to the bottom while still streaming: minimap must NOT remain stuck on turn 1.
+    await act(async () => {
+      void listRef.current?.scrollToEnd({ animated: false });
+      scrollNode.scrollTop = scrollNode.scrollHeight;
+      scrollNode.dispatchEvent(new Event("scroll"));
+    });
+    await vi.waitFor(() => {
+      const s = strips();
+      expect(s[0]!.dataset.inView).toBe("false");
+      expect(s[2]!.dataset.inView).toBe("true");
+      expect(nextTurnButton()?.disabled).toBe(true);
+    });
+
+    // Grow viewport height dramatically while streaming at the bottom so earlier turns enter view.
+    await act(async () => {
+      container.style.height = "1600px";
+    });
+    await vi.waitFor(() => {
+      const s = strips();
+      expect(s[1]!.dataset.inView).toBe("true");
+      expect(s[2]!.dataset.inView).toBe("true");
+    });
   });
 });

@@ -623,28 +623,32 @@ contextBridge.exposeInMainWorld("haloDesktopBridge", {
     readonly themeSource: "light" | "dark" | "system";
     readonly backgroundColor: string | null;
   }) => ipcRenderer.invoke("desktop:halo-set-window-theme", input),
-  showMacNotification: (input: {
-    readonly tag: string;
-    readonly title: string;
-    readonly body: string;
-    readonly environmentId: string;
-    readonly threadId: string;
-    readonly approvalRequestId?: string | null;
-    readonly approveLabel?: string;
-    readonly denyLabel?: string;
-  }) => ipcRenderer.invoke("desktop:halo-mac-notification-show", input),
-  closeMacNotification: (tag: string) =>
-    ipcRenderer.invoke("desktop:halo-mac-notification-close", tag),
-  onMacNotificationEvent: (listener: (event: unknown) => void) => {
-    const wrappedListener = (_event: Electron.IpcRendererEvent, payload: unknown) => {
-      if (typeof payload !== "object" || payload === null) return;
-      listener(payload);
-    };
-    ipcRenderer.on("desktop:halo-mac-notification-event", wrappedListener);
-    return () => {
-      ipcRenderer.removeListener("desktop:halo-mac-notification-event", wrappedListener);
-    };
-  },
+  ...(clientPlatform === "darwin"
+    ? {
+        showMacNotification: (input: {
+          readonly tag: string;
+          readonly title: string;
+          readonly body: string;
+          readonly environmentId: string;
+          readonly threadId: string;
+          readonly approvalRequestId?: string | null;
+          readonly approveLabel?: string;
+          readonly denyLabel?: string;
+        }) => ipcRenderer.invoke("desktop:halo-mac-notification-show", input),
+        closeMacNotification: (tag: string) =>
+          ipcRenderer.invoke("desktop:halo-mac-notification-close", tag),
+        onMacNotificationEvent: (listener: (event: unknown) => void) => {
+          const wrappedListener = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+            if (typeof payload !== "object" || payload === null) return;
+            listener(payload);
+          };
+          ipcRenderer.on("desktop:halo-mac-notification-event", wrappedListener);
+          return () => {
+            ipcRenderer.removeListener("desktop:halo-mac-notification-event", wrappedListener);
+          };
+        },
+      }
+    : {}),
   onWindowFocusChange: (listener: (focused: boolean) => void) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, focused: unknown) => {
       if (typeof focused !== "boolean") return;

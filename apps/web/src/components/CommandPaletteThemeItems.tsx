@@ -1,4 +1,4 @@
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { BUILT_IN_THEMES, HALO_CHARCOAL_THEME } from "@t3tools/shared/themePalettes";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
 
@@ -6,7 +6,7 @@ import type { MessageResolver } from "../i18n/messages";
 import { useCustomThemes } from "../hooks/useCustomThemes";
 import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
 import { useTheme } from "../hooks/useTheme";
-import { getThemeDefinition } from "../themePalette";
+import { getThemeDefinition, resolveThemeHalf } from "../themePalette";
 import {
   ADDON_ICON_CLASS,
   ITEM_ICON_CLASS,
@@ -47,7 +47,7 @@ function useThemeCards() {
     ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
     ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
       .filter((definition) => {
-        if (seen.has(definition.id)) return false;
+        if (definition.id === HALO_CHARCOAL_THEME.id || seen.has(definition.id)) return false;
         seen.add(definition.id);
         return true;
       })
@@ -95,7 +95,8 @@ export function useCommandPaletteThemeItems() {
           icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
           titleTrailingContent: (
             <span className="flex shrink-0 items-center gap-2">
-              {(themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null) === id ? (
+              {(getThemeDefinition(resolveThemeHalf(theme, themeHalves, resolvedTheme))?.id ??
+                null) === id ? (
                 <span className="text-xs text-muted-foreground/70">
                   <T context="the theme or mode in use now">Current</T>
                 </span>

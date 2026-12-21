@@ -40,6 +40,12 @@ export type HaloMacNotificationEvent =
       readonly decision: "accept" | "decline";
     };
 
+interface ActiveMacNotification {
+  readonly notification: Electron.Notification;
+  dismissedByApp: boolean;
+  handled: boolean;
+}
+
 /**
  * Installs main-process macOS Notification support with `Approve` / `Deny` action buttons.
  * Notifications are tracked per-tag (per thread) so focusing the window never wipes unvisited
@@ -47,14 +53,16 @@ export type HaloMacNotificationEvent =
  */
 export const installHaloMacNotifications = Effect.fn("desktop.ipc.installHaloMacNotifications")(
   function* () {
+    const platform = yield* HostProcess.Platform;
+    if (platform !== "darwin") return;
+
     const ipc = yield* DesktopIpc.DesktopIpc;
     const app = yield* ElectronApp.ElectronApp;
     const electronWindow = yield* Effect.serviceOption(ElectronWindow.ElectronWindow);
     const services = yield* Effect.context<never>();
     const runSyncWith = Effect.runSyncWith(services);
     const runPromiseWith = Effect.runPromiseWith(services);
-    const platform = yield* HostProcess.Platform;
-    const active = new Map<string, Electron.Notification>();
+    const active = new Map<string, ActiveMacNotification>();
 
     const getMainWindow = (): Electron.BrowserWindow | undefined => {
       if (Option.isSome(electronWindow)) {
@@ -71,13 +79,18 @@ export const installHaloMacNotifications = Effect.fn("desktop.ipc.installHaloMac
       }
     };
 
+    const dismissEntry = (entry: ActiveMacNotification) => {
+      entry.dismissedByApp = true;
+      try {
+        entry.notification.close();
+      } catch {
+        // Ignore teardown errors from already-dismissed OS notifications.
+      }
+    };
+
     const closeAll = () => {
-      for (const notification of active.values()) {
-        try {
-          notification.close();
-        } catch {
-          // Ignore teardown errors from already-dismissed OS notifications.
-        }
+      for (const entry of active.values()) {
+        dismissEntry(entry);
       }
       active.clear();
     };
@@ -99,9 +112,7 @@ export const installHaloMacNotifications = Effect.fn("desktop.ipc.installHaloMac
             const previous = active.get(input.tag);
             if (previous) {
               active.delete(input.tag);
-              try {
-                previous.close();
-              } catch {}
+              dismissEntry(previous);
             }
             const approvalRequestId = input.approvalRequestId ?? null;
             const actions: Electron.NotificationAction[] | undefined =
@@ -112,54 +123,68 @@ export const installHaloMacNotifications = Effect.fn("desktop.ipc.installHaloMac
                   ]
                 : undefined;
 
-            const notification = new Electron.Notification({
-              title: input.title,
-              body: input.body,
-              silent: true,
-              ...(actions ? { actions } : {}),
-            });
-            active.set(input.tag, notification);
+            let entry: ActiveMacNotification | undefined;
+            try {
+              const notification = new Electron.Notification({
+                title: input.title,
+                body: input.body,
+                silent: true,
+                ...(actions ? { actions } : {}),
+              });
+              entry = { notification, dismissedByApp: false, handled: false };
+              const currentEntry = entry;
+              active.set(input.tag, currentEntry);
 
-            notification.on("click", () => {
-              if (active.get(input.tag) === notification) active.delete(input.tag);
-              const mainWindow = getMainWindow();
-              if (mainWindow && !mainWindow.isDestroyed()) {
-                if (Option.isSome(electronWindow)) {
-                  void runPromiseWith(electronWindow.value.reveal(mainWindow)).catch(() => {});
-                } else {
-                  mainWindow.show();
-                  mainWindow.focus();
+              notification.on("click", () => {
+                if (currentEntry.dismissedByApp || currentEntry.handled) return;
+                currentEntry.handled = true;
+                if (active.get(input.tag) === currentEntry) active.delete(input.tag);
+                const mainWindow = getMainWindow();
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                  if (Option.isSome(electronWindow)) {
+                    void runPromiseWith(electronWindow.value.reveal(mainWindow)).catch(() => {});
+                  } else {
+                    mainWindow.show();
+                    mainWindow.focus();
+                  }
                 }
+                sendEvent({
+                  type: "click",
+                  tag: input.tag,
+                  environmentId: input.environmentId,
+                  threadId: input.threadId,
+                });
+              });
+
+              notification.on("action", (_event, index) => {
+                if (currentEntry.dismissedByApp || currentEntry.handled) return;
+                if (approvalRequestId === null) return;
+                const decision = index === 0 ? "accept" : index === 1 ? "decline" : null;
+                if (decision === null) return;
+                currentEntry.handled = true;
+                if (active.get(input.tag) === currentEntry) active.delete(input.tag);
+                sendEvent({
+                  type: "approval",
+                  tag: input.tag,
+                  environmentId: input.environmentId,
+                  threadId: input.threadId,
+                  requestId: approvalRequestId,
+                  decision,
+                });
+              });
+
+              notification.on("close", () => {
+                if (active.get(input.tag) === currentEntry) active.delete(input.tag);
+              });
+
+              notification.show();
+              return true;
+            } catch {
+              if (entry && active.get(input.tag) === entry) {
+                active.delete(input.tag);
               }
-              sendEvent({
-                type: "click",
-                tag: input.tag,
-                environmentId: input.environmentId,
-                threadId: input.threadId,
-              });
-            });
-
-            notification.on("action", (_event, index) => {
-              if (active.get(input.tag) === notification) active.delete(input.tag);
-              if (approvalRequestId === null) return;
-              const decision = index === 0 ? "accept" : index === 1 ? "decline" : null;
-              if (decision === null) return;
-              sendEvent({
-                type: "approval",
-                tag: input.tag,
-                environmentId: input.environmentId,
-                threadId: input.threadId,
-                requestId: approvalRequestId,
-                decision,
-              });
-            });
-
-            notification.on("close", () => {
-              if (active.get(input.tag) === notification) active.delete(input.tag);
-            });
-
-            notification.show();
-            return true;
+              return false;
+            }
           }),
       }),
     );
@@ -174,9 +199,7 @@ export const installHaloMacNotifications = Effect.fn("desktop.ipc.installHaloMac
             const existing = active.get(tag);
             if (!existing) return;
             active.delete(tag);
-            try {
-              existing.close();
-            } catch {}
+            dismissEntry(existing);
           }),
       }),
     );

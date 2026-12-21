@@ -375,3 +375,8 @@ div.chat-markdown:not(.user-message-markdown)[class*="text-foreground/[calc(90%"
 [data-halo-wordmark="default"] > span {
   letter-spacing: -0.02em;
 }
+
+[data-halo-preset-popup],
+[data-halo-preset-popup]::before {
+  border-radius: 1rem;
+}

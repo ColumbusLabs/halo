@@ -1,4 +1,6 @@
 import {
+  normalizeFixedTimeOfDay,
+  normalizeFixedTimesOfDay,
   scheduledTaskThreadMode,
   type EnvironmentId,
   type ModelSelection,
@@ -115,6 +117,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
       .map((option) => [option.id, option.value]),
     draft.schedule.mode,
     draft.schedule.timeOfDay,
+    draft.schedule.additionalTimes ?? [],
     draft.schedule.runAt,
     [...draft.schedule.weekdays].sort((a, b) => a - b),
     draft.schedule.intervalMinutes,
@@ -241,7 +244,7 @@ const DESTINATION_FIELDS = ["projectId", "threadId", "threadMode"] as const;
 const WORKSPACE_FIELDS = ["workspace", "baseRef", "checkoutPath", "startFromOrigin"] as const;
 
 const SCHEDULE_FIELD_GROUPS: FieldGroups<ScheduleDraft> = [
-  ["timeOfDay"],
+  ["timeOfDay", "additionalTimes"],
   ["runAt"],
   ["weekdays"],
   ["intervalMinutes"],
@@ -254,6 +257,47 @@ const SCHEDULE_FIELD_GROUPS: FieldGroups<ScheduleDraft> = [
 ];
 
 const sameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+
+function canonicalFixedTimes(schedule: ScheduleDraft): ReadonlyArray<string> | null {
+  return normalizeFixedTimesOfDay([schedule.timeOfDay, ...(schedule.additionalTimes ?? [])]);
+}
+
+/**
+ * Nitro only renders a single-time input. Block saving when a multi-time task's visible slot
+ * was edited or when a concurrent update changed the task's `fixed_times` schedule elsewhere.
+ */
+export function hasHiddenFixedTimesEditConflict(
+  base: ScheduleDraft,
+  draft: ScheduleDraft,
+  liveTask: Pick<ScheduledTask, "schedule"> | null,
+): boolean {
+  if (draft.mode !== "fixed_time") {
+    // A mode switch can replace times the user saw, never ones added since opening the editor.
+    return (
+      liveTask?.schedule.type === "fixed_times" &&
+      (base.mode !== "fixed_time" ||
+        !sameValue(
+          canonicalFixedTimes(base),
+          normalizeFixedTimesOfDay(liveTask.schedule.timesOfDay),
+        ))
+    );
+  }
+  const draftExtras = draft.additionalTimes ?? [];
+  if (draftExtras.length > 0) {
+    const basePrimary = normalizeFixedTimeOfDay(base.timeOfDay) ?? base.timeOfDay;
+    const draftPrimary = normalizeFixedTimeOfDay(draft.timeOfDay) ?? draft.timeOfDay;
+    if (draftPrimary !== basePrimary) return true;
+  }
+  if (liveTask?.schedule.type === "fixed_times") {
+    const remote = scheduleDraftForTask(liveTask);
+    const remoteTimes = canonicalFixedTimes(remote);
+    const draftTimes = canonicalFixedTimes(draft);
+    if (remoteTimes === null || draftTimes === null || !sameValue(remoteTimes, draftTimes)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 type Rebased<T> = { readonly base: T; readonly local: T };
 

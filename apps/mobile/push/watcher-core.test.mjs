@@ -801,6 +801,29 @@ test("alerts carry the thread title, a failure's error, and where to read a comp
     ],
   );
 });
+test("monitoring Halo acknowledges only successful completions locally", async () => {
+  const sent = [];
+  const acknowledged = [];
+  const publisher = new Publisher(
+    { previews: false },
+    async (_url, options) => {
+      sent.push(JSON.parse(options.body).kind);
+      return { ok: true, status: 204 };
+    },
+    (id) => acknowledged.push(id),
+    undefined,
+    { isMonitoringHalo: async () => true },
+  );
+  for (const kind of ["completed", "failed", "approval", "input"]) {
+    const entry = { event: { eventId: kind, kind, occurredAt: now } };
+    publisher.queue.set(kind, entry);
+    await publisher.publish(entry);
+  }
+  NodeAssert.deepEqual(sent, ["failed", "approval", "input"]);
+  NodeAssert.deepEqual(acknowledged, ["completed", "failed", "approval", "input"]);
+  NodeAssert.equal(publisher.queue.size, 0);
+});
+
 test("publisher adds the final reply, and sends only routing fields with previews off", async () => {
   const send = async (config, describe) => {
     let body;

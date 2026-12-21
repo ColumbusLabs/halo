@@ -672,7 +672,13 @@ async function uploadImages(
 function isDraftEmpty(draft: Draft | undefined): boolean {
   return (
     !draft ||
-    (!draft.text && draft.images.length === 0 && !draft.retry && !draft.busy && !draft.error)
+    (!draft.text &&
+      !draft.model &&
+      draft.savedEnvironment === null &&
+      draft.images.length === 0 &&
+      !draft.retry &&
+      !draft.busy &&
+      !draft.error)
   );
 }
 

@@ -2,12 +2,14 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   chooseHaloDesktopVersion,
+  haloDesktopReleaseBlankConnectEnv,
   missingReleaseAssets,
   parseHaloReleases,
   parseUpstreamReleases,
   rustPathRemapEnv,
   taggedCommit,
 } from "./halo-desktop-release.ts";
+import { loadRepoEnv } from "./lib/public-config.ts";
 
 describe("parseUpstreamReleases", () => {
   it("lists stable tags newest first at their peeled commits", () => {
@@ -123,5 +125,38 @@ describe("rustPathRemapEnv", () => {
   it("refuses a home folder Cargo would split or that is not absolute", () => {
     expect(() => rustPathRemapEnv("/Users/some one")).toThrow();
     expect(() => rustPathRemapEnv("")).toThrow();
+  });
+});
+
+describe("haloDesktopReleaseBlankConnectEnv", () => {
+  it("blanks inherited canonical relay OTLP vars alongside VITE aliases and Clerk/relay keys", () => {
+    const inheritedDummyEnv: Record<string, string> = {
+      T3CODE_CLERK_PUBLISHABLE_KEY: "pk_test_dummy_canonical",
+      VITE_CLERK_PUBLISHABLE_KEY: "pk_test_dummy_vite",
+      EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_dummy_expo",
+      T3CODE_CLERK_JWT_TEMPLATE: "dummy-jwt-canonical",
+      VITE_CLERK_JWT_TEMPLATE: "dummy-jwt-vite",
+      EXPO_PUBLIC_CLERK_JWT_TEMPLATE: "dummy-jwt-expo",
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: "dummy-oauth-canonical",
+      VITE_CLERK_CLI_OAUTH_CLIENT_ID: "dummy-oauth-vite",
+      T3CODE_RELAY_URL: "https://relay.example.test/canonical",
+      VITE_T3CODE_RELAY_URL: "https://relay.example.test/vite",
+      T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: "https://otlp.example.test/v1/traces/canonical",
+      VITE_RELAY_OTLP_TRACES_URL: "https://otlp.example.test/v1/traces/vite",
+      T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: "dummy-dataset-canonical",
+      VITE_RELAY_OTLP_TRACES_DATASET: "dummy-dataset-vite",
+      T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "dummy-token-canonical",
+      VITE_RELAY_OTLP_TRACES_TOKEN: "dummy-token-vite",
+    };
+
+    const mergedEnv = {
+      ...inheritedDummyEnv,
+      ...haloDesktopReleaseBlankConnectEnv(),
+    };
+
+    const resolved = loadRepoEnv({ baseEnv: mergedEnv, repoRoot: import.meta.dirname });
+    for (const key of Object.keys(inheritedDummyEnv)) {
+      expect(resolved[key], `${key} should be blanked`).toBe("");
+    }
   });
 });

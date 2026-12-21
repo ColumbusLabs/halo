@@ -1,8 +1,10 @@
 import {
   createFixedTimeDraftRow,
+  MAX_FIXED_TIMES_OF_DAY,
   removeFixedTimeRow,
   updateFixedTimeRow,
   type FixedTimeDraftRow,
+  type FixedTimesSupportState,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
@@ -15,14 +17,14 @@ export function HaloFixedTimesControls({
   timeOfDay,
   extraTimesOfDay,
   runAtZone,
-  supportsFixedTimes,
+  fixedTimesSupport,
   disabled,
   onChange,
 }: {
   readonly timeOfDay: string;
   readonly extraTimesOfDay: ReadonlyArray<FixedTimeDraftRow>;
   readonly runAtZone: string | undefined;
-  readonly supportsFixedTimes: boolean;
+  readonly fixedTimesSupport: FixedTimesSupportState;
   readonly disabled: boolean;
   readonly onChange: (next: {
     readonly timeOfDay: string;
@@ -31,7 +33,16 @@ export function HaloFixedTimesControls({
 }) {
   const gt = useGT();
   const hasMultiple = extraTimesOfDay.length > 0;
+  const totalTimes = 1 + extraTimesOfDay.length;
+  const canAddTime = fixedTimesSupport === "supported" && totalTimes < MAX_FIXED_TIMES_OF_DAY;
   const zoneId = runAtZone === undefined ? undefined : "scheduled-task-time-zone";
+  const addTime = () => {
+    if (!canAddTime || disabled) return;
+    onChange({
+      timeOfDay,
+      extraTimesOfDay: [...extraTimesOfDay, createFixedTimeDraftRow("")],
+    });
+  };
 
   return (
     <div className="space-y-2">
@@ -44,6 +55,7 @@ export function HaloFixedTimesControls({
           id="scheduled-task-time"
           aria-describedby={zoneId}
           nativeInput
+          disabled={disabled}
           className="w-32"
           value={timeOfDay}
           onChange={(event) =>
@@ -67,19 +79,14 @@ export function HaloFixedTimesControls({
             {runAtZone}
           </span>
         )}
-        {supportsFixedTimes && !hasMultiple ? (
+        {canAddTime && !hasMultiple ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="shrink-0"
             disabled={disabled}
-            onClick={() =>
-              onChange({
-                timeOfDay,
-                extraTimesOfDay: [...extraTimesOfDay, createFixedTimeDraftRow("")],
-              })
-            }
+            onClick={addTime}
           >
             <PlusIcon />
             <T>Add time</T>
@@ -94,6 +101,7 @@ export function HaloFixedTimesControls({
             aria-label={gt`Run time ${{ number: index + 2 }}`}
             aria-describedby={zoneId}
             nativeInput
+            disabled={disabled}
             className="w-32"
             value={row.value}
             onChange={(event) =>
@@ -115,26 +123,21 @@ export function HaloFixedTimesControls({
         </div>
       ))}
 
-      {supportsFixedTimes && hasMultiple ? (
+      {canAddTime && hasMultiple ? (
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="shrink-0"
           disabled={disabled}
-          onClick={() =>
-            onChange({
-              timeOfDay,
-              extraTimesOfDay: [...extraTimesOfDay, createFixedTimeDraftRow("")],
-            })
-          }
+          onClick={addTime}
         >
           <PlusIcon />
           <T>Add time</T>
         </Button>
       ) : null}
 
-      {!supportsFixedTimes && hasMultiple ? (
+      {fixedTimesSupport === "unsupported" && hasMultiple ? (
         <p className="text-xs text-muted-foreground" role="status">
           <T>This environment supports one fixed time per task. Remove extra times to save here.</T>
         </p>

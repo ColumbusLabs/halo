@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   haloPostTurnCommit,
   latestCompletedRunAt,
+  sameCommitTarget,
   type HaloPostTurnCommitCheckout,
 } from "./haloPostTurnCommit.halo";
 
@@ -151,4 +152,19 @@ describe("haloPostTurnCommit", () => {
       }),
     ).toBeNull();
   });
+});
+
+it("invalidates a pending confirmation when the checkout action changes or disappears", () => {
+  const target = {
+    action: "push",
+    expectedBranch: "main",
+    confirm: true,
+    aheadCount: 1,
+    hasWorkingTreeChanges: false,
+  } as const;
+  expect(sameCommitTarget(target, { ...target })).toBe(true);
+  expect(sameCommitTarget(target, null)).toBe(false);
+  expect(sameCommitTarget(target, { ...target, expectedBranch: "other" })).toBe(false);
+  expect(sameCommitTarget(target, { ...target, action: "commit_push" })).toBe(false);
+  expect(sameCommitTarget(target, { ...target, aheadCount: 2 })).toBe(false);
 });

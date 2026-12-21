@@ -27,6 +27,8 @@ export const haloSkippedUpstreamTests = [
 
 // The same, for single cases of a file whose other cases still hold in Halo.
 const haloSkippedUpstreamCases = [
+  // Halo opens the last project directly and offers the folder selector inside the draft.
+  "normal sidebar, 2 projects, chat.new: picker=true",
   // Halo's approval card shows every choice as a button instead of a menu
   // (HaloPendingApprovalCard.halo.browser.test.tsx).
   "keeps concurrent approvals actionable outside collapsed work and restores settled rows",

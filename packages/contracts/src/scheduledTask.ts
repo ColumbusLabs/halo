@@ -11,6 +11,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { MAX_FIXED_TIMES_OF_DAY } from "./fixedTimes.halo.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   OrchestrationV2Actor,
@@ -52,7 +53,7 @@ export type ScheduledTaskFixedTimeSchedule = typeof ScheduledTaskFixedTimeSchedu
 export const ScheduledTaskFixedTimesSchedule = Schema.Struct({
   type: Schema.Literal("fixed_times"),
   timesOfDay: Schema.Array(TimeOfDay)
-    .check(Schema.isMinLength(1))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(MAX_FIXED_TIMES_OF_DAY))
     .annotate({ description: "Local times as HH:MM, such as ['07:37', '14:37']." }),
   weekdays: ScheduledTaskWeekdays,
 });

@@ -448,6 +448,7 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
 
 const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
   [LEGACY_T3_CHAT_DARK_THEME_ID]: T3_CHAT_THEME_ID,
+  [HALO_CHARCOAL_THEME.id]: "dark",
   "t3-grove": GROVE_THEME_ID,
   "t3-ocean": OCEAN_THEME_ID,
   "t3-ember": EMBER_THEME_ID,
@@ -545,7 +546,9 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
   }
 }
 
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES.filter(
+  (theme) => theme.id !== HALO_CHARCOAL_THEME.id,
+);
 
 export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
   const themeId = themeIdFromPreference(theme);
@@ -572,11 +575,12 @@ export function singleAppearanceOf(theme: ThemeDefinition): ThemeAppearance | nu
 }
 
 export function getThemePreferenceMode(theme: ThemePreference): ThemeAppearance | null {
-  if (theme === "system") return null;
-  if (theme === "light" || theme === "dark") return theme;
-  const legacyMode = legacyThemeMode(theme);
+  const canonical = canonicalThemePreference(theme);
+  if (canonical === "system") return null;
+  if (canonical === "light" || canonical === "dark") return canonical;
+  const legacyMode = legacyThemeMode(canonical);
   if (legacyMode) return legacyMode;
-  return getThemeDefinition(theme)?.appearance ?? null;
+  return getThemeDefinition(canonical)?.appearance ?? null;
 }
 
 export class ThemeLibraryStorageError extends Schema.TaggedError<ThemeLibraryStorageError>()(
@@ -930,8 +934,9 @@ export function resolveDesktopTheme(
 }
 
 export function isKnownThemePreference(theme: string): boolean {
-  if (theme === "light" || theme === "dark" || theme === "system") return true;
-  return getThemeDefinition(theme) !== null;
+  const canonical = canonicalThemePreference(theme);
+  if (canonical === "light" || canonical === "dark" || canonical === "system") return true;
+  return getThemeDefinition(canonical) !== null;
 }
 
 export type ThemeHalves = Readonly<{ light?: string; dark?: string }>;
@@ -945,6 +950,10 @@ export function parseThemeHalves(raw: string | null): ThemeHalves | null {
     for (const appearance of ["light", "dark"] as const) {
       const themeId = value[appearance];
       if (typeof themeId !== "string") continue;
+      if (themeId === HALO_CHARCOAL_THEME.id || themeId === appearance) {
+        halves[appearance] = appearance;
+        continue;
+      }
       const definition = getThemeDefinition(themeId);
       if (definition && getThemeColorsForMode(definition, appearance) !== null) {
         halves[appearance] = definition.id;
@@ -954,6 +963,22 @@ export function parseThemeHalves(raw: string | null): ThemeHalves | null {
   } catch {
     return null;
   }
+}
+
+/** Drops redundant default-half markers when the base theme is already the default theme. */
+export function normalizeThemeHalvesForBase(
+  theme: ThemePreference,
+  halves: ThemeHalves | null,
+): ThemeHalves | null {
+  if (halves === null || getThemeDefinition(theme) !== null) return halves;
+  const next: { light?: string; dark?: string } = {};
+  if (halves.light !== undefined && getThemeDefinition(halves.light) !== null) {
+    next.light = halves.light;
+  }
+  if (halves.dark !== undefined && getThemeDefinition(halves.dark) !== null) {
+    next.dark = halves.dark;
+  }
+  return next.light !== undefined || next.dark !== undefined ? next : null;
 }
 
 export function resolveThemeHalf(

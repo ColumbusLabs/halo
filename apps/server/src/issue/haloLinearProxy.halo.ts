@@ -8,6 +8,7 @@ import {
   IssueTrackerAccountId,
   IssueTrackerKind,
 } from "@t3tools/contracts";
+import * as ByteSize from "effect/ByteSize";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,10 +19,12 @@ import {
   HttpClientRequest,
   HttpMiddleware,
   HttpRouter,
+  HttpServerError,
   HttpServerRequest,
   HttpServerRespondable,
   HttpServerResponse,
 } from "effect/http";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import {
@@ -67,12 +70,10 @@ export function isGraphqlMutation(query: string): boolean {
   return /\bmutation\b/u.test(query);
 }
 
-const authenticateRawRouteWithScope = Effect.fnUntraced(function* (
-  scope: typeof AuthOrchestrationReadScope | typeof AuthOrchestrationOperateScope,
-) {
+const authenticateRawRoute = Effect.fnUntraced(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
-  const session = yield* serverAuth.authenticateHttpRequest(request).pipe(
+  return yield* serverAuth.authenticateHttpRequest(request).pipe(
     Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
       failEnvironmentAuthInvalid(
         EnvironmentAuth.serverAuthCredentialReason(error),
@@ -84,10 +85,12 @@ const authenticateRawRouteWithScope = Effect.fnUntraced(function* (
       failEnvironmentInternal("internal_error", error),
     ),
   );
-  if (!session.scopes.includes(scope)) {
-    return yield* failEnvironmentScopeRequired(scope);
-  }
 });
+
+const requireSessionScope = (
+  session: EnvironmentAuth.AuthenticatedSession,
+  scope: typeof AuthOrchestrationReadScope | typeof AuthOrchestrationOperateScope,
+) => (session.scopes.includes(scope) ? Effect.void : failEnvironmentScopeRequired(scope));
 
 const readTokenForAccount = Effect.fn("haloLinearProxy.readTokenForAccount")(function* (
   accountId: IssueTrackerAccountId | null,
@@ -135,7 +138,8 @@ const makeStatusRoute = (
     "GET",
     HALO_LINEAR_STATUS_PATH,
     Effect.gen(function* () {
-      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
+      const session = yield* authenticateRawRoute();
+      yield* requireSessionScope(session, AuthOrchestrationReadScope);
       const token = yield* resolveStoredLinearToken(bindings, null).pipe(
         Effect.orElseSucceed(() => null),
       );
@@ -149,6 +153,15 @@ const makeStatusRoute = (
     ),
   );
 
+function bodyErrorResponse(error: HttpServerError.HttpServerError) {
+  return error.reason._tag === "RequestParseError" && error.reason.reason === "BodyTooLarge"
+    ? jsonResponse(
+        { error: "payload_too_large", message: "Request body exceeds maximum size." },
+        413,
+      )
+    : jsonResponse({ error: "invalid_request", message: "Request body must be valid JSON." }, 400);
+}
+
 const makeGraphqlRoute = (
   bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
 ) =>
@@ -156,87 +169,112 @@ const makeGraphqlRoute = (
     "POST",
     HALO_LINEAR_GRAPHQL_PATH,
     Effect.gen(function* () {
-      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const rawBody = yield* request.json.pipe(Effect.option);
-      if (Option.isNone(rawBody)) {
+      const session = yield* authenticateRawRoute();
+      yield* requireSessionScope(session, AuthOrchestrationReadScope);
+
+      const rawRequest = yield* HttpServerRequest.HttpServerRequest;
+      const rawContentLength = Number(rawRequest.headers["content-length"]);
+      if (Number.isFinite(rawContentLength) && rawContentLength > API_MAX_BODY_BYTES) {
         return jsonResponse(
-          { error: "invalid_request", message: "Request body must be valid JSON." },
-          400,
+          { error: "payload_too_large", message: "Request body exceeds maximum size." },
+          413,
         );
       }
 
-      const decoded = yield* decodeGraphqlBody(rawBody.value).pipe(Effect.option);
-      if (Option.isNone(decoded) || decoded.value.query.trim().length === 0) {
-        return jsonResponse(
-          { error: "invalid_request", message: "A non-empty GraphQL query is required." },
-          400,
+      // Decompression reads the stream directly, bypassing MaxBodySize on chunked input.
+      let bodyRequest = rawRequest;
+      if (rawRequest.headers["content-encoding"] && !Number.isFinite(rawContentLength)) {
+        const raw = yield* rawRequest.arrayBuffer.pipe(Effect.result);
+        if (raw._tag === "Failure") return bodyErrorResponse(raw.failure);
+        bodyRequest = HttpServerRequest.fromClientRequest(
+          HttpClientRequest.post(rawRequest.url).pipe(
+            HttpClientRequest.setHeaders(rawRequest.headers),
+            HttpClientRequest.bodyUint8Array(new Uint8Array(raw.success), "application/json"),
+          ),
         );
       }
 
-      const { query, variables, operationName, accountId } = decoded.value;
-      if (isGraphqlMutation(query)) {
-        yield* authenticateRawRouteWithScope(AuthOrchestrationOperateScope);
-      }
+      return yield* HttpMiddleware.decompression({
+        maxDecompressedSize: API_MAX_BODY_BYTES,
+      })(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const parsedBody = yield* request.json.pipe(Effect.result);
+          if (parsedBody._tag === "Failure") return bodyErrorResponse(parsedBody.failure);
 
-      const token = yield* resolveStoredLinearToken(bindings, accountId).pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
-            reason: cause._tag,
-          }).pipe(Effect.as(null)),
-        ),
-      );
-      if (token === null) {
-        return jsonResponse(
-          { error: "linear_not_connected", message: "Linear is not connected on this server." },
-          404,
-        );
-      }
+          const decoded = yield* decodeGraphqlBody(parsedBody.success).pipe(Effect.option);
+          if (Option.isNone(decoded) || decoded.value.query.trim().length === 0) {
+            return jsonResponse(
+              { error: "invalid_request", message: "A non-empty GraphQL query is required." },
+              400,
+            );
+          }
 
-      const { apiUrl } = yield* Effect.orElseSucceed(LinearProxyConfig, () => ({
-        apiUrl: DEFAULT_LINEAR_API_URL,
-      }));
-      const httpClient = yield* HttpClient.HttpClient;
-      const upstreamRequest = HttpClientRequest.post(apiUrl).pipe(
-        HttpClientRequest.setHeader("authorization", token),
-        HttpClientRequest.bodyJsonUnsafe({
-          query,
-          ...(variables !== undefined ? { variables } : {}),
-          ...(operationName !== undefined && operationName !== null ? { operationName } : {}),
+          const { query, variables, operationName, accountId } = decoded.value;
+          if (isGraphqlMutation(query)) {
+            yield* requireSessionScope(session, AuthOrchestrationOperateScope);
+          }
+
+          const token = yield* resolveStoredLinearToken(bindings, accountId).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
+                reason: cause._tag,
+              }).pipe(Effect.as(null)),
+            ),
+          );
+          if (token === null) {
+            return jsonResponse(
+              { error: "linear_not_connected", message: "Linear is not connected on this server." },
+              404,
+            );
+          }
+
+          const { apiUrl } = yield* Effect.orElseSucceed(LinearProxyConfig, () => ({
+            apiUrl: DEFAULT_LINEAR_API_URL,
+          }));
+          const httpClient = yield* HttpClient.HttpClient;
+          const upstreamRequest = HttpClientRequest.post(apiUrl).pipe(
+            HttpClientRequest.setHeader("authorization", token),
+            HttpClientRequest.bodyJsonUnsafe({
+              query,
+              ...(variables !== undefined ? { variables } : {}),
+              ...(operationName !== undefined && operationName !== null ? { operationName } : {}),
+            }),
+          );
+
+          const upstreamResult = yield* httpClient.execute(upstreamRequest).pipe(
+            Effect.flatMap((response) =>
+              response.text.pipe(Effect.map((text) => ({ status: response.status, text }))),
+            ),
+            Effect.timeoutOption(LINEAR_UPSTREAM_TIMEOUT_MS),
+            Effect.catch((cause) =>
+              Effect.logWarning("Halo Linear proxy upstream request failed", {
+                reason: cause._tag,
+              }).pipe(Effect.as(Option.none())),
+            ),
+          );
+
+          if (Option.isNone(upstreamResult)) {
+            return jsonResponse(
+              { error: "linear_upstream_error", message: "Could not reach Linear." },
+              502,
+            );
+          }
+
+          return HttpServerResponse.text(upstreamResult.value.text, {
+            status: upstreamResult.value.status,
+            contentType: "application/json",
+            headers: NO_STORE_HEADERS,
+          });
         }),
-      );
-
-      const upstreamResult = yield* httpClient.execute(upstreamRequest).pipe(
-        Effect.flatMap((response) =>
-          response.text.pipe(Effect.map((text) => ({ status: response.status, text }))),
-        ),
-        Effect.timeoutOption(LINEAR_UPSTREAM_TIMEOUT_MS),
-        Effect.catch((cause) =>
-          Effect.logWarning("Halo Linear proxy upstream request failed", {
-            reason: cause._tag,
-          }).pipe(Effect.as(Option.none())),
-        ),
-      );
-
-      if (Option.isNone(upstreamResult)) {
-        return jsonResponse(
-          { error: "linear_upstream_error", message: "Could not reach Linear." },
-          502,
-        );
-      }
-
-      return HttpServerResponse.text(upstreamResult.value.text, {
-        status: upstreamResult.value.status,
-        contentType: "application/json",
-        headers: NO_STORE_HEADERS,
-      });
+      ).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, bodyRequest));
     }).pipe(
+      Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(API_MAX_BODY_BYTES)),
       Effect.catchTags({
         EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
         EnvironmentInternalError: HttpServerRespondable.toResponse,
         EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
       }),
-      HttpMiddleware.decompression({ maxDecompressedSize: API_MAX_BODY_BYTES }),
     ),
   );
 

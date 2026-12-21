@@ -235,6 +235,18 @@ const pendingProviderUpdatesCountAtom = Atom.make((get) => {
   return drivers.size;
 }).pipe(Atom.withLabel("halo-pending-provider-updates-count"));
 
+export function HaloProviderUpdatesBadge({ count }: { readonly count: number }) {
+  return (
+    <span
+      aria-hidden
+      data-halo-provider-updates-badge
+      className="absolute right-0.5 top-0.5 inline-flex min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-3.5 font-semibold text-foreground dark:text-background tabular-nums ring-2 ring-sidebar"
+    >
+      {count}
+    </span>
+  );
+}
+
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -298,12 +310,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                     className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
                   />
                 ) : pendingProviderUpdatesCount > 0 ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-0.5 top-0.5 inline-flex min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-3.5 font-semibold text-warning-foreground tabular-nums ring-2 ring-sidebar"
-                  >
-                    {pendingProviderUpdatesCount}
-                  </span>
+                  <HaloProviderUpdatesBadge count={pendingProviderUpdatesCount} />
                 ) : null}
               </>
             }

@@ -26,6 +26,8 @@ interface NativeSecretInputProps extends ViewProps {
   readonly returnKey: "next" | "done";
   readonly onChangeText: (event: NativeSyntheticEvent<{ readonly value: string }>) => void;
   readonly onSubmit: (event: NativeSyntheticEvent<{ readonly value: string }>) => void;
+  readonly onInputFocus?: () => void;
+  readonly onInputBlur?: () => void;
 }
 
 const NativeSecretInput = requireNativeView<NativeSecretInputProps>("T3SecretInput");
@@ -77,6 +79,8 @@ export function SecretTextInput({ onMount, secret = true, ...props }: SecretText
         returnKey={props.returnKeyType ?? "done"}
         onChangeText={(event) => props.onChangeText(event.nativeEvent.value)}
         onSubmit={(event) => props.onSubmitEditing(event.nativeEvent.value)}
+        onInputFocus={props.onFocus === undefined ? undefined : () => props.onFocus?.()}
+        onInputBlur={props.onBlur === undefined ? undefined : () => props.onBlur?.()}
         style={{ flex: 1, height: LINE_HEIGHT }}
       />
       {secret ? (

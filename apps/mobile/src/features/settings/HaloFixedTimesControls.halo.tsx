@@ -2,10 +2,12 @@ import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import {
   createFixedTimeDraftRow,
   draftFixedTimes,
+  MAX_FIXED_TIMES_OF_DAY,
   removeFixedTimeRow,
   suggestNextFixedTime,
   updateFixedTimeRow,
   type FixedTimeDraftRow,
+  type FixedTimesSupportState,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
 import { Platform, Pressable, View } from "react-native";
@@ -17,7 +19,7 @@ export function HaloFixedTimesRows({
   timeOfDay,
   extraTimesOfDay,
   runAtZone,
-  supportsFixedTimes,
+  fixedTimesSupport,
   disabled,
   openPickerId,
   onOpenPickerIdChange,
@@ -28,7 +30,7 @@ export function HaloFixedTimesRows({
   readonly timeOfDay: string;
   readonly extraTimesOfDay: ReadonlyArray<FixedTimeDraftRow>;
   readonly runAtZone: string | undefined;
-  readonly supportsFixedTimes: boolean;
+  readonly fixedTimesSupport: FixedTimesSupportState;
   readonly disabled: boolean;
   readonly openPickerId: string | null;
   readonly onOpenPickerIdChange: (id: string | null) => void;
@@ -45,6 +47,7 @@ export function HaloFixedTimesRows({
     ...extraTimesOfDay,
   ];
   const hasMultiple = rows.length > 1;
+  const canAddTime = fixedTimesSupport === "supported" && rows.length < MAX_FIXED_TIMES_OF_DAY;
 
   return (
     <>
@@ -95,7 +98,7 @@ export function HaloFixedTimesRows({
                   disabled={disabled}
                   hitSlop={8}
                   onPress={() => {
-                    if (openPickerId === row.id) onOpenPickerIdChange(null);
+                    if (openPickerId === row.id || index === 0) onOpenPickerIdChange(null);
                     onChange(removeFixedTimeRow(timeOfDay, extraTimesOfDay, index));
                   }}
                   className="active:opacity-70"
@@ -124,11 +127,12 @@ export function HaloFixedTimesRows({
           </View>
         );
       })}
-      {supportsFixedTimes ? (
+      {canAddTime ? (
         <Pressable
           accessibilityRole="button"
           disabled={disabled}
           onPress={() => {
+            if (!canAddTime || disabled) return;
             const nextRow = createFixedTimeDraftRow(
               suggestNextFixedTime(draftFixedTimes(timeOfDay, extraTimesOfDay)),
             );
@@ -146,7 +150,7 @@ export function HaloFixedTimesRows({
           <SymbolView name="plus" size={16} tintColorClassName="accent-icon" />
         </Pressable>
       ) : null}
-      {!supportsFixedTimes && hasMultiple ? (
+      {fixedTimesSupport === "unsupported" && hasMultiple ? (
         <Text className="border-t border-border-subtle px-4 py-3 text-sm text-foreground-muted">
           <T>This environment supports one fixed time per task. Remove extra times to save here.</T>
         </Text>

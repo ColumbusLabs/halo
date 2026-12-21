@@ -21466,6 +21466,7 @@
   "cfc0a563a750ab00": "Ungültige Ausführungszeit",
   "8717a38de691b3cc": "Wähle ein Datum und eine Uhrzeit.",
   "445228987d55156c": "Diese Uhrzeit existiert in deiner Zeitzone nicht.",
+  "4a8f3f1c963130d0": ["Gib höchstens ", ["max"], " Startzeiten ein."],
   "842d2bb101de902f": "Wähle für jeden Lauf eine Uhrzeit.",
   "d06cdbf2d15062e4": "Wähle eine Uhrzeit.",
   "cc10e21581cfcf1b": "Ungültige Altersgrenze",

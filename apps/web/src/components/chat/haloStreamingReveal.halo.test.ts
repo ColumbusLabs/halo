@@ -7,6 +7,7 @@ import {
   createRevealState,
   EMPTY_LIVE_REVEAL_BASELINE,
   MAX_DRAIN_SECONDS,
+  nextHaloRevealVisitId,
   reconcileRevealOffset,
   REVEAL_TICK_MS,
   shouldAnimateLiveMessageReveal,
@@ -92,13 +93,17 @@ describe("haloStreamingReveal", () => {
     expect(elapsedMs).toBeLessThanOrEqual(MAX_DRAIN_SECONDS * 1000 + REVEAL_TICK_MS * 2);
   });
 
-  it("evicts oldest entries in progress cache", () => {
+  it("evicts oldest entries in progress cache and tracks monotonic visit ids", () => {
+    const firstVisit = nextHaloRevealVisitId();
+    const secondVisit = nextHaloRevealVisitId();
+    expect(secondVisit).toBeGreaterThan(firstVisit);
     const cache = createRevealProgressCache(2);
-    cache.set("a", { revealedOffset: 1, completed: false });
-    cache.set("b", { revealedOffset: 2, completed: false });
-    cache.set("c", { revealedOffset: 3, completed: true });
+    cache.set("a", { revealedOffset: 1, completed: false, visitId: firstVisit });
+    cache.set("b", { revealedOffset: 2, completed: false, visitId: secondVisit });
+    cache.set("c", { revealedOffset: 3, completed: true, visitId: secondVisit });
     expect(cache.has("a")).toBe(false);
     expect(cache.get("b")?.revealedOffset).toBe(2);
+    expect(cache.get("b")?.visitId).toBe(secondVisit);
     expect(cache.get("c")?.completed).toBe(true);
   });
 

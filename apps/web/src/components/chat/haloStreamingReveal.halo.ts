@@ -472,6 +472,13 @@ export function createRevealProgressCache(capacity = 200): RevealProgressCache {
 
 export const haloRevealProgressCache = createRevealProgressCache();
 
+let nextRevealVisitId = 1;
+
+/** Monotonic visit id for one thread feed mount/resync; prevents stale cache offsets on revisit. */
+export function nextHaloRevealVisitId(): number {
+  return nextRevealVisitId++;
+}
+
 const LIVE_REVEAL_FRESH_WINDOW_MS = 3_000;
 
 export interface LiveRevealMessage {

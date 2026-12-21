@@ -173,6 +173,15 @@ it("keeps a failed cloud draft and its command ID across reopening, then follows
   await launcher.click();
   const message = page.getByRole("textbox", { name: "Message Codex Cloud" });
   const send = page.getByRole("button", { name: "Send to Codex Cloud" });
+  const modelInput = page.getByRole("textbox", { name: "Model" });
+  await modelInput.fill("model-1");
+  const saved = page.getByRole("checkbox", { name: "Use a saved Codex environment" });
+  await saved.click();
+  await message.fill("temporary");
+  await message.clear();
+  await expect.element(modelInput).toHaveValue("model-1");
+  await expect.element(saved).toBeChecked();
+  await saved.click();
   const png = Uint8Array.from(
     atob(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",

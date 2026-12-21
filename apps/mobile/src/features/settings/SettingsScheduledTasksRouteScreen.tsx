@@ -18,10 +18,14 @@ import type {
   ScheduledTaskUpsertInput,
 } from "@t3tools/contracts";
 import {
+  draftFixedTimes,
+  evaluateFixedTimesSaveGuard,
+  hasMultipleDistinctFixedTimes,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
   normalizeFixedTimesOfDay,
   resolveEnvironmentMachineKind,
+  resolveFixedTimesSupport,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
@@ -759,8 +763,13 @@ function TaskForm({
   const locale = useLocale();
   const { readEditor } = useScheduledTaskEditor();
   const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
+  const environmentUnavailable = !availableTargets.some(
+    (target) => target.environmentId === environmentId,
+  );
   const tasks = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+    environmentUnavailable
+      ? null
+      : serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = useProjects()
@@ -811,10 +820,17 @@ function TaskForm({
     tasks.data !== null &&
     !tasks.data.tasks.some((task) => task.id === draft.task?.id);
   const runAtZone = scheduleTimeZoneLabel(tasks.data?.timeZone);
-  const supportsFixedTimes = tasks.data?.supportsFixedTimes === true;
-  const environmentUnavailable = !availableTargets.some(
-    (target) => target.environmentId === environmentId,
-  );
+  const fixedTimesSupport = resolveFixedTimesSupport({
+    connected: !environmentUnavailable,
+    loaded: tasks.data !== null,
+    error: tasks.error,
+    supportsFixedTimes: tasks.data?.supportsFixedTimes,
+  });
+  const draftRequiresFixedTimes =
+    draft.schedule.mode === "fixed_time" &&
+    hasMultipleDistinctFixedTimes(
+      draftFixedTimes(draft.schedule.timeOfDay, draft.schedule.extraTimesOfDay),
+    );
 
   const failure = (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -868,7 +884,9 @@ function TaskForm({
       );
       return;
     }
-    if (schedule?.type === "fixed_times" && !supportsFixedTimes) {
+    const fixedTimesGuard = evaluateFixedTimesSaveGuard(schedule, fixedTimesSupport);
+    if (fixedTimesGuard === "block_unknown") return;
+    if (fixedTimesGuard === "reject_unsupported") {
       Dialog.alert(
         gt`Multiple times are not available here`,
         gt`This environment does not support multiple fixed times yet. Update it, or keep a single time.`,
@@ -1261,14 +1279,14 @@ function TaskForm({
                 timeOfDay={draft.schedule.timeOfDay}
                 extraTimesOfDay={draft.schedule.extraTimesOfDay ?? []}
                 runAtZone={runAtZone}
-                supportsFixedTimes={supportsFixedTimes}
+                fixedTimesSupport={fixedTimesSupport}
                 disabled={saving}
                 openPickerId={openTimePickerId}
                 onOpenPickerIdChange={setOpenTimePickerId}
                 formatTime={formatTime}
                 timePickerValue={timePickerValue}
                 onChange={(next) =>
-                  setDraft((current) => ({
+                  setEnvironmentDraft((current) => ({
                     ...current,
                     schedule: {
                       ...current.schedule,
@@ -1534,6 +1552,7 @@ function TaskForm({
           taskMissing ||
           environmentUnavailable ||
           automaticBaseRefLoading ||
+          (draftRequiresFixedTimes && fixedTimesSupport === "unknown") ||
           // The server refuses an enabled webhook task under this policy.
           (draft.enabled && draft.schedule.mode === "webhook" && webhookDenial !== undefined)
         }

@@ -6,6 +6,11 @@ turn failures, and actionable approval and input requests. Tapping a request
 opens the thread that owns it, including a subagent in a fork. The official
 desktop app provides the execution events over its existing authenticated API.
 
+The watcher skips successful completion alerts while Halo is frontmost on
+the unlocked Mac and there has been input in the last five minutes. If it
+cannot check Mac activity, it sends the alert. Failures and requests still
+reach the phone.
+
 Alerts name the thread, or its project while the thread is still untitled. A
 completed turn shows the start of the agent's final reply, read from the thread
 when the turn ends. A failure shows the start of its error. If the reply can't

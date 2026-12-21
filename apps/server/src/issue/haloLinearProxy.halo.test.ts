@@ -1,3 +1,5 @@
+import * as NodeZlib from "node:zlib";
+
 import { expect, it } from "@effect/vitest";
 import { describe } from "vite-plus/test";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -8,9 +10,11 @@ import {
   IssueTrackerAccountId,
   IssueTrackerKind,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
+  Headers,
   HttpClient,
   HttpClientError,
   HttpClientResponse,
@@ -19,10 +23,12 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
+import { makeDpopKey } from "../auth/dpop.testkit.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { API_MAX_BODY_BYTES } from "../http.ts";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -72,11 +78,16 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
   ) =>
     Effect.gen(function* () {
       const route = yield* HttpRouter.toHttpEffect(layerHaloLinearProxyRoutes);
+      const parsedUrl = new URL(request.url);
+      const serverRequest = HttpServerRequest.fromWeb(request);
+      const requestWithHost =
+        serverRequest.headers.host === undefined
+          ? serverRequest.modify({
+              headers: Headers.set(serverRequest.headers, "host", parsedUrl.host),
+            })
+          : serverRequest;
       const response = yield* route.pipe(
-        Effect.provideService(
-          HttpServerRequest.HttpServerRequest,
-          HttpServerRequest.fromWeb(request),
-        ),
+        Effect.provideService(HttpServerRequest.HttpServerRequest, requestWithHost),
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );
       return HttpServerResponse.toWeb(response);
@@ -307,5 +318,313 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
       );
       expect(res.status).toBe(400);
     }),
+  );
+
+  it.effect(
+    "authenticates DPoP sessions once for mutations, enforces both scopes, and rejects proof replay",
+    () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const secrets = yield* ServerSecretStore.ServerSecretStore;
+        const storedKey = "lin_api_dpop_secret_key";
+        yield* secrets.set(
+          issueTrackerSecretName(LINEAR_KIND, null),
+          encodeIssueTrackerCredential({ token: storedKey, fields: {} }),
+        );
+
+        const upstreamCalls: Array<unknown> = [];
+        const mockClient = HttpClient.make((req) =>
+          Effect.sync(() => {
+            const bodyText =
+              req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+            upstreamCalls.push(bodyText ? JSON.parse(bodyText) : null);
+            return HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify({ data: { result: { success: true } } }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+          }),
+        );
+
+        const now = Math.floor((yield* DateTime.now).epochMilliseconds / 1_000);
+        const graphqlUrl = `https://halo.test${HALO_LINEAR_GRAPHQL_PATH}`;
+        const statusUrl = `https://halo.test${HALO_LINEAR_STATUS_PATH}`;
+        const issueDpopToken = (
+          scopes: ReadonlyArray<
+            typeof AuthOrchestrationReadScope | typeof AuthOrchestrationOperateScope
+          >,
+          proofKeyThumbprint: string,
+        ) =>
+          auth.issuePairingCredential({ scopes }).pipe(
+            Effect.flatMap((pairing) =>
+              auth.exchangeBootstrapCredentialForAccessToken(
+                pairing.credential,
+                undefined,
+                { deviceType: "desktop" },
+                { proofKeyThumbprint },
+              ),
+            ),
+            Effect.map((result) => result.access_token),
+          );
+        const mutationBody = JSON.stringify({
+          query:
+            "mutation HaloUpdate($id:String!,$input:IssueUpdateInput!) { result:issueUpdate(id:$id,input:$input) { success } }",
+          variables: { id: "iss-1", input: { title: "Updated" } },
+        });
+        const queryBody = JSON.stringify({
+          query: "query HaloViewer { viewer { id } }",
+        });
+
+        // Authorized DPoP session with read + operate scopes succeeds on status, query, and mutation.
+        const rwKey = makeDpopKey();
+        const rwToken = yield* issueDpopToken(
+          [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+          rwKey.thumbprint,
+        );
+
+        const statusRes = yield* runRequest(
+          new Request(statusUrl, {
+            method: "GET",
+            headers: {
+              authorization: `DPoP ${rwToken}`,
+              dpop: rwKey.sign({ method: "GET", url: statusUrl, token: rwToken, iat: now }),
+            },
+          }),
+          mockClient,
+        );
+        expect(statusRes.status).toBe(200);
+        expect(yield* Effect.promise(() => statusRes.json())).toEqual({ connected: true });
+
+        const mutationProof = rwKey.sign({
+          method: "POST",
+          url: graphqlUrl,
+          token: rwToken,
+          iat: now,
+        });
+        const mutationRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `DPoP ${rwToken}`,
+              dpop: mutationProof,
+              "content-type": "application/json",
+            },
+            body: mutationBody,
+          }),
+          mockClient,
+        );
+        expect(mutationRes.status).toBe(200);
+        expect(upstreamCalls).toHaveLength(1);
+
+        // Replaying the exact same DPoP proof on a second request is rejected with 401 replay.
+        const replayRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `DPoP ${rwToken}`,
+              dpop: mutationProof,
+              "content-type": "application/json",
+            },
+            body: mutationBody,
+          }),
+          mockClient,
+        );
+        expect(replayRes.status).toBe(401);
+        expect(yield* Effect.promise(() => replayRes.json())).toMatchObject({
+          _tag: "EnvironmentAuthInvalidError",
+          dpopFailureReason: "replay",
+        });
+        expect(upstreamCalls).toHaveLength(1);
+
+        // DPoP read-only session is allowed queries (200) and denied mutations (403).
+        const roKey = makeDpopKey();
+        const roToken = yield* issueDpopToken([AuthOrchestrationReadScope], roKey.thumbprint);
+        const roQueryRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `DPoP ${roToken}`,
+              dpop: roKey.sign({
+                method: "POST",
+                url: graphqlUrl,
+                token: roToken,
+                iat: now,
+              }),
+              "content-type": "application/json",
+            },
+            body: queryBody,
+          }),
+          mockClient,
+        );
+        expect(roQueryRes.status).toBe(200);
+        expect(upstreamCalls).toHaveLength(2);
+
+        const roMutationRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `DPoP ${roToken}`,
+              dpop: roKey.sign({
+                method: "POST",
+                url: graphqlUrl,
+                token: roToken,
+                iat: now,
+              }),
+              "content-type": "application/json",
+            },
+            body: mutationBody,
+          }),
+          mockClient,
+        );
+        expect(roMutationRes.status).toBe(403);
+        expect(upstreamCalls).toHaveLength(2);
+
+        // Operate-only session (missing read scope) is denied on mutations without calling upstream.
+        const opOnlyKey = makeDpopKey();
+        const opOnlyToken = yield* issueDpopToken(
+          [AuthOrchestrationOperateScope],
+          opOnlyKey.thumbprint,
+        );
+        const opOnlyMutationRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `DPoP ${opOnlyToken}`,
+              dpop: opOnlyKey.sign({
+                method: "POST",
+                url: graphqlUrl,
+                token: opOnlyToken,
+                iat: now,
+              }),
+              "content-type": "application/json",
+            },
+            body: mutationBody,
+          }),
+          mockClient,
+        );
+        expect(opOnlyMutationRes.status).toBe(403);
+        expect(upstreamCalls).toHaveLength(2);
+      }),
+  );
+
+  it.effect(
+    "enforces the 1 MiB raw and decompressed body limit before parsing and allows valid gzip payloads",
+    () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const secrets = yield* ServerSecretStore.ServerSecretStore;
+        yield* secrets.set(
+          issueTrackerSecretName(LINEAR_KIND, null),
+          encodeIssueTrackerCredential({ token: "lin_api_size_test", fields: {} }),
+        );
+        const session = yield* auth.issueSession({
+          scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+        });
+
+        let upstreamCalls = 0;
+        const mockClient = HttpClient.make((req) =>
+          Effect.sync(() => {
+            upstreamCalls += 1;
+            return HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify({ data: { viewer: { id: "u1" } } }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+          }),
+        );
+
+        const graphqlUrl = `https://halo.test${HALO_LINEAR_GRAPHQL_PATH}`;
+        const smallJson = JSON.stringify({ query: "query HaloViewer { viewer { id } }" });
+
+        // Valid gzip payload within limit succeeds.
+        const validGzipRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${session.token}`,
+              "content-type": "application/json",
+              "content-encoding": "gzip",
+            },
+            body: NodeZlib.gzipSync(smallJson),
+          }),
+          mockClient,
+        );
+        expect(validGzipRes.status).toBe(200);
+        expect(upstreamCalls).toBe(1);
+
+        // Oversized raw uncompressed JSON (> 1 MiB) is rejected with 413 without calling upstream.
+        const oversizedRaw = JSON.stringify({
+          query: "query HaloViewer { viewer { id } }",
+          variables: { padding: "x".repeat(API_MAX_BODY_BYTES) },
+        });
+        expect(Buffer.byteLength(oversizedRaw)).toBeGreaterThan(API_MAX_BODY_BYTES);
+        const rawTooLargeRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${session.token}`,
+              "content-type": "application/json",
+            },
+            body: oversizedRaw,
+          }),
+          mockClient,
+        );
+        expect(rawTooLargeRes.status).toBe(413);
+        expect(upstreamCalls).toBe(1);
+
+        // Stored gzip blocks add framing bytes to an otherwise valid, exactly-at-limit body.
+        const framed = NodeZlib.gzipSync(smallJson.padEnd(API_MAX_BODY_BYTES), { level: 0 });
+        expect(framed.byteLength).toBeGreaterThan(API_MAX_BODY_BYTES);
+        const chunked = new Request(graphqlUrl, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${session.token}`,
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+          },
+          body: framed,
+        });
+        expect(chunked.headers.has("content-length")).toBe(false);
+        expect((yield* runRequest(chunked, mockClient)).status).toBe(413);
+        expect(upstreamCalls).toBe(1);
+
+        // Oversized decompressed gzip payload (> 1 MiB decompressed, tiny compressed) -> 413.
+        const oversizedGzip = NodeZlib.gzipSync(smallJson + " ".repeat(API_MAX_BODY_BYTES));
+        expect(oversizedGzip.byteLength).toBeLessThan(API_MAX_BODY_BYTES);
+        const gzipTooLargeRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${session.token}`,
+              "content-type": "application/json",
+              "content-encoding": "gzip",
+            },
+            body: oversizedGzip,
+          }),
+          mockClient,
+        );
+        expect(gzipTooLargeRes.status).toBe(413);
+        expect(upstreamCalls).toBe(1);
+
+        // Corrupt gzip payload returns 400.
+        const corruptGzipRes = yield* runRequest(
+          new Request(graphqlUrl, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${session.token}`,
+              "content-type": "application/json",
+              "content-encoding": "gzip",
+            },
+            body: new Uint8Array([1, 2, 3]),
+          }),
+          mockClient,
+        );
+        expect(corruptGzipRes.status).toBe(400);
+        expect(upstreamCalls).toBe(1);
+      }),
   );
 });

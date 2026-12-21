@@ -5,6 +5,7 @@ import {
   draftFixedTimes,
   isFixedTimeSchedule,
   isWebhookDedupeTemplate,
+  MAX_FIXED_TIMES_OF_DAY,
   normalizeFixedTimeOfDay,
   normalizeFixedTimesOfDay,
   splitFixedScheduleTimes,
@@ -201,6 +202,11 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
   }
   if (draft.scheduleMode === "fixed") {
     const times = draftFixedTimes(draft.timeOfDay, draft.extraTimesOfDay);
+    if (times.length > MAX_FIXED_TIMES_OF_DAY) {
+      return invalidRunTime(
+        resolve(msg`Enter at most ${{ max: MAX_FIXED_TIMES_OF_DAY }} run times.`),
+      );
+    }
     if (times.some((value) => normalizeFixedTimeOfDay(value) === null)) {
       return invalidRunTime(
         times.length > 1 ? resolve(msg("Pick a time for each run.")) : resolve(msg("Pick a time.")),

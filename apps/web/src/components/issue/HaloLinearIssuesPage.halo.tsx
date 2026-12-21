@@ -83,13 +83,87 @@ import {
   useHaloLinearError,
   useHaloLinearPriorities,
 } from "./HaloLinearIssueSheet.halo";
-import { IssuesPage } from "./IssuesPage";
+import { IssuesPage, type IssuesSearch } from "./IssuesPage";
 
 const LINEAR_KIND = IssueTrackerKind.make("linear");
 const LINEAR_NAME = "Linear";
 const LINEAR_SECURITY_URL = "https://linear.app/settings/account/security";
 
-type IssuesViewMode = "linear" | "trackers";
+export type IssuesViewMode = "linear" | "trackers";
+
+export interface HaloIssuesViewState {
+  readonly viewMode: IssuesViewMode;
+  readonly preferredMode: IssuesViewMode;
+  readonly trackerKey: string | null;
+}
+
+/**
+ * Identifies URL search params that target the upstream project-bound Trackers view:
+ * any non-Linear tracker link, or a project-bound Linear issue link (`selectedProjectId`,
+ * `scope`, and `key`). Plain `/issues` or unbound `tracker=linear` returns `null`.
+ */
+export function trackerSelectionKey(search: Partial<IssuesSearch>): string | null {
+  if (search.tracker === undefined) return null;
+  if (search.tracker !== "linear") {
+    return JSON.stringify([
+      search.selectedEnvironmentId ?? "",
+      search.selectedProjectId ?? "",
+      search.selectedHost ?? "",
+      search.tracker,
+      search.scope ?? "",
+      search.key ?? "",
+    ]);
+  }
+  if (search.selectedProjectId && search.scope && search.key) {
+    return JSON.stringify([
+      search.selectedEnvironmentId ?? "",
+      search.selectedProjectId,
+      search.selectedHost ?? "",
+      search.tracker,
+      search.scope,
+      search.key,
+    ]);
+  }
+  return null;
+}
+
+export function initialHaloIssuesViewState(search: Partial<IssuesSearch>): HaloIssuesViewState {
+  const trackerKey = trackerSelectionKey(search);
+  const mode: IssuesViewMode = trackerKey !== null ? "trackers" : "linear";
+  return { viewMode: mode, preferredMode: mode, trackerKey };
+}
+
+export function reconcileHaloIssuesViewState(
+  state: HaloIssuesViewState,
+  search: Partial<IssuesSearch>,
+): HaloIssuesViewState {
+  const nextTrackerKey = trackerSelectionKey(search);
+  if (nextTrackerKey === state.trackerKey) return state;
+  if (nextTrackerKey !== null) {
+    return {
+      viewMode: "trackers",
+      preferredMode: state.preferredMode,
+      trackerKey: nextTrackerKey,
+    };
+  }
+  return {
+    viewMode: state.preferredMode,
+    preferredMode: state.preferredMode,
+    trackerKey: null,
+  };
+}
+
+export function setManualHaloIssuesViewMode(
+  state: HaloIssuesViewState,
+  mode: IssuesViewMode,
+): HaloIssuesViewState {
+  if (state.viewMode === mode && state.preferredMode === mode) return state;
+  return {
+    viewMode: mode,
+    preferredMode: mode,
+    trackerKey: state.trackerKey,
+  };
+}
 
 function buildIssueChatPrompt(issue: LinearIssue | LinearDetail): string {
   const lines = [`Work on Linear issue ${issue.identifier}: ${issue.title}`];
@@ -124,9 +198,20 @@ function isFiltersModified(filters: LinearFilters): boolean {
 export function HaloLinearIssuesPage() {
   const gt = useGT();
   const search = useSearch({ from: "/_chat/issues" });
-  const initialMode: IssuesViewMode =
-    search.tracker !== undefined && search.tracker !== "linear" ? "trackers" : "linear";
-  const [viewMode, setViewMode] = useState<IssuesViewMode>(initialMode);
+  const [viewState, setViewState] = useState<HaloIssuesViewState>(() =>
+    initialHaloIssuesViewState(search),
+  );
+  const activeViewState = reconcileHaloIssuesViewState(viewState, search);
+  if (activeViewState !== viewState) {
+    setViewState(activeViewState);
+  }
+  const { viewMode } = activeViewState;
+
+  const setManualViewMode = (mode: IssuesViewMode) => {
+    setViewState((current) =>
+      setManualHaloIssuesViewMode(reconcileHaloIssuesViewState(current, search), mode),
+    );
+  };
 
   const viewSwitcher = (
     <ToggleGroup
@@ -136,7 +221,7 @@ export function HaloLinearIssuesPage() {
       onValueChange={(next) => {
         const value = next[0];
         if (value === "linear" || value === "trackers") {
-          setViewMode(value);
+          setManualViewMode(value);
         }
       }}
     >
@@ -164,7 +249,7 @@ export function HaloLinearIssuesPage() {
   return (
     <HaloLinearIssuesWorkspace
       viewSwitcher={viewSwitcher}
-      onSwitchToTrackers={() => setViewMode("trackers")}
+      onSwitchToTrackers={() => setManualViewMode("trackers")}
     />
   );
 }
@@ -954,7 +1039,17 @@ function HaloLinearConnectedList({
           issue={selectedIssue}
           presentation="inline"
           onStartChat={handleStartChat}
-          onSaved={() => void load("refresh")}
+          onSaved={(saved) => {
+            if (saved) {
+              setItems((current) =>
+                current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
+              );
+              setSelectedIssue((current) =>
+                current?.id === saved.id ? { ...current, ...saved } : current,
+              );
+            }
+            void load("refresh");
+          }}
           onClose={() => setSelectedIssue(null)}
         />
       ) : null}
@@ -967,7 +1062,17 @@ function HaloLinearConnectedList({
           filters={filters}
           issue="new"
           presentation="dialog"
-          onSaved={() => void load("refresh")}
+          onSaved={(saved) => {
+            if (saved) {
+              setItems((current) =>
+                current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
+              );
+              setSelectedIssue((current) =>
+                current?.id === saved.id ? { ...current, ...saved } : current,
+              );
+            }
+            void load("refresh");
+          }}
           onClose={() => setCreatingNew(false)}
         />
       ) : null}

@@ -56,12 +56,16 @@ import {
   SCHEDULED_TASK_SEND_MODES,
 } from "@t3tools/client-runtime/scheduled-task-send-mode";
 import {
+  draftFixedTimes,
+  evaluateFixedTimesSaveGuard,
+  hasMultipleDistinctFixedTimes,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   ProviderInstanceId,
   reportedScheduledRunStatus,
   resolveEnvironmentMachineKind,
+  resolveFixedTimesSupport,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
@@ -1730,7 +1734,15 @@ function ScheduledTaskEditorForm({
     tasksQuery.data !== null &&
     !tasksQuery.data.tasks.some((entry) => entry.id === draft.editingId);
   const runAtZone = scheduleTimeZoneLabel(tasksQuery.data?.timeZone);
-  const supportsFixedTimes = tasksQuery.data?.supportsFixedTimes === true;
+  const fixedTimesSupport = resolveFixedTimesSupport({
+    connected,
+    loaded: tasksQuery.data !== null,
+    error: tasksQuery.error,
+    supportsFixedTimes: tasksQuery.data?.supportsFixedTimes,
+  });
+  const draftRequiresFixedTimes =
+    draft.scheduleMode === "fixed" &&
+    hasMultipleDistinctFixedTimes(draftFixedTimes(draft.timeOfDay, draft.extraTimesOfDay));
   const liveTask = tasksQuery.data
     ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
     : task;
@@ -1857,7 +1869,9 @@ function ScheduledTaskEditorForm({
       );
       return;
     }
-    if (schedule.type === "fixed_times" && !supportsFixedTimes) {
+    const fixedTimesGuard = evaluateFixedTimesSaveGuard(schedule, fixedTimesSupport);
+    if (fixedTimesGuard === "block_unknown") return;
+    if (fixedTimesGuard === "reject_unsupported") {
       reportFailure(
         gt`Multiple times are not available here`,
         gt`This environment does not support multiple fixed times yet. Update it, or keep a single time.`,
@@ -2504,7 +2518,7 @@ function ScheduledTaskEditorForm({
                   timeOfDay={draft.timeOfDay}
                   extraTimesOfDay={draft.extraTimesOfDay ?? []}
                   runAtZone={runAtZone}
-                  supportsFixedTimes={supportsFixedTimes}
+                  fixedTimesSupport={fixedTimesSupport}
                   disabled={saving}
                   onChange={(next) =>
                     setDraft((current) => ({
@@ -2627,6 +2641,7 @@ function ScheduledTaskEditorForm({
             !connected ||
             !tasksQuery.data ||
             automaticBaseRefLoading ||
+            (draftRequiresFixedTimes && fixedTimesSupport === "unknown") ||
             (draft.enabled && draft.scheduleMode === "webhook" && webhookDenial !== undefined)
           }
           onClick={() => void submit()}

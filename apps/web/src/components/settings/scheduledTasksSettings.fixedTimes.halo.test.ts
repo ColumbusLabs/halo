@@ -1,9 +1,12 @@
 import {
+  MAX_FIXED_TIMES_OF_DAY,
   ProjectId,
   ProviderInstanceId,
   ScheduledTaskId,
   createFixedTimeDraftRow,
+  evaluateFixedTimesSaveGuard,
   removeFixedTimeRow,
+  resolveFixedTimesSupport,
   type ScheduledTask,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -86,6 +89,91 @@ describe("web fixed_times draft and labels", () => {
       { title: "Invalid run time", description: "Pick a time for each run." },
     ]);
     expect(scheduleFromDraft(incomplete)).toBeNull();
+  });
+
+  it("enforces the 1440 raw times cap and preserves fixed_times across pause and resume", () => {
+    const draft = taskToDraft(baseTask);
+    const paused = { ...draft, enabled: false };
+    expect(scheduleFromDraft(paused)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
+    const resumed = { ...paused, enabled: true };
+    expect(scheduleFromDraft(resumed)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
+
+    const atCap = {
+      ...draft,
+      timeOfDay: "00:00",
+      extraTimesOfDay: Array.from({ length: MAX_FIXED_TIMES_OF_DAY - 1 }, (_, index) => {
+        const minute = index + 1;
+        const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+        const mm = String(minute % 60).padStart(2, "0");
+        return createFixedTimeDraftRow(`${hh}:${mm}`);
+      }),
+    };
+    expect(scheduleDraftErrors(atCap)).toEqual([]);
+    const builtAtCap = scheduleFromDraft(atCap);
+    expect(builtAtCap?.type).toBe("fixed_times");
+    if (builtAtCap?.type === "fixed_times") {
+      expect(builtAtCap.timesOfDay).toHaveLength(MAX_FIXED_TIMES_OF_DAY);
+    }
+
+    const overCap = {
+      ...draft,
+      timeOfDay: "09:00",
+      extraTimesOfDay: Array.from({ length: MAX_FIXED_TIMES_OF_DAY }, () =>
+        createFixedTimeDraftRow("09:00"),
+      ),
+    };
+    expect(scheduleDraftErrors(overCap)).toEqual([
+      { title: "Invalid run time", description: "Enter at most 1440 run times." },
+    ]);
+    expect(scheduleFromDraft(overCap)).toBeNull();
+  });
+
+  it("guards saves across loading, errored/stale, disconnected, and unsupported environments", () => {
+    const draft = taskToDraft(baseTask);
+    const multiSchedule = scheduleFromDraft(draft);
+    expect(multiSchedule?.type).toBe("fixed_times");
+
+    // Switching to an environment whose list is loading, errored (with stale data), or disconnected blocks without false unsupported alert.
+    const loadingSupport = resolveFixedTimesSupport({
+      connected: true,
+      loaded: false,
+      error: null,
+      supportsFixedTimes: undefined,
+    });
+    const staleErrorSupport = resolveFixedTimesSupport({
+      connected: true,
+      loaded: true,
+      error: "The environment request failed.",
+      supportsFixedTimes: true,
+    });
+    const disconnectedSupport = resolveFixedTimesSupport({
+      connected: false,
+      loaded: true,
+      error: null,
+      supportsFixedTimes: false,
+    });
+    expect(evaluateFixedTimesSaveGuard(multiSchedule, loadingSupport)).toBe("block_unknown");
+    expect(evaluateFixedTimesSaveGuard(multiSchedule, staleErrorSupport)).toBe("block_unknown");
+    expect(evaluateFixedTimesSaveGuard(multiSchedule, disconnectedSupport)).toBe("block_unknown");
+
+    // Once the environment loads without supportsFixedTimes, saving rejects as unsupported until reduced to one time.
+    const unsupportedSupport = resolveFixedTimesSupport({
+      connected: true,
+      loaded: true,
+      error: null,
+      supportsFixedTimes: undefined,
+    });
+    expect(evaluateFixedTimesSaveGuard(multiSchedule, unsupportedSupport)).toBe(
+      "reject_unsupported",
+    );
+    const singleSchedule = scheduleFromDraft({ ...draft, extraTimesOfDay: [] });
+    expect(evaluateFixedTimesSaveGuard(singleSchedule, unsupportedSupport)).toBe("allow");
   });
 
   it("formats compact summaries of all times with shared weekdays and server time zone", () => {

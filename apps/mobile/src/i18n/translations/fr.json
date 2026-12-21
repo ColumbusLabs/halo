@@ -2720,6 +2720,8 @@
   "151c342d587d346a": "Cette tâche n’existe plus.",
   "acd51e3666266cfb": "Choisir un modèle",
   "a24d19fb446705f6": "Aucun modèle disponible",
+  "e91338546c7bb082": "Plusieurs horaires modifiés ailleurs",
+  "1d7589919f76f94f": "Cette tâche a plusieurs horaires fixes. Rouvrez-la ou modifiez les horaires sur le Web, sur ordinateur ou sur mobile.",
   "cc10e21581cfcf1b": "Limite d’âge non valide",
   "7e3fe38a53ce718a": [
     "Saisissez un nombre entier de minutes entre 1 et ",
@@ -2772,6 +2774,8 @@
   "9f0a7987478b5887": "Planification",
   "686852c3d9caee81": "L’heure suit le fuseau horaire de l’environnement, qui peut différer de celui de votre téléphone.",
   "f2fa64d0e10aef83": "Heure",
+  "02877a530cb95aac": "Plusieurs horaires fixes ont été définis ailleurs pour cette tâche. Rouvrez-la avant d’enregistrer.",
+  "e25362e16afd5e9e": "Tous les horaires fixes sont conservés. Modifiez-les sur le Web, sur ordinateur ou sur mobile.",
   "65acb2ad23d2a8eb": "Date",
   "c5e83111413c49b7": "Minutes entre les exécutions",
   "8c5341faff9a2780": "Les intervalles doivent être d’au moins 1 minute. Modifiez cet intervalle avant d’enregistrer.",

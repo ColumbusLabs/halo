@@ -73,6 +73,7 @@ import {
   changeDraftProject,
   createDraft,
   editDraft,
+  hasHiddenFixedTimesEditConflict,
   readScheduledTaskEditorSession,
   rebaseScheduledTaskEditorSession,
   resolveWorktreeBranchLabel,
@@ -546,6 +547,13 @@ function ScheduledTaskEditor(props: {
   const submissionPending = useRef(false);
 
   const disabled = !canOperate || saving || environmentUnavailable;
+  const additionalTimes = draft.schedule.additionalTimes ?? [];
+  const hasMultipleFixedTimes = additionalTimes.length > 0;
+  const hiddenFixedTimesConflict = hasHiddenFixedTimesEditConflict(
+    base.schedule,
+    draft.schedule,
+    task,
+  );
   const webhookDenial = managedCapabilityDenial(config?.managedPolicy, "webhookTasks", m);
   const offersOnce =
     config?.environment.capabilities.oneTimeSchedules === true || task?.schedule.type === "once";
@@ -583,6 +591,7 @@ function ScheduledTaskEditor(props: {
   const save = async () => {
     const currentSession = readScheduledTaskEditorSession();
     const currentDraft = currentSession?.key === sessionKey ? currentSession.draft : draft;
+    const currentBase = currentSession?.key === sessionKey ? currentSession.base : base;
     const currentEnvId =
       currentSession?.key === sessionKey ? currentSession.environmentId : environmentId;
     // A thread bound elsewhere during the edit is not the user's to drop.
@@ -596,6 +605,17 @@ function ScheduledTaskEditor(props: {
       automaticBaseRefLoading
     )
       return;
+    if (hasHiddenFixedTimesEditConflict(currentBase.schedule, currentDraft.schedule, task)) {
+      void showAlert(
+        m(msg("Multiple times edited elsewhere")),
+        m(
+          msg(
+            "This task has multiple fixed times. Reopen it or edit its times on web, desktop, or mobile.",
+          ),
+        ),
+      );
+      return;
+    }
     // Preserve signatures edited on other clients by sending the task's current value.
     const planned = scheduleFromDraft(
       currentDraft.schedule.mode === "webhook" && task?.schedule.type === "webhook"
@@ -1093,16 +1113,41 @@ function ScheduledTaskEditor(props: {
             }}
           />
         </View>
+        {hiddenFixedTimesConflict ? (
+          <Caption key="fixed-times-conflict" tone="danger">
+            {m(
+              msg(
+                "This task's schedule was changed to multiple fixed times elsewhere. Reopen this task before saving.",
+              ),
+            )}
+          </Caption>
+        ) : null}
         {draft.schedule.mode === "fixed_time" ? (
           <>
             <FormField
-              key={`time:${base.schedule.timeOfDay}`}
+              key={`time:${base.schedule.timeOfDay}:${(base.schedule.additionalTimes ?? []).join(",")}:${hiddenFixedTimesConflict ? "conflict" : "ok"}`}
               label={m(msg({ context: "time of day" })`Time`)}
               placeholder="09:00"
-              defaultValue={draft.schedule.timeOfDay}
-              disabled={disabled}
-              onChange={(timeOfDay) => updateSchedule({ timeOfDay: timeOfDay.trim() })}
+              defaultValue={
+                hasMultipleFixedTimes
+                  ? [draft.schedule.timeOfDay, ...additionalTimes].join(", ")
+                  : draft.schedule.timeOfDay
+              }
+              disabled={disabled || hasMultipleFixedTimes || hiddenFixedTimesConflict}
+              onChange={(timeOfDay) => {
+                if (hasMultipleFixedTimes || hiddenFixedTimesConflict) return;
+                updateSchedule({ timeOfDay: timeOfDay.trim() });
+              }}
             />
+            {hasMultipleFixedTimes && !hiddenFixedTimesConflict ? (
+              <Caption key="fixed-times-preserved">
+                {m(
+                  msg(
+                    "Multiple fixed times are preserved here. Edit times on web, desktop, or mobile.",
+                  ),
+                )}
+              </Caption>
+            ) : null}
             <View
               key="days"
               layout={{
@@ -1314,6 +1359,7 @@ function ScheduledTaskEditor(props: {
           disabled={
             disabled ||
             automaticBaseRefLoading ||
+            hiddenFixedTimesConflict ||
             // The server refuses an enabled webhook task under this policy.
             (draft.enabled && draft.schedule.mode === "webhook" && webhookDenial !== undefined)
           }

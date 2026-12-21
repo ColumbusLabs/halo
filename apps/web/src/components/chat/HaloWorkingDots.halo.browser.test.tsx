@@ -225,4 +225,20 @@ it("does not render a duplicate Thinking row beneath a live thought with detail,
   await vi.waitFor(() => expect(withTool.text()).toContain("Running tests"));
   expect(withTool.text()).toContain("Checking how the header lays out");
   expect(withTool.text()).toContain("Running tests");
+  // Mixed group (thought + active tool) renders only one live dot indicator, not two.
+  expect(withTool.container.querySelectorAll("[data-halo-working-dots]")).toHaveLength(1);
+  expect(withTool.ellipsis()).not.toBeNull();
+  expect(withTool.brain()).toBeNull();
+
+  await using withLiveThoughtAndTool = await renderTimeline(
+    [userMessage, reasoning("inProgress"), activeCommand],
+    true,
+  );
+  await vi.waitFor(() => expect(withLiveThoughtAndTool.text()).toContain("Running tests"));
+  expect(withLiveThoughtAndTool.text()).toContain("Checking how the header lays out");
+  expect(
+    withLiveThoughtAndTool.container.querySelectorAll("[data-halo-working-dots]"),
+  ).toHaveLength(1);
+  expect(withLiveThoughtAndTool.ellipsis()).not.toBeNull();
+  expect(withLiveThoughtAndTool.brain()).toBeNull();
 });

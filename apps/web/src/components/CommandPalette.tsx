@@ -114,6 +114,7 @@ import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
 import { openCodexCloud } from "./chat/CodexCloudLauncher.halo";
 import { isHaloSettingVisible } from "./settings/haloHiddenSettings.halo";
+import { startHaloNewChat } from "../shortcuts/startHaloNewChat.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTarget";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -358,6 +359,7 @@ function isRunningCustomFrontend(): boolean {
 }
 
 function HaloMacMenuActionListener() {
+  const messages = useMessages();
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const serverConfigs = useServerConfigs();
@@ -373,14 +375,15 @@ function HaloMacMenuActionListener() {
       return;
     }
     if (action === "chat.new") {
-      void startNewThreadFromContext({
-        activeDraftThread,
-        activeThread: activeThread ?? undefined,
-        defaultProjectRef,
-        handleNewThread,
-      }).then((started) => {
-        if (!started) dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
-      });
+      void startHaloNewChat(
+        {
+          activeDraftThread,
+          activeThread: activeThread ?? undefined,
+          defaultProjectRef,
+          handleNewThread,
+        },
+        messages,
+      );
       return;
     }
     if (action === "chat.find" && activeThreadKey !== null && supportsThreadFind) {

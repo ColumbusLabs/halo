@@ -1,8 +1,24 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { RemoteEnvironmentAuthorization } from "@t3tools/client-runtime/authorization";
+import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+import { ManagedRelay } from "@t3tools/client-runtime/relay";
+import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
+import {
+  executeAuthenticatedEnvironmentHttpRequest,
+  type EnvironmentHttpAuthHeaders,
+} from "@t3tools/client-runtime/state/environmentHttpAuth";
+import { EnvironmentHttpCommonError, type EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { AtomRegistry } from "effect/reactivity";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+import { connectionAtomRuntime } from "../../connection/runtime";
 import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary/target";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readPreparedConnection } from "../../state/session";
 
 export const HALO_LINEAR_GRAPHQL_PATH = "/api/halo/linear/graphql";
@@ -164,48 +180,215 @@ const decodeEnvelope = Schema.decodeUnknownSync(
   }),
 );
 
+const decodeEnvironmentHttpCommonErrorJson = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(EnvironmentHttpCommonError),
+);
+
+interface ProxyResponse {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly text: string;
+}
+
+type ProxyEffectOutcome =
+  | { readonly _tag: "ok"; readonly response: ProxyResponse }
+  | { readonly _tag: "error"; readonly reason: LinearFailure["reason"] };
+
 export interface HaloLinearClientOptions {
   readonly environmentId?: EnvironmentId | null;
+  readonly prepared?: PreparedConnection | null;
   readonly accountId?: string | null;
   readonly graphqlUrl?: string;
   readonly statusUrl?: string;
   readonly send?: typeof fetch;
+  /** Optional Effect layer (e.g. DPoP signer + remote authorization) for testing. */
+  readonly environmentLayer?: Layer.Layer<
+    | ManagedRelay.ManagedRelayDpopSigner
+    | RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization
+  >;
 }
 
-async function resolveProxyRequest(
-  environmentId: EnvironmentId | null | undefined,
-  path: string,
-  explicitUrl: string | undefined,
-): Promise<{
-  readonly url: string;
-  readonly headers: Record<string, string>;
-  readonly credentials: RequestCredentials;
-}> {
-  if (explicitUrl !== undefined) {
-    return { url: explicitUrl, headers: {}, credentials: "include" };
-  }
-  const prepared = environmentId ? readPreparedConnection(environmentId) : null;
-  if (prepared !== null) {
-    const url = new URL(path, prepared.httpBaseUrl).toString();
-    if (prepared.httpAuthorization?._tag === "Bearer") {
-      return {
-        url,
-        headers: { Authorization: `Bearer ${prepared.httpAuthorization.token}` },
-        credentials: "omit",
-      };
+const executeRawProxyHttpRequest = Effect.fn("haloLinearApi.executeRawProxyHttpRequest")(
+  function* (input: {
+    readonly method: "GET" | "POST";
+    readonly url: string;
+    readonly headers: EnvironmentHttpAuthHeaders;
+    readonly body?: string;
+  }) {
+    const httpClient = yield* HttpClient.HttpClient;
+    const base =
+      input.method === "GET"
+        ? HttpClientRequest.get(input.url)
+        : HttpClientRequest.post(input.url).pipe(
+            HttpClientRequest.bodyText(input.body ?? "", "application/json"),
+          );
+    const request = HttpClientRequest.setHeaders(base, {
+      ...(input.method === "POST" ? { "content-type": "application/json" } : {}),
+      ...input.headers,
+    });
+    const response = yield* httpClient.execute(request);
+    const text = yield* response.text;
+    if (response.status === 401 || response.status === 403) {
+      const parsed = yield* decodeEnvironmentHttpCommonErrorJson(text).pipe(Effect.option);
+      if (Option.isSome(parsed)) {
+        return yield* parsed.value;
+      }
     }
-    return { url, headers: {}, credentials: "include" };
+    return {
+      status: response.status,
+      ok: response.status >= 200 && response.status < 300,
+      text,
+    } satisfies ProxyResponse;
+  },
+);
+
+const sendPreparedProxyRequest = Effect.fn("haloLinearApi.sendPreparedProxyRequest")(
+  function* (input: {
+    readonly prepared: PreparedConnection;
+    readonly method: "GET" | "POST";
+    readonly path: string;
+    readonly body?: string;
+    readonly timeoutMs: number;
+  }): Effect.fn.Return<ProxyEffectOutcome, never, HttpClient.HttpClient> {
+    const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);
+    const remoteAuthorization = yield* Effect.serviceOption(
+      RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
+    );
+    let requestUrl = new URL(input.path, input.prepared.httpBaseUrl).toString();
+    const result = yield* executeAuthenticatedEnvironmentHttpRequest({
+      prepared: input.prepared,
+      signer,
+      remoteAuthorization,
+      group: "auth",
+      method: input.method,
+      url: (urls) => {
+        requestUrl = new URL(input.path, urls.session()).toString();
+        return requestUrl;
+      },
+      timeoutMs: input.timeoutMs,
+      requestInit: { credentials: "omit" },
+      request: ({ headers }) =>
+        executeRawProxyHttpRequest({
+          method: input.method,
+          url: requestUrl,
+          headers,
+          ...(input.body !== undefined ? { body: input.body } : {}),
+        }),
+    }).pipe(Effect.result);
+
+    if (Result.isSuccess(result)) {
+      return { _tag: "ok", response: result.success };
+    }
+    if (
+      result.failure._tag === "EnvironmentAuthInvalidError" ||
+      result.failure._tag === "EnvironmentScopeRequiredError"
+    ) {
+      return { _tag: "error", reason: "access" };
+    }
+    return { _tag: "error", reason: "request" };
+  },
+);
+
+async function sendProxyRequest(input: {
+  readonly options: HaloLinearClientOptions;
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly explicitUrl: string | undefined;
+  readonly body?: string;
+  readonly timeoutMs: number;
+}): Promise<ProxyResponse> {
+  const send = input.options.send ?? globalThis.fetch;
+
+  const sendRaw = async (
+    url: string,
+    headers: Record<string, string>,
+    credentials: RequestCredentials,
+  ): Promise<ProxyResponse> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+    try {
+      const response = await send(url, {
+        method: input.method,
+        headers:
+          input.method === "POST" ? { "Content-Type": "application/json", ...headers } : headers,
+        credentials,
+        ...(input.body !== undefined ? { body: input.body } : {}),
+        signal: controller.signal,
+      });
+      return {
+        status: response.status,
+        ok: response.ok,
+        text: await response.text(),
+      };
+    } catch (error) {
+      throw error instanceof LinearFailure ? error : new LinearFailure("request");
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  if (input.explicitUrl !== undefined) {
+    return sendRaw(input.explicitUrl, {}, "include");
   }
-  const url = resolvePrimaryEnvironmentHttpUrl(path);
+
+  const prepared =
+    input.options.prepared !== undefined
+      ? input.options.prepared
+      : input.options.environmentId
+        ? readPreparedConnection(input.options.environmentId)
+        : null;
+  if (prepared !== null) {
+    const effect = sendPreparedProxyRequest({
+      prepared,
+      method: input.method,
+      path: input.path,
+      ...(input.body !== undefined ? { body: input.body } : {}),
+      timeoutMs: input.timeoutMs,
+    });
+
+    const withSend = input.options.send
+      ? effect.pipe(Effect.provide(layerRemoteHttpClient(input.options.send)))
+      : effect;
+
+    let outcome: ProxyEffectOutcome;
+    try {
+      if (input.options.environmentLayer) {
+        const provided = effect.pipe(
+          Effect.provide(
+            Layer.merge(
+              layerRemoteHttpClient(input.options.send ?? globalThis.fetch),
+              input.options.environmentLayer,
+            ),
+          ),
+        );
+        outcome = await Effect.runPromise(provided);
+      } else if (input.options.send && prepared.httpAuthorization?._tag !== "Dpop") {
+        outcome = await Effect.runPromise(
+          effect.pipe(Effect.provide(layerRemoteHttpClient(input.options.send))),
+        );
+      } else {
+        outcome = await Effect.runPromise(
+          AtomRegistry.getResult(appAtomRegistry, connectionAtomRuntime).pipe(
+            Effect.flatMap((context) => Effect.provide(withSend, context)),
+          ),
+        );
+      }
+    } catch (error) {
+      throw error instanceof LinearFailure ? error : new LinearFailure("request");
+    }
+
+    if (outcome._tag === "error") {
+      throw new LinearFailure(outcome.reason);
+    }
+    return outcome.response;
+  }
+
+  const url = resolvePrimaryEnvironmentHttpUrl(input.path);
   if (typeof window !== "undefined" && window.desktopBridge !== undefined) {
     const bearer = await readDesktopPrimaryBearerToken();
-    return {
-      url,
-      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
-      credentials: "omit",
-    };
+    return sendRaw(url, bearer ? { Authorization: `Bearer ${bearer}` } : {}, "omit");
   }
-  return { url, headers: {}, credentials: "include" };
+  return sendRaw(url, {}, "include");
 }
 
 /**
@@ -213,58 +396,42 @@ async function resolveProxyRequest(
  * `/api/halo/linear/graphql` proxy so Linear API keys stay in `ServerSecretStore`.
  */
 export function haloLinearClient(options: HaloLinearClientOptions = {}) {
-  const send = options.send ?? globalThis.fetch;
-
   async function status(): Promise<{ readonly connected: boolean }> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
     try {
-      const target = await resolveProxyRequest(
-        options.environmentId,
-        HALO_LINEAR_STATUS_PATH,
-        options.statusUrl,
-      );
-      const response = await send(target.url, {
+      const response = await sendProxyRequest({
+        options,
         method: "GET",
-        headers: target.headers,
-        credentials: target.credentials,
-        signal: controller.signal,
+        path: HALO_LINEAR_STATUS_PATH,
+        explicitUrl: options.statusUrl,
+        timeoutMs: 15_000,
       });
       if (response.status === 401 || response.status === 403) throw new LinearFailure("access");
       if (!response.ok) throw new LinearFailure("request");
-      const payload: unknown = await response.json();
+      const payload: unknown = JSON.parse(response.text);
       return Schema.decodeUnknownSync(statusPayload)(payload);
     } catch (error) {
       throw error instanceof LinearFailure ? error : new LinearFailure("request");
-    } finally {
-      clearTimeout(timer);
     }
   }
 
   async function request<T>(query: string, variables: object, schema: Schema.Codec<T>) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25_000);
     try {
-      const target = await resolveProxyRequest(
-        options.environmentId,
-        HALO_LINEAR_GRAPHQL_PATH,
-        options.graphqlUrl,
-      );
-      const response = await send(target.url, {
+      const response = await sendProxyRequest({
+        options,
         method: "POST",
-        headers: { "Content-Type": "application/json", ...target.headers },
-        credentials: target.credentials,
+        path: HALO_LINEAR_GRAPHQL_PATH,
+        explicitUrl: options.graphqlUrl,
         body: JSON.stringify({
           query,
           variables,
           ...(options.accountId ? { accountId: options.accountId } : {}),
         }),
-        signal: controller.signal,
+        timeoutMs: 25_000,
       });
       if (response.status === 404) throw new LinearFailure("disconnected");
       if (response.status === 401 || response.status === 403) throw new LinearFailure("access");
       if (response.status === 429) throw new LinearFailure("rate");
-      const payload: unknown = await response.json();
+      const payload: unknown = JSON.parse(response.text);
       const { data, errors } = decodeEnvelope(payload);
       if (!response.ok || errors?.length) {
         const code = errors?.[0]?.extensions?.code;
@@ -279,8 +446,6 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
       return Schema.decodeUnknownSync(schema)(data);
     } catch (error) {
       throw error instanceof LinearFailure ? error : new LinearFailure("request");
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -355,17 +520,19 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
     create: (input: object) => write(operations.create, { input }),
     async update(original: LinearDetail, input: object) {
       const current = await getDetail(original.id);
+      const currentLabels = [...current.labelIds].toSorted();
+      const originalLabels = [...original.labelIds].toSorted();
       if (
         current.updatedAt !== original.updatedAt &&
         (current.title !== original.title ||
-          current.description !== original.description ||
+          (current.description ?? "") !== (original.description ?? "") ||
           current.state.id !== original.state.id ||
           current.project?.id !== original.project?.id ||
           current.priority !== original.priority ||
           current.assignee?.id !== original.assignee?.id ||
           current.dueDate !== original.dueDate ||
           current.archivedAt !== original.archivedAt ||
-          JSON.stringify(current.labelIds) !== JSON.stringify(original.labelIds))
+          JSON.stringify(currentLabels) !== JSON.stringify(originalLabels))
       ) {
         throw new LinearFailure("conflict");
       }

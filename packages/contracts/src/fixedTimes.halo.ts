@@ -2,11 +2,51 @@ import type {
   ScheduledTaskFixedTimeSchedule,
   ScheduledTaskFixedTimesSchedule,
   ScheduledTaskSchedule,
+  ScheduledTaskUpsertSchedule,
 } from "./scheduledTask.ts";
 
 const TIME_OF_DAY_PATTERN = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
+/** All distinct HH:MM wall-clock minutes in a 24-hour day (00:00..23:59). */
+export const MAX_FIXED_TIMES_OF_DAY = 24 * 60;
+
 export type FixedTimeSchedule = ScheduledTaskFixedTimeSchedule | ScheduledTaskFixedTimesSchedule;
+
+export type FixedTimesSupportState = "supported" | "unsupported" | "unknown";
+
+export type FixedTimesSaveGuard = "allow" | "block_unknown" | "reject_unsupported";
+
+/**
+ * Distinguishes unknown/loading/error/disconnected environments from environments
+ * that have explicitly loaded without advertising `supportsFixedTimes`.
+ */
+export function resolveFixedTimesSupport(input: {
+  readonly connected?: boolean;
+  readonly loaded: boolean;
+  readonly error?: unknown;
+  readonly supportsFixedTimes: boolean | undefined;
+}): FixedTimesSupportState {
+  if (input.connected === false || !input.loaded || input.error != null) {
+    return "unknown";
+  }
+  return input.supportsFixedTimes === true ? "supported" : "unsupported";
+}
+
+/**
+ * Decides whether saving `schedule` can proceed given the environment's fixed-times support.
+ * - `allow`: single-time or non-fixed_times schedule, or fixed_times on a supported server.
+ * - `block_unknown`: fixed_times while capability is loading/disconnected/errored (no false alert).
+ * - `reject_unsupported`: fixed_times on a server that explicitly loaded without support.
+ */
+export function evaluateFixedTimesSaveGuard(
+  schedule: Pick<ScheduledTaskUpsertSchedule, "type"> | null,
+  support: FixedTimesSupportState,
+): FixedTimesSaveGuard {
+  if (schedule?.type !== "fixed_times") return "allow";
+  if (support === "supported") return "allow";
+  if (support === "unsupported") return "reject_unsupported";
+  return "block_unknown";
+}
 
 function parseFixedTimeOfDay(
   value: string,
@@ -25,12 +65,12 @@ export function normalizeFixedTimeOfDay(value: string): string | null {
 
 /**
  * Validates every entry, pads to HH:MM, deduplicates, and sorts chronologically.
- * Returns null when the list is empty or contains any invalid entry.
+ * Returns null when the list is empty, exceeds 1440 raw entries, or contains any invalid entry.
  */
 export function normalizeFixedTimesOfDay(
   values: ReadonlyArray<string>,
 ): ReadonlyArray<string> | null {
-  if (values.length === 0) return null;
+  if (values.length === 0 || values.length > MAX_FIXED_TIMES_OF_DAY) return null;
   const unique = new Set<string>();
   for (const raw of values) {
     const normalized = normalizeFixedTimeOfDay(raw);
@@ -38,6 +78,12 @@ export function normalizeFixedTimesOfDay(
     unique.add(normalized);
   }
   return Array.from(unique).sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/** True when the given raw times are valid and resolve to at least two distinct HH:MM slots. */
+export function hasMultipleDistinctFixedTimes(values: ReadonlyArray<string>): boolean {
+  const normalized = normalizeFixedTimesOfDay(values);
+  return normalized !== null && normalized.length > 1;
 }
 
 /**
@@ -203,6 +249,12 @@ export function suggestNextFixedTime(existingTimes: ReadonlyArray<string>): stri
   }
   for (let minuteOffset = 1; minuteOffset < 60; minuteOffset += 1) {
     const candidate = `${pad(base.hour)}:${pad((base.minute + minuteOffset) % 60)}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  const startMinute = base.hour * 60 + base.minute;
+  for (let offset = 1; offset < MAX_FIXED_TIMES_OF_DAY; offset += 1) {
+    const total = (startMinute + offset) % MAX_FIXED_TIMES_OF_DAY;
+    const candidate = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
     if (!used.has(candidate)) return candidate;
   }
   return "12:00";

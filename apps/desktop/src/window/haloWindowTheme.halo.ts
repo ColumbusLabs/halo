@@ -218,3 +218,29 @@ export function persistHaloWindowTheme(input: {
   liveWindowTheme = persisted;
   return persisted;
 }
+
+/**
+ * Updates the persisted theme source from upstream `setTheme` IPC without overwriting a saved
+ * custom canvas color that still matches the resolved light/dark polarity.
+ */
+export function persistHaloWindowThemeSource(input: {
+  readonly stateDir: string;
+  readonly themeSource: DesktopTheme;
+  readonly shouldUseDarkColors: boolean;
+}): HaloWindowThemeState {
+  const effectiveDark =
+    input.themeSource === "system" ? input.shouldUseDarkColors : input.themeSource === "dark";
+  const existing = liveWindowTheme ?? readPersistedHaloWindowTheme(input.stateDir);
+  const existingColor =
+    existing !== null ? normalizeHaloWindowBackgroundColor(existing.backgroundColor) : null;
+  const backgroundColor =
+    existingColor !== null && isHexColorDark(existingColor) === effectiveDark
+      ? existingColor
+      : defaultHaloWindowBackgroundColor(effectiveDark);
+  const persisted = writePersistedHaloWindowTheme(input.stateDir, {
+    themeSource: input.themeSource,
+    backgroundColor,
+  });
+  liveWindowTheme = persisted;
+  return persisted;
+}

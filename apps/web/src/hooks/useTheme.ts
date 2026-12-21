@@ -6,11 +6,14 @@ import { useSyncExternalStore } from "react";
 import {
   applyThemePalette,
   CUSTOM_THEMES_STORAGE_KEY,
+  getThemeDefinition,
+  HALO_CHARCOAL_THEME,
   invalidateCustomThemes,
   canonicalThemePreference,
   isKnownThemePreference,
   getThemePreferenceMode,
   getThemePreviewAppearance,
+  normalizeThemeHalvesForBase,
   parseThemeHalves,
   resolveDesktopTheme,
   resolveThemeAppearance,
@@ -56,7 +59,7 @@ const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
 };
 
 export function readThemeHalves(): ThemeHalves | null {
-  return readStoredThemeHalves();
+  return normalizeThemeHalvesForBase(getStored(), readStoredThemeHalves());
 }
 
 /** Capture before setTheme clears the mix; unresolved published ids may still be valid. */
@@ -379,6 +382,7 @@ function syncDesktopTheme(
         }
       });
     }
+    return;
   }
   const bridge = window.desktopBridge;
   if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === desktopTheme) {
@@ -435,7 +439,7 @@ function readSnapshot({
   const appearanceMode = readAppearanceModePreference(theme, onReadFailure);
   const followSystem = appearanceMode === "system";
   const systemDark = followSystem ? getSystemDark() : false;
-  const themeHalves = readStoredThemeHalves(onReadFailure);
+  const themeHalves = normalizeThemeHalvesForBase(theme, readStoredThemeHalves(onReadFailure));
 
   const resolvedTheme = resolveThemeAppearance(
     theme,
@@ -550,8 +554,9 @@ export function setTheme(next: Theme): boolean {
     // A whole theme replaces the mix; retain it to restore on a failed preference write.
     const previousHalvesRaw = window.localStorage.getItem(THEME_HALVES_STORAGE_KEY);
     window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+    const canonical = canonicalThemePreference(next);
     try {
-      writeThemePreference(next);
+      writeThemePreference(canonical);
     } catch (cause) {
       if (previousHalvesRaw !== null) {
         try {
@@ -613,8 +618,14 @@ function setThemeHalf(appearance: ThemeAppearance, themeId: string | null): bool
   try {
     const current = readStoredThemeHalvesRaw();
     const next: { light?: string; dark?: string } = { ...current };
-    if (themeId === null) delete next[appearance];
-    else next[appearance] = themeId;
+    const normalizedId =
+      themeId === HALO_CHARCOAL_THEME.id
+        ? getThemeDefinition(getStored()) !== null
+          ? appearance
+          : null
+        : themeId;
+    if (normalizedId === null) delete next[appearance];
+    else next[appearance] = normalizedId;
     if (next.light === undefined && next.dark === undefined) {
       window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
     } else {

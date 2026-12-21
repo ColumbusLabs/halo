@@ -49,7 +49,8 @@ class T3SecretInputModule : Module() {
         view.input.imeOptions =
           if (value == "next") EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE
       }
-      Events("onChangeText", "onSubmit")
+      // Not "onFocus"/"onBlur": React Native reserves topFocus/topBlur as bubbling view events.
+      Events("onChangeText", "onSubmit", "onInputFocus", "onInputBlur")
 
       AsyncFunction("focus") { view: T3SecretInputView -> view.focusInput() }
     }
@@ -72,6 +73,8 @@ class T3SecretInputView(context: Context, appContext: AppContext) : ExpoView(con
   }
   private val onChangeText by EventDispatcher()
   private val onSubmit by EventDispatcher()
+  private val onInputFocus by EventDispatcher()
+  private val onInputBlur by EventDispatcher()
   private var applyingValue = false
 
   // Values sent to JS that its state has not echoed back yet. An echo of an older value would
@@ -111,6 +114,13 @@ class T3SecretInputView(context: Context, appContext: AppContext) : ExpoView(con
         }
       }
     )
+    input.setOnFocusChangeListener { _, hasFocus ->
+      if (hasFocus) {
+        onInputFocus(emptyMap<String, Any>())
+      } else {
+        onInputBlur(emptyMap<String, Any>())
+      }
+    }
     input.setOnEditorActionListener { _, actionId, event ->
       // Next is submitted too: JS moves focus to the following field.
       if (
