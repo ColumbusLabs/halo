@@ -6,6 +6,7 @@ import { EllipsisIcon, XIcon } from "lucide-react";
 import { use, type ReactNode } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
+import type { TextDirection } from "~/textDirection";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
@@ -152,6 +153,7 @@ function HaloLiveElapsedTimer({ startedAt }: { readonly startedAt: string }) {
 /** Unified live working row with 4-dot morphing indicator, tinted label (no shimmer), timer, and quiet streaming mode. */
 export function HaloLiveTurnRow({
   label,
+  dir,
   iconNode,
   failed = false,
   active = false,
@@ -161,6 +163,8 @@ export function HaloLiveTurnRow({
   hidden = false,
 }: {
   readonly label: ReactNode;
+  /** The direction of a label the agent wrote. */
+  readonly dir?: TextDirection | undefined;
   readonly iconNode?: ReactNode;
   readonly failed?: boolean;
   readonly active?: boolean;
@@ -222,6 +226,7 @@ export function HaloLiveTurnRow({
                 failed && "text-destructive-foreground",
               )}
               style={labelStyle}
+              dir={dir}
             >
               {label}
             </span>

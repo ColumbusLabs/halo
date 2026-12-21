@@ -38,6 +38,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import {
   TimelineRowCtx,
@@ -63,7 +64,11 @@ import {
   ReasoningTraceContent,
   SimpleWorkEntryRow,
 } from "./TimelineWorkEntryRow";
-import { sliceThoughtPreviewSource, thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
+import {
+  sliceThoughtPreviewSource,
+  thoughtPreviewDirection,
+  thoughtPreviewMarkdown,
+} from "./TimelineWorkEntryRow.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
 import { useMcpServerIcon } from "./McpServerIconsContext";
 
@@ -513,14 +518,15 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = ctx.pendingApprovals.size === 0;
+  const label =
+    (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
+    row.label ??
+    liveAnswerPreview ??
+    gt`Thinking`;
   const activity = (
     <HaloLiveTurnRow
-      label={
-        (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
-        row.label ??
-        liveAnswerPreview ??
-        gt`Thinking`
-      }
+      label={label}
+      dir={textDirection(label)}
       iconNode={
         providerStarting === null ? undefined : (
           <ProviderStartingIcon
@@ -580,6 +586,10 @@ export function LiveWorkEntryTimelineRow({
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
   const distilledLabel =
     row.active && !failed ? (haloFriendlyToolPhrase(row.entry, true, m) ?? label) : label;
+  const thoughtPreview =
+    !thoughtIsStatus && row.entry.itemType === "reasoning"
+      ? sliceThoughtPreviewSource(row.entry.detail ?? label)
+      : null;
 
   return (
     <button
@@ -612,7 +622,7 @@ export function LiveWorkEntryTimelineRow({
             </HaloLiveThoughtIcon>
           }
           label={
-            <span className="line-clamp-4">
+            <span className="line-clamp-4 w-fit text-start" dir={textDirection(thoughtLine)}>
               <ChatMarkdown
                 inline
                 text={escapeAsterisksOutsideMath(thoughtLine)}
@@ -633,10 +643,10 @@ export function LiveWorkEntryTimelineRow({
             ) : (
               gt`Thought`
             )
-          ) : row.entry.itemType === "reasoning" ? (
+          ) : thoughtPreview !== null ? (
             <ChatMarkdown
               inline
-              text={sliceThoughtPreviewSource(row.entry.detail ?? label)}
+              text={thoughtPreview}
               cwd={ctx.markdownCwd}
               parseRawHtml={false}
               extensions={
@@ -651,6 +661,7 @@ export function LiveWorkEntryTimelineRow({
             distilledLabel
           )
         }
+        dir={thoughtPreview === null ? undefined : thoughtPreviewDirection(thoughtPreview)}
         failed={failed}
         active={row.active}
         workingSince={row.createdAt}
