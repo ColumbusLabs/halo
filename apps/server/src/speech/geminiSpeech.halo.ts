@@ -13,7 +13,7 @@ export const GEMINI_MODEL_URL = `https://generativelanguage.googleapis.com/v1bet
 // under 19 MB, as on the phone. 16 kHz mono 16-bit WAV reaches that after about seven minutes.
 export const MAX_GEMINI_WAV_BYTES = Math.floor(19_000_000 / 4) * 3;
 
-export const geminiAudioTooLarge = (wav: ArrayBuffer) => wav.byteLength > MAX_GEMINI_WAV_BYTES;
+export const geminiAudioTooLarge = (audio: Uint8Array) => audio.byteLength > MAX_GEMINI_WAV_BYTES;
 
 export const authorizeGemini = (key: string) => HttpClientRequest.setHeader("x-goog-api-key", key);
 
@@ -56,12 +56,24 @@ const GEMINI_LANGUAGE_CODES: Readonly<Record<string, ReadonlyArray<string>>> = {
   zh: ["cmn-Hans-CN"],
 };
 
-export function geminiAudioBody(wav: ArrayBuffer, language = "auto", smart = false) {
+export function geminiAudioBody(
+  audio: Uint8Array,
+  language = "auto",
+  smart = false,
+  // An original phone recording arrives as M4A, which Gemini reads as the phone sends it.
+  mimeType: "audio/wav" | "audio/m4a" = "audio/wav",
+) {
   return HttpClientRequest.bodyJsonUnsafe({
     model: GEMINI_TRANSCRIBE_MODEL,
     // Keep the recording and transcript out of Google's stored interactions.
     store: false,
-    input: [{ type: "audio", data: Buffer.from(wav).toString("base64"), mime_type: "audio/wav" }],
+    input: [
+      {
+        type: "audio",
+        data: Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength).toString("base64"),
+        mime_type: mimeType,
+      },
+    ],
     generation_config: {
       transcription_config: {
         language_codes: GEMINI_LANGUAGE_CODES[language] ?? [],

@@ -32,7 +32,7 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import type { MessageResolver } from "../../i18n/messages";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { relativeTime } from "../../lib/time";
+import { formatRelativeTimeSentence, updatedAgo } from "@t3tools/client-runtime/relative-time";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
@@ -303,7 +303,6 @@ function ProviderCard(props: {
   readonly now: number;
   readonly children: ReactNode;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const { checkedAt, now } = props;
   return (
@@ -315,7 +314,7 @@ function ProviderCard(props: {
         </Text>
         {Number.isFinite(checkedAt) && checkedAt <= now + QUOTA_CLOCK_SKEW_MS ? (
           <Text className="text-xs text-foreground-tertiary">
-            {gt`Updated ${{ time: relativeTime(new Date(checkedAt).toISOString(), now, m) }} ago`}
+            {formatRelativeTimeSentence(new Date(checkedAt).toISOString(), updatedAgo, m, now)}
           </Text>
         ) : null}
       </View>

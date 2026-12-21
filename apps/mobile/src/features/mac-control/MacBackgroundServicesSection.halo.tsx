@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
@@ -22,10 +22,10 @@ export function MacBackgroundServicesSection(props: { readonly services: HaloMac
       ? gt`Stopped`
       : pushWatcher.lastSynchronizedAt !== null
         ? gt`Running · synced ${{
-            time: relativeTime(
+            time: formatCompactRelativeTime(
               new Date(pushWatcher.lastSynchronizedAt).toISOString(),
-              now,
               messages,
+              now,
             ),
           }}`
         : gt`Running`;

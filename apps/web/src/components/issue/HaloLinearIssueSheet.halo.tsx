@@ -17,7 +17,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { ensureLocalApi } from "~/localApi";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -768,7 +768,7 @@ function IssueForm({
                         {c.user?.name ?? LINEAR_NAME}
                       </span>
                       <span>·</span>
-                      <span>{formatRelativeTimeLabel(c.createdAt, undefined, resolveNow)}</span>
+                      <span>{formatRelativeTimeLabel(c.createdAt, resolveNow)}</span>
                     </div>
                     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
                       {c.body}

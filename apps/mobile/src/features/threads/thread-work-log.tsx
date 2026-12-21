@@ -1303,9 +1303,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     ? getQuestionAnswerHistory(answer, userInputRequestQuestions(row.projectedItem.item), messages)
     : null;
   const answerPreview = history?.preview;
-  const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
   const displayText =
     readTitle ?? delegatedTask?.label ?? workEntryRowLabel(workEntry, expanded, messages);
+  const expandedRetry = expanded && notice.type === "error" && notice.retry !== undefined;
+  const accessiblePreview = [previewText, expandedRetry ? displayText : answerPreview]
+    .filter(Boolean)
+    .join(": ");
   const commandNotice =
     notice.type === "notification" && notice.summary === displayText
       ? commandNotificationLabel(notice)
@@ -1465,7 +1468,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             </Text>
           </View>
         ) : (
-          <WorkLogLabel tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}>
+          <WorkLogLabel
+            tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
+            wrap={expandedRetry}
+          >
             {displayText}
           </WorkLogLabel>
         )}
