@@ -136,7 +136,7 @@ export function HaloThreadUsageCard({
     <div
       data-thread-details-block
       data-halo-thread-usage
-      className="border-border/65 [div:has([data-thread-details-block]:not(:empty))~&]:border-t"
+      className="border-border/65 [div:has([data-thread-details-block]>*)~&]:border-t"
     >
       <AnimatedHeight>
         <div className="flex flex-col gap-1.5">
