@@ -144,9 +144,9 @@ describe("native streaming prefix continuity", () => {
       "<details><summary>Context</summary>\n\n[base]: https://base.example\n\n</details>\n\n";
     const fragments = [
       { text: "See [base] and [docs].\n", streaming: true },
-      { text: "See [base] and [docs].\n[docs]: https://ex", streaming: true },
-      { text: "See [base] and [docs].\n[docs]: https://example.com/guide", streaming: true },
-      { text: "See [base] and [docs].\n[docs]: https://example.com/guide", streaming: false },
+      { text: "See [base] and [docs].\n\n[docs]: https://ex", streaming: true },
+      { text: "See [base] and [docs].\n\n[docs]: https://example.com/guide", streaming: true },
+      { text: "See [base] and [docs].\n\n[docs]: https://example.com/guide", streaming: false },
     ];
     const outputs = fragments.map((step) =>
       nativeStreamingString(step.text, `${prefix}${step.text}`, step.streaming, true),
@@ -155,7 +155,7 @@ describe("native streaming prefix continuity", () => {
       expect(outputs[index]!.startsWith(outputs[index - 1]!)).toBe(true);
     }
     expect(outputs.at(-1)).toBe(
-      "[base]: https://base.example\n\nSee [base] and [docs].\n[docs]: https://example.com/guide",
+      "[base]: https://base.example\n\nSee [base] and [docs].\n\n[docs]: https://example.com/guide",
     );
   });
 });

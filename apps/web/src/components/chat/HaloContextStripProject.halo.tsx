@@ -38,7 +38,7 @@ export function HaloWorkspaceMenu({
       <MenuPopup side="top" align="start" className="max-w-80" {...floating}>
         <MenuGroup>
           <MenuGroupLabel className="whitespace-normal break-all">
-            {path ?? explanation}
+            {path ? <bdi dir="ltr">{path}</bdi> : explanation}
           </MenuGroupLabel>
           {path ? (
             <MenuItem onClick={() => copyToClipboard(formatFilePathForClipboard(path))}>

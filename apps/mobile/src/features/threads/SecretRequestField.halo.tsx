@@ -1,16 +1,17 @@
 import { ClipboardPasteButton, getStringAsync, isPasteButtonAvailable } from "expo-clipboard";
 import { useGT } from "gt-react-native";
-import { useCallback, useEffect, useId, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { Keyboard, View } from "react-native";
 
 import { Button } from "../../components/ui/Button";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import type { SecretTextInputProps } from "../../components/ui/SecretTextInput.types";
 
-import { trackSecretKeyboard, pasteSecretText } from "./secretFieldEvents.halo";
-
-export type SecretFieldFocus = { id: string; keyboardShown: boolean } | null;
-export type SetSecretFieldFocus = Dispatch<SetStateAction<SecretFieldFocus>>;
+import {
+  pasteSecretText,
+  type SetSecretFieldFocus,
+  trackSecretKeyboard,
+} from "./secretFieldEvents.halo";
 
 export function SecretRequestField({
   setFocus,

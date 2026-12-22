@@ -1,4 +1,7 @@
-import type { SetSecretFieldFocus } from "./SecretRequestField.halo";
+import type { Dispatch, SetStateAction } from "react";
+
+export type SecretFieldFocus = { id: string; keyboardShown: boolean } | null;
+export type SetSecretFieldFocus = Dispatch<SetStateAction<SecretFieldFocus>>;
 
 interface FieldKeyboard {
   isVisible(): boolean;

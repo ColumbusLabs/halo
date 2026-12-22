@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type {
   SecretFieldFocus,
   SetSecretFieldFocus,
-} from "../../features/threads/SecretRequestField.halo";
+} from "../../features/threads/secretFieldEvents.halo";
 import { trackSecretKeyboard } from "../../features/threads/secretFieldEvents.halo";
 
 function keyboardFixture() {

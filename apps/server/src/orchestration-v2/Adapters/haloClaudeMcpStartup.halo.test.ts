@@ -26,12 +26,15 @@ const openWithRegistration = Effect.fnUntraced(function* (registration: {
   readonly errors: Record<string, string>;
   readonly error_codes?: Record<string, string>;
   readonly reconnect?: () => Promise<void>;
+  readonly retryMcpInBackground?: (name: string) => boolean;
 }) {
   const reconnects: Array<string> = [];
+  let environment: ClaudeSdk.Options["env"];
   const layer = ClaudeAdapter.makeLayerQueryRunner({
-    query: () =>
-      ({
-        initializationResult: async () => ({}),
+    query: ({ options }) => {
+      environment = options?.env;
+      return {
+        initializationResult: async () => ({ mcp_servers_applied: true }),
         setMcpServers: async () => ({
           added: [],
           removed: [],
@@ -44,7 +47,8 @@ const openWithRegistration = Effect.fnUntraced(function* (registration: {
         },
         close: () => {},
         [Symbol.asyncDispose]: async () => {},
-      }) as unknown as ClaudeSdk.Query,
+      } as unknown as ClaudeSdk.Query;
+    },
   }).pipe(
     Layer.provide(PortScanner.layerTest),
     Layer.provide(Layer.succeed(ProviderEventLoggers, { native: undefined, canonical: undefined })),
@@ -54,33 +58,46 @@ const openWithRegistration = Effect.fnUntraced(function* (registration: {
   const session = yield* runner.open({
     threadId: ThreadId.make("thread-halo-mcp-startup"),
     providerSessionId: ProviderSessionId.make("session-halo-mcp-startup"),
+    ...(registration.retryMcpInBackground && {
+      retryMcpInBackground: registration.retryMcpInBackground,
+    }),
     options: {
       sessionId: "11111111-1111-4111-8111-111111111111",
       model: "claude-sonnet-4-6",
       tools: [],
       permissionMode: "default",
+      env: { PATH: "/bin" },
       mcpServers: { blender: BLENDER, "t3-code": T3 },
     },
   });
   yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
-  return { unavailable: session.unavailableMcpServers, reconnects };
+  return { unavailable: session.unavailableMcpServers, reconnects, environment };
 });
 
 describe("Halo Claude MCP startup", () => {
   it("shortens the connect limit only for user servers without their own MCP_TIMEOUT", () => {
-    const environment = { PATH: "/bin" };
+    const options: { env: NodeJS.ProcessEnv } = { env: { PATH: "/bin" } };
     assert.deepEqual(
-      withHaloMcpConnectTimeout(environment, { blender: BLENDER, "t3-code": T3 }, "t3-code"),
-      { PATH: "/bin", MCP_TIMEOUT: "8000" },
+      withHaloMcpConnectTimeout(options, { blender: BLENDER, "t3-code": T3 }, "t3-code"),
+      { env: { PATH: "/bin", MCP_TIMEOUT: "8000" } },
     );
-    assert.strictEqual(
-      withHaloMcpConnectTimeout(environment, { "t3-code": T3 }, "t3-code"),
-      environment,
-    );
-    assert.strictEqual(withHaloMcpConnectTimeout(environment, undefined, "t3-code"), environment);
-    const chosen = { MCP_TIMEOUT: "60000" };
+    assert.strictEqual(withHaloMcpConnectTimeout(options, { "t3-code": T3 }, "t3-code"), options);
+    assert.strictEqual(withHaloMcpConnectTimeout(options, undefined, "t3-code"), options);
+    const chosen = { env: { MCP_TIMEOUT: "60000" } };
     assert.strictEqual(withHaloMcpConnectTimeout(chosen, { blender: BLENDER }, "t3-code"), chosen);
   });
+
+  it.effect("caps servers the first turn waits for, not ones retried in the background", () =>
+    Effect.gen(function* () {
+      const held = yield* openWithRegistration({ errors: {} });
+      assert.equal(held.environment?.MCP_TIMEOUT, "8000");
+      const background = yield* openWithRegistration({
+        errors: {},
+        retryMcpInBackground: (name) => name === "blender",
+      });
+      assert.isUndefined(background.environment?.MCP_TIMEOUT);
+    }),
+  );
 
   it.effect("opens the session naming a server that timed out", () =>
     Effect.gen(function* () {
