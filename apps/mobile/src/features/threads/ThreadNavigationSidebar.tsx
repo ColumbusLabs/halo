@@ -128,6 +128,7 @@ import {
   type HaloSidebarRenderInfo,
   type HaloThreadNavigationSidebarProps,
 } from "./ThreadNavigationSidebar.halo";
+import { useHaloChatListOnScreen } from "./haloChatListOnScreen.halo";
 import { useThreadListSelection } from "./ThreadListSelectionBar";
 
 export type SidebarListItem =
@@ -162,8 +163,9 @@ interface ThreadNavigationSidebarProps extends HaloThreadNavigationSidebarProps 
 }
 
 export function ThreadNavigationSidebar(props: ThreadNavigationSidebarProps) {
+  const onScreen = useHaloChatListOnScreen(props.visible);
   return (
-    <ThreadPrDemandProvider visible={props.visible}>
+    <ThreadPrDemandProvider visible={onScreen}>
       <HaloThreadNavigationSidebarColumn {...props}>
         <ThreadNavigationSidebarPane {...props} />
       </HaloThreadNavigationSidebarColumn>
@@ -188,7 +190,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const workspace = useWorkspaceTabControls();
   const listRef = useRef<LegendListRef>(null);
   const projects = useProjects();
-  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const tabActive = useHaloChatListOnScreen(use(NativeWorkspaceTabActivityContext)?.active ?? true);
   const searching = props.searchQuery.trim().length > 0;
   // The workspace keeps a hidden sidebar mounted. Search results read live rows, so the held
   // list is off screen and catches up meanwhile.

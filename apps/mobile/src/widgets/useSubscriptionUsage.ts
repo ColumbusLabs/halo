@@ -24,7 +24,7 @@ const shellSettledAtom = Atom.family((environmentId: EnvironmentId) =>
  * Connected environments whose thread list has loaded. A refresh re-probes every provider on
  * the host, so on a cold start it waits until it cannot compete with the thread list.
  */
-const refreshableEnvironmentsAtom = Atom.make((get) =>
+export const refreshableEnvironmentsAtom = Atom.make((get) =>
   [...get(environmentPresentations.presentationsAtom)]
     .filter(
       ([environmentId, presentation]) =>

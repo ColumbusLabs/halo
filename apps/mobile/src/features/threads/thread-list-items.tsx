@@ -175,6 +175,7 @@ import {
 } from "./thread-list-v2-items.halo";
 import { shouldFadeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
+import { threadPressPreload } from "./threadPressPreload.halo";
 import {
   ThreadHostPressureIcon,
   showThreadHostPressureNote,
@@ -2606,8 +2607,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const rowPress = (close: () => void) => ({
     onPressIn: (event: GestureResponderEvent) => {
       if (primaryAction === null) pressStartX.current = event.nativeEvent.pageX;
-      if (!selectionMode) preloadThread();
+      if (!selectionMode) threadPressPreload.start(event.nativeEvent, preloadThread);
     },
+    onTouchMove: (event: GestureResponderEvent) => threadPressPreload.move(event.nativeEvent),
+    onTouchEnd: threadPressPreload.cancel,
+    onTouchCancel: threadPressPreload.cancel,
     onPress: (event: GestureResponderEvent) => {
       if (
         primaryAction === null &&

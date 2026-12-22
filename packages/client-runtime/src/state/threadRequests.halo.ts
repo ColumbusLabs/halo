@@ -17,6 +17,21 @@ export function isGenericCommandApprovalDetail(detail: string | null | undefined
   return trimmed.length === 0 || GENERIC_COMMAND_APPROVAL_DETAILS.has(trimmed.toLowerCase());
 }
 
+/** Whether a turn item could name what a pending command approval asks to run. */
+export function mayNamePendingCommand(
+  item: ThreadStructureTurnItem,
+  pendingRequests: ReadonlyArray<Pick<OrchestrationV2RuntimeRequest, "kind" | "providerTurnId">>,
+): boolean {
+  return (
+    item.type === "command_execution" &&
+    pendingRequests.some(
+      (request) =>
+        request.kind === "command" &&
+        (request.providerTurnId === null || request.providerTurnId === item.providerTurnId),
+    )
+  );
+}
+
 /**
  * Upstream ACP servers can emit `"Ran command"` as `approval_request.prompt` when an agent
  * passes `CommandLine` instead of `command`. Recover the command from the sibling

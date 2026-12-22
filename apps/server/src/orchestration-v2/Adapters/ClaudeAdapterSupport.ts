@@ -243,7 +243,7 @@ export interface ClaudeAgentSdkQuerySession {
   readonly close: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   /** Completes once the CLI process has exited, after its last transcript write. */
   readonly exited?: Effect.Effect<void>;
-  /** User MCP servers left out after Claude never finished registering them. */
+  /** User MCP servers Claude started without because they did not connect or register in time. */
   readonly unavailableMcpServers?: ReadonlyArray<string>;
 }
 

@@ -432,6 +432,10 @@
       "types": "./src/state/codexCloud.halo.ts",
       "default": "./src/state/codexCloud.halo.ts"
     },
+    "./state/revealStops": {
+      "types": "./src/state/revealStops.halo.ts",
+      "default": "./src/state/revealStops.halo.ts"
+    },
     "./state/peerLinks": {
       "types": "./src/state/peerLinks.ts",
       "default": "./src/state/peerLinks.ts"

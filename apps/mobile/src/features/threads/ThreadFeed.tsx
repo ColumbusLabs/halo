@@ -349,7 +349,7 @@ import {
   useHaloFreshReplyRows,
   useHaloInsetMetricsRefresh,
   useHaloJumpHighlight,
-  withHaloMarkdownStyles,
+  useHaloMarkdownStyles,
 } from "./ThreadFeed.halo";
 import {
   resolveCollapseDisclosureAnchor,
@@ -1422,7 +1422,8 @@ interface MarkdownStyleSets {
 }
 
 interface MarkdownStyleSet {
-  readonly nativeTextStyle: NativeMarkdownTextStyle;
+  // Halo's native style has no code background; useHaloMarkdownStyles strips upstream's.
+  readonly nativeTextStyle: NativeMarkdownTextStyle & { readonly codeBackgroundColor?: string };
 }
 
 const ARTIFACT_TEMPLATE_SYMBOL_BY_KIND: Record<
@@ -1805,7 +1806,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const regularFontFamily = fontFamilies.regular;
   const boldFontFamily = fontFamilies.bold;
 
-  return withHaloMarkdownStyles(theme, {
+  return {
     user: {
       nativeTextStyle: {
         color: markdownUserBodyColor,
@@ -1852,7 +1853,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
         monoFontFamily,
       },
     },
-  });
+  };
 }
 
 const selectShellTitle = (shell: { readonly title: string } | null) =>
@@ -4525,7 +4526,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const markdownStyles = useMarkdownStyles();
+  const markdownStyles = useHaloMarkdownStyles(useMarkdownStyles());
   const renderReasoning: RenderReasoning = (text, options) => (
     <AssistantMarkdownContent
       markdown={text}

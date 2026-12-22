@@ -11,10 +11,14 @@ import {
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ThreadStructureTurnItem } from "./models.ts";
+import { replaceProjectionArrayItem } from "./orchestrationV2Projection.ts";
+import { makePendingRequestsSelector } from "./threadDetail.ts";
 import { derivePendingThreadRequests } from "./threadRequests.ts";
+import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
 
 const at = DateTime.makeUnsafe("2026-12-07T21:45:00.000Z");
 const threadId = ThreadId.make("thread-1");
@@ -221,5 +225,62 @@ describe("Halo pending approval command detail resolution", () => {
     });
 
     expect(result.approvals[0]?.detail).toBe("Ran command");
+  });
+});
+
+// The selector reads only the runtime requests and turn items of the projection.
+function makeState(
+  runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>,
+  turnItems: ReadonlyArray<ThreadStructureTurnItem>,
+): EnvironmentThreadState {
+  return {
+    ...EMPTY_ENVIRONMENT_THREAD_STATE,
+    data: Option.some({ runtimeRequests, turnItems }),
+  } as unknown as EnvironmentThreadState;
+}
+
+describe("Halo pending approval selector", () => {
+  const requests = [makeCommandRequest()];
+  const approval = makeApprovalItem({ prompt: "Ran command" });
+
+  it("shows the command behind a generic prompt", () => {
+    const select = makePendingRequestsSelector();
+    const result = select(makeState(requests, [makeCommandItem(), approval]));
+
+    expect(result?.approvals[0]?.detail).toBe("git push origin main");
+  });
+
+  it("updates the detail when the command item's input arrives later", () => {
+    const select = makePendingRequestsSelector();
+    const items = [makeCommandItem({ input: "command" }), approval];
+    const before = select(makeState(requests, items));
+    expect(before?.approvals[0]?.detail).toBe("Ran command");
+
+    const replaced = replaceProjectionArrayItem(items, 0, makeCommandItem());
+    const after = select(makeState(requests, replaced));
+    expect(after?.approvals[0]?.detail).toBe("git push origin main");
+  });
+
+  it("does not use a command from another turn", () => {
+    const select = makePendingRequestsSelector();
+    const result = select(
+      makeState(requests, [makeCommandItem({ providerTurnId: turn2 }), approval]),
+    );
+
+    expect(result?.approvals[0]?.detail).toBe("Ran command");
+  });
+
+  it("keeps the same result when an unrelated item is replaced", () => {
+    const select = makePendingRequestsSelector();
+    const other = { id: TurnItemId.make("cmd-other"), providerTurnId: turn2 };
+    const items = [makeCommandItem(other), makeCommandItem(), approval];
+    const before = select(makeState(requests, items));
+
+    const replaced = replaceProjectionArrayItem(
+      items,
+      0,
+      makeCommandItem({ ...other, input: "ls" }),
+    );
+    expect(select(makeState(requests, replaced))).toBe(before);
   });
 });

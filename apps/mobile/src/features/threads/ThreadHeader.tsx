@@ -46,6 +46,7 @@ import {
   needsModelHeaderUsageRefresh,
   selectModelHeaderUsageWindow,
 } from "../usage/modelHeaderUsage";
+import { limitsRefreshReadyAtom } from "../usage/limitsRefreshReady.halo";
 import { refreshEnvironmentLimits } from "../usage/usageLimitsRefresh";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
@@ -92,6 +93,7 @@ export function ThreadHeader(props: {
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
   const environmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const isConnected = environmentRuntime?.connectionState === "connected";
+  const limitsRefreshReady = useAtomValue(limitsRefreshReadyAtom(environmentId));
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const hiddenUsageLimitWindows = AsyncResult.isSuccess(preferencesResult)
@@ -118,9 +120,9 @@ export function ThreadHeader(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches missing or expired usage limits when a thread opens so the header usage ring stays populated
   useEffect(() => {
-    if (!isConnected || refreshMinute === null || !props.gitControls.environmentId) return;
+    if (!limitsRefreshReady || refreshMinute === null || !props.gitControls.environmentId) return;
     void refreshEnvironmentLimits(registry, environmentId, { automatic: true });
-  }, [environmentId, isConnected, refreshMinute, props.gitControls.environmentId, registry]);
+  }, [environmentId, limitsRefreshReady, refreshMinute, props.gitControls.environmentId, registry]);
 
   const usageRing = (
     <ThreadHeaderUsageRing

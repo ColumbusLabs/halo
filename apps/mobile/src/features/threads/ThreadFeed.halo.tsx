@@ -16,6 +16,7 @@ import { cn } from "../../lib/cn";
 import type { deriveThreadWorkLogSizing } from "../../lib/layout";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { HaloRevealVisitContext } from "../../native/PacedEnrichedMarkdown.halo";
 import { useHaloRevealSettled } from "../../native/revealActivity.halo";
 import { nextHaloRevealVisitId } from "../../native/streamingReveal.halo";
@@ -189,10 +190,15 @@ function haloNativeTextStyle(
   return { ...rest, ...overrides };
 }
 
+type HaloMarkdownStyleSets = {
+  readonly user: HaloMarkdownStyleSet;
+  readonly assistant: HaloMarkdownStyleSet;
+};
+
 /** Halo quiets inline code in replies. */
-export function withHaloMarkdownStyles(
+function withHaloMarkdownStyles(
   theme: Readonly<Record<"--color-md-body" | "--color-thread-canvas", string>>,
-  styles: { readonly user: HaloMarkdownStyleSet; readonly assistant: HaloMarkdownStyleSet },
+  styles: HaloMarkdownStyleSets,
 ) {
   return {
     user: { nativeTextStyle: haloNativeTextStyle(styles.user.nativeTextStyle) },
@@ -206,6 +212,13 @@ export function withHaloMarkdownStyles(
       }),
     },
   };
+}
+
+// A separate hook because wrapping inside useMarkdownStyles makes React Compiler drop that
+// hook's cache.
+export function useHaloMarkdownStyles(styles: HaloMarkdownStyleSets) {
+  const theme = useUniwindTheme();
+  return withHaloMarkdownStyles(theme, styles);
 }
 
 function RunFoldWorking({

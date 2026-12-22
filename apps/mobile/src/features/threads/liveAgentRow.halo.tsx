@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -8,11 +7,13 @@ import { cn } from "../../lib/cn";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import type { OpenThread } from "../home/HostPressurePill";
+import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import {
   chatsNeedingAgentDetail,
   liveAgentRowsByParent,
   NO_LIVE_AGENTS,
   sameLiveAgentRows,
+  type DetailSubagents,
   type LiveAgentListItem,
 } from "./liveAgentRows.halo";
 import { modelAccentColor } from "./model-preset-switcher";
@@ -26,14 +27,19 @@ const NO_LIVE_AGENTS_ATOM = Atom.make(NO_LIVE_AGENTS);
 // shell cannot name opens its detail, the same read its Agents sheet makes, until they finish.
 const liveAgentRowsAtom = (() => {
   let previous = NO_LIVE_AGENTS;
+  // A chat's detail unloads while the covered list is unsubscribed. Its last agents hold until it
+  // reloads, so their rows don't vanish and come back.
+  let lastDetail: DetailSubagents = new Map();
   return Atom.make((get) => {
     const threads = get(environmentThreadShells.quietThreadShellsAtom);
     const detail = new Map(
-      chatsNeedingAgentDetail(threads).map((ref) => [
-        scopedThreadKey(ref.environmentId, ref.threadId),
-        get(environmentThreadDetails.subagentsSourceAtom(ref))?.subagents ?? [],
-      ]),
+      chatsNeedingAgentDetail(threads).map((ref) => {
+        const key = scopedThreadKey(ref.environmentId, ref.threadId);
+        const subagents = get(environmentThreadDetails.subagentsSourceAtom(ref))?.subagents;
+        return [key, subagents ?? lastDetail.get(key) ?? []] as const;
+      }),
     );
+    lastDetail = detail;
     const next = liveAgentRowsByParent(threads, detail);
     if (sameLiveAgentRows(previous, next)) return previous;
     previous = next;
@@ -41,8 +47,8 @@ const liveAgentRowsAtom = (() => {
   }).pipe(Atom.withLabel("halo-live-agent-rows"));
 })();
 
-export function useLiveAgentRows(enabled: boolean) {
-  return useAtomValue(enabled ? liveAgentRowsAtom : NO_LIVE_AGENTS_ATOM);
+export function useLiveAgentRows(enabled: boolean, visible: boolean) {
+  return useAtomValueWhileVisible(enabled ? liveAgentRowsAtom : NO_LIVE_AGENTS_ATOM, visible);
 }
 
 // Parent titles start 40pt in inside a folder and 12pt in outside one.

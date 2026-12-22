@@ -44,6 +44,7 @@ import {
   derivePendingThreadRequests,
   type PendingThreadRequests,
 } from "./threadRequests.ts";
+import { mayNamePendingCommand } from "./threadRequests.halo.ts";
 import { arrayElementsEqual, parseThreadKey, threadKey } from "./entities.ts";
 import {
   getProjectionArrayReplacementIndex,
@@ -695,6 +696,8 @@ export function makePendingRequestsSelector() {
   let previous: Pick<OrchestrationV2ThreadProjection, "runtimeRequests" | "turnItems"> | null =
     null;
   let value: PendingThreadRequests | null = null;
+  const affectsPending = (item: OrchestrationV2ThreadProjection["turnItems"][number]) =>
+    isPendingRequestItem(item, pendingIds) || mayNamePendingCommand(item, pendingRequests);
   return (state: EnvironmentThreadState): PendingThreadRequests | null => {
     const projection = Option.getOrNull(state.data);
     if (projection === null) {
@@ -718,8 +721,8 @@ export function makePendingRequestsSelector() {
           : getProjectionArrayReplacementIndex(previousSourceTurnItems, projection.turnItems);
       if (
         replacedIndex !== undefined &&
-        !isPendingRequestItem(previousSourceTurnItems![replacedIndex]!, pendingIds) &&
-        !isPendingRequestItem(projection.turnItems[replacedIndex]!, pendingIds)
+        !affectsPending(previousSourceTurnItems![replacedIndex]!) &&
+        !affectsPending(projection.turnItems[replacedIndex]!)
       ) {
         previousSourceTurnItems = projection.turnItems;
         return value;
@@ -733,10 +736,7 @@ export function makePendingRequestsSelector() {
       pendingIds = new Set(pendingRequests.map((request) => request.id));
     }
     previousSourceTurnItems = projection.turnItems;
-    const turnItems =
-      pendingIds.size === 0
-        ? []
-        : projection.turnItems.filter((item) => isPendingRequestItem(item, pendingIds));
+    const turnItems = pendingIds.size === 0 ? [] : projection.turnItems.filter(affectsPending);
     if (
       previous === null ||
       !arrayElementsEqual(previous.runtimeRequests, pendingRequests) ||

@@ -550,7 +550,7 @@ function HaloLinearConnectCard({
   );
 }
 
-function HaloLinearConnectedList({
+export function HaloLinearConnectedList({
   api,
   environmentId,
   connectionsData,
@@ -574,6 +574,8 @@ function HaloLinearConnectedList({
   const query = useDebouncedValue(searchInput.trim(), 300);
   const [filters, setFilters] = useState<LinearFilters>(initialFilters);
   const [workspace, setWorkspace] = useState<LinearWorkspace | null>(null);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const workspaceLoadRef = useRef<object | null>(null);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [errorState, setErrorState] = useState<{
@@ -636,6 +638,38 @@ function HaloLinearConnectedList({
     setChatPickerIssue(issue);
   };
 
+  // Kept apart from the list's request, which is dropped when the filters change.
+  const loadWorkspace = () => {
+    if (workspaceLoadRef.current) return;
+    const token = {};
+    workspaceLoadRef.current = token;
+    setWorkspaceError("");
+    void api.workspace().then(
+      (next) => {
+        if (workspaceLoadRef.current !== token) return;
+        workspaceLoadRef.current = null;
+        setWorkspace(next);
+      },
+      (e) => {
+        if (workspaceLoadRef.current !== token) return;
+        workspaceLoadRef.current = null;
+        if (e instanceof LinearFailure && e.reason === "disconnected") {
+          onDisconnectedByServer();
+        } else {
+          setWorkspaceError(describe(e));
+        }
+      },
+    );
+  };
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A load that finishes after leaving must not change another server's connection state.
+  useEffect(
+    () => () => {
+      workspaceLoadRef.current = null;
+    },
+    [],
+  );
+
   const fetchIssues = async (
     id: number,
     targetApi: LinearClient,
@@ -644,10 +678,8 @@ function HaloLinearConnectedList({
     targetKey: string,
     mode: "more" | "refresh" | "filter",
   ) => {
-    const [nextWorkspace, page] = await Promise.all([
-      !workspace || mode === "refresh" ? targetApi.workspace() : workspace,
-      targetApi.list(targetFilters, targetQuery, mode === "more" ? cursor : null),
-    ]);
+    if (!workspace || mode === "refresh") loadWorkspace();
+    const page = await targetApi.list(targetFilters, targetQuery, mode === "more" ? cursor : null);
     if (id !== requestRef.current) return;
 
     let last = page;
@@ -661,7 +693,6 @@ function HaloLinearConnectedList({
       count += 1;
     }
     loadedPagesRef.current = count;
-    setWorkspace(nextWorkspace);
 
     const merged = new Map((mode === "more" ? items : []).map((item) => [item.id, item]));
     for (const slice of pages) {
@@ -738,6 +769,7 @@ function HaloLinearConnectedList({
   const visible = loadedKey === filterKey ? items : [];
   const allLabel = gt`All`;
   const team = filters.team;
+  const filtersLoading = !workspace && !workspaceError;
   const lastUsedKey = readLastUsedProjectKey();
   const sortedPickerProjects = [...allProjects].toSorted((left, right) => {
     const leftRecent = `${left.environmentId}:${left.id}` === lastUsedKey ? 0 : 1;
@@ -820,118 +852,126 @@ function HaloLinearConnectedList({
                 ) : null}
               </InputGroup>
 
-              {workspace ? (
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  size="xs"
+                  disabled={!workspace}
+                  variant={
+                    workspace && filters.assignee === workspace.viewer.id ? "secondary" : "outline"
+                  }
+                  onClick={() => {
+                    if (!workspace) return;
+                    setFilters({
+                      ...filters,
+                      assignee: filters.assignee === workspace.viewer.id ? "" : workspace.viewer.id,
+                    });
+                  }}
+                >
+                  <span className="font-normal">{gt`Mine`}</span>
+                </Button>
+                <HaloLinearMenu
+                  title={gt`Status`}
+                  value={filters.status}
+                  loading={filtersLoading}
+                  choices={[
+                    { id: "open", name: gt`Open` },
+                    { id: "archived", name: gt`Archived` },
+                    ...(workspace?.states ?? [])
+                      .filter((s) => !team || s.team.id === team)
+                      .map((s) => ({
+                        ...s,
+                        name: team ? s.name : `${s.team.name} · ${s.name}`,
+                      })),
+                  ]}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(status) => setFilters({ ...filters, status })}
+                />
+                <HaloLinearMenu
+                  title={gt`Team`}
+                  value={team}
+                  loading={filtersLoading}
+                  choices={workspace?.teams ?? []}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(nextTeam) =>
+                    setFilters({
+                      ...filters,
+                      team: nextTeam,
+                      project: "",
+                      status: "open",
+                      label: "",
+                    })
+                  }
+                />
+                <HaloLinearMenu
+                  title={gt`Project`}
+                  value={filters.project}
+                  loading={filtersLoading}
+                  choices={[
+                    { id: "none", name: gt`No project` },
+                    ...(workspace?.projects ?? []).filter(
+                      (p) => !team || p.teams.nodes.some((t) => t.id === team),
+                    ),
+                  ]}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(project) => setFilters({ ...filters, project })}
+                />
+                <HaloLinearMenu
+                  title={gt`Assignee`}
+                  value={filters.assignee}
+                  loading={filtersLoading}
+                  choices={[{ id: "none", name: gt`Unassigned` }, ...(workspace?.users ?? [])]}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(assignee) => setFilters({ ...filters, assignee })}
+                />
+                <HaloLinearMenu
+                  title={gt`Priority`}
+                  value={filters.priority}
+                  choices={priorities}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(priority) => setFilters({ ...filters, priority })}
+                />
+                <HaloLinearMenu
+                  title={gt`Label`}
+                  value={filters.label}
+                  loading={filtersLoading}
+                  choices={(workspace?.labels ?? []).filter(
+                    (l) => !team || !l.team || l.team.id === team,
+                  )}
+                  empty={allLabel}
+                  nameWhenEmpty
+                  onChange={(label) => setFilters({ ...filters, label })}
+                />
+                <HaloLinearMenu
+                  title={gt`Sort`}
+                  value={filters.sort}
+                  leading={<ArrowDownUpIcon className="size-3 shrink-0 opacity-60" aria-hidden />}
+                  choices={[
+                    { id: "updatedAt", name: gt`Recently updated` },
+                    { id: "createdAt", name: gt`Recently created` },
+                  ]}
+                  onChange={(sort) => setFilters({ ...filters, sort })}
+                />
+                {isFiltersModified(filters) ? (
                   <Button
                     size="xs"
-                    variant={filters.assignee === workspace.viewer.id ? "secondary" : "outline"}
-                    onClick={() =>
-                      setFilters({
-                        ...filters,
-                        assignee:
-                          filters.assignee === workspace.viewer.id ? "" : workspace.viewer.id,
-                      })
-                    }
+                    variant="ghost-muted"
+                    onClick={() => setFilters(initialFilters)}
                   >
-                    <span className="font-normal">{gt`Mine`}</span>
+                    <RotateCcwIcon className="size-3" aria-hidden />
+                    {gt`Reset`}
                   </Button>
-                  <HaloLinearMenu
-                    title={gt`Status`}
-                    value={filters.status}
-                    choices={[
-                      { id: "open", name: gt`Open` },
-                      { id: "archived", name: gt`Archived` },
-                      ...workspace.states
-                        .filter((s) => !team || s.team.id === team)
-                        .map((s) => ({
-                          ...s,
-                          name: team ? s.name : `${s.team.name} · ${s.name}`,
-                        })),
-                    ]}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(status) => setFilters({ ...filters, status })}
-                  />
-                  <HaloLinearMenu
-                    title={gt`Team`}
-                    value={team}
-                    choices={workspace.teams}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(nextTeam) =>
-                      setFilters({
-                        ...filters,
-                        team: nextTeam,
-                        project: "",
-                        status: "open",
-                        label: "",
-                      })
-                    }
-                  />
-                  <HaloLinearMenu
-                    title={gt`Project`}
-                    value={filters.project}
-                    choices={[
-                      { id: "none", name: gt`No project` },
-                      ...workspace.projects.filter(
-                        (p) => !team || p.teams.nodes.some((t) => t.id === team),
-                      ),
-                    ]}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(project) => setFilters({ ...filters, project })}
-                  />
-                  <HaloLinearMenu
-                    title={gt`Assignee`}
-                    value={filters.assignee}
-                    choices={[{ id: "none", name: gt`Unassigned` }, ...workspace.users]}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(assignee) => setFilters({ ...filters, assignee })}
-                  />
-                  <HaloLinearMenu
-                    title={gt`Priority`}
-                    value={filters.priority}
-                    choices={priorities}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(priority) => setFilters({ ...filters, priority })}
-                  />
-                  <HaloLinearMenu
-                    title={gt`Label`}
-                    value={filters.label}
-                    choices={workspace.labels.filter((l) => !team || !l.team || l.team.id === team)}
-                    empty={allLabel}
-                    nameWhenEmpty
-                    onChange={(label) => setFilters({ ...filters, label })}
-                  />
-                  <HaloLinearMenu
-                    title={gt`Sort`}
-                    value={filters.sort}
-                    leading={<ArrowDownUpIcon className="size-3 shrink-0 opacity-60" aria-hidden />}
-                    choices={[
-                      { id: "updatedAt", name: gt`Recently updated` },
-                      { id: "createdAt", name: gt`Recently created` },
-                    ]}
-                    onChange={(sort) => setFilters({ ...filters, sort })}
-                  />
-                  {isFiltersModified(filters) ? (
-                    <Button
-                      size="xs"
-                      variant="ghost-muted"
-                      onClick={() => setFilters(initialFilters)}
-                    >
-                      <RotateCcwIcon className="size-3" aria-hidden />
-                      {gt`Reset`}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
 
-            {error ? (
+            {error || workspaceError ? (
               <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
-                {error}
+                {error || workspaceError}
               </div>
             ) : null}
 
@@ -967,7 +1007,10 @@ function HaloLinearConnectedList({
                       <button
                         type="button"
                         aria-current={isSelected ? "true" : undefined}
-                        onClick={() => setSelectedIssue(item)}
+                        onClick={() => {
+                          setSelectedIssue(item);
+                          if (!workspace) loadWorkspace();
+                        }}
                         className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none"
                       >
                         <div className="flex items-center gap-2">
@@ -1031,10 +1074,11 @@ function HaloLinearConnectedList({
       </div>
 
       {/* Inline detail panel for selected issue */}
-      {selectedIssue && workspace ? (
+      {selectedIssue ? (
         <HaloLinearIssueSheet
           api={api}
           workspace={workspace}
+          workspaceError={workspaceError}
           filters={filters}
           issue={selectedIssue}
           presentation="inline"

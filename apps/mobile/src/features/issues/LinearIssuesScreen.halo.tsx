@@ -144,6 +144,8 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const query = useDebouncedValue(tab.searchMode === "resting" ? "" : tab.query.trim(), 300);
   const [filters, setFilters] = useState(initialFilters);
   const [workspace, setWorkspace] = useState<LinearWorkspace>();
+  const [workspaceError, setWorkspaceError] = useState("");
+  const workspaceLoading = useRef(false);
   const [editing, setEditing] = useState<LinearIssue | "new" | null>(null);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -154,11 +156,25 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const filterKey = JSON.stringify([filters, query]);
   const [loadedKey, setLoadedKey] = useState("");
   const loadedPages = useRef(1);
+  // Kept apart from the list's request, which is dropped when an issue opens or the tab blurs.
+  const loadWorkspace = () => {
+    if (workspaceLoading.current) return;
+    workspaceLoading.current = true;
+    setWorkspaceError("");
+    void api.workspace().then(
+      (next) => {
+        workspaceLoading.current = false;
+        setWorkspace(next);
+      },
+      (e) => {
+        workspaceLoading.current = false;
+        setWorkspaceError(describe(e));
+      },
+    );
+  };
   const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "filter") => {
-    const [next, page] = await Promise.all([
-      !workspace || mode === "refresh" ? api.workspace() : workspace,
-      api.list(filters, query, mode === "more" ? cursor : null),
-    ]);
+    if (!workspace || mode === "refresh") loadWorkspace();
+    const page = await api.list(filters, query, mode === "more" ? cursor : null);
     if (id !== request.current) return;
     let last = page;
     let count = mode === "more" ? loadedPages.current + 1 : 1;
@@ -171,7 +187,6 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
       count++;
     }
     loadedPages.current = count;
-    setWorkspace(next);
     const merged = new Map((mode === "more" ? items : []).map((item) => [item.id, item]));
     for (const slice of pages) for (const item of slice.nodes) merged.set(item.id, item);
     setItems([...merged.values()]);
@@ -219,6 +234,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const visible = loadedKey === filterKey ? items : [];
   const all = gt`All`;
   const team = filters.team;
+  const filtersLoading = !workspace && !workspaceError;
   return (
     <View className="flex-1 bg-screen">
       <LegendList
@@ -275,99 +291,111 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
                 onPress={() => setEditing("new")}
               />
             </View>
-            {workspace ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2 px-4 pb-3"
-              >
-                <Chip
-                  label={gt`Mine`}
-                  selected={filters.assignee === workspace.viewer.id}
-                  onPress={() =>
-                    setFilters({
-                      ...filters,
-                      assignee: filters.assignee === workspace.viewer.id ? "" : workspace.viewer.id,
-                    })
-                  }
-                />
-                <LinearMenu
-                  title={gt`Project`}
-                  value={filters.project}
-                  choices={[
-                    { id: "none", name: gt`No project` },
-                    ...workspace.projects.filter(
-                      (p) => !team || p.teams.nodes.some((t) => t.id === team),
-                    ),
-                  ]}
-                  empty={all}
-                  onChange={(project) => setFilters({ ...filters, project })}
-                />
-                <LinearMenu
-                  title={gt`Status`}
-                  value={filters.status}
-                  choices={[
-                    { id: "open", name: gt`Open` },
-                    { id: "archived", name: gt`Archived` },
-                    ...workspace.states
-                      .filter((s) => !team || s.team.id === team)
-                      .map((s) => ({
-                        ...s,
-                        name: team ? s.name : [s.team.name, s.name].join(" · "),
-                      })),
-                  ]}
-                  empty={all}
-                  onChange={(status) => setFilters({ ...filters, status })}
-                />
-                <LinearMenu
-                  title={gt`Team`}
-                  value={team}
-                  choices={workspace.teams}
-                  empty={all}
-                  onChange={(team) =>
-                    setFilters({ ...filters, team, project: "", status: "open", label: "" })
-                  }
-                />
-                <LinearMenu
-                  title={gt`Assignee`}
-                  value={filters.assignee}
-                  choices={[{ id: "none", name: gt`Unassigned` }, ...workspace.users]}
-                  empty={all}
-                  onChange={(assignee) => setFilters({ ...filters, assignee })}
-                />
-                <LinearMenu
-                  title={gt`Priority`}
-                  value={filters.priority}
-                  choices={priorities}
-                  empty={all}
-                  onChange={(priority) => setFilters({ ...filters, priority })}
-                />
-                <LinearMenu
-                  title={gt`Label`}
-                  value={filters.label}
-                  choices={workspace.labels.filter((l) => !team || !l.team || l.team.id === team)}
-                  empty={all}
-                  onChange={(label) => setFilters({ ...filters, label })}
-                />
-                <LinearMenu
-                  title={gt`Sort`}
-                  value={filters.sort}
-                  choices={[
-                    { id: "updatedAt", name: gt`Recently updated` },
-                    { id: "createdAt", name: gt`Recently created` },
-                  ]}
-                  onChange={(sort) => setFilters({ ...filters, sort })}
-                />
-                <Chip label={gt`Reset filters`} onPress={() => setFilters(initialFilters)} />
-              </ScrollView>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2 px-4 pb-3"
+            >
+              <Chip
+                label={gt`Mine`}
+                disabled={!workspace}
+                selected={Boolean(workspace) && filters.assignee === workspace?.viewer.id}
+                onPress={() => {
+                  if (!workspace) return;
+                  setFilters({
+                    ...filters,
+                    assignee: filters.assignee === workspace.viewer.id ? "" : workspace.viewer.id,
+                  });
+                }}
+              />
+              <LinearMenu
+                title={gt`Project`}
+                value={filters.project}
+                loading={filtersLoading}
+                choices={[
+                  { id: "none", name: gt`No project` },
+                  ...(workspace?.projects ?? []).filter(
+                    (p) => !team || p.teams.nodes.some((t) => t.id === team),
+                  ),
+                ]}
+                empty={all}
+                onChange={(project) => setFilters({ ...filters, project })}
+              />
+              <LinearMenu
+                title={gt`Status`}
+                value={filters.status}
+                loading={filtersLoading}
+                choices={[
+                  { id: "open", name: gt`Open` },
+                  { id: "archived", name: gt`Archived` },
+                  ...(workspace?.states ?? [])
+                    .filter((s) => !team || s.team.id === team)
+                    .map((s) => ({
+                      ...s,
+                      name: team ? s.name : [s.team.name, s.name].join(" · "),
+                    })),
+                ]}
+                empty={all}
+                onChange={(status) => setFilters({ ...filters, status })}
+              />
+              <LinearMenu
+                title={gt`Team`}
+                value={team}
+                loading={filtersLoading}
+                choices={workspace?.teams ?? []}
+                empty={all}
+                onChange={(team) =>
+                  setFilters({ ...filters, team, project: "", status: "open", label: "" })
+                }
+              />
+              <LinearMenu
+                title={gt`Assignee`}
+                value={filters.assignee}
+                loading={filtersLoading}
+                choices={[{ id: "none", name: gt`Unassigned` }, ...(workspace?.users ?? [])]}
+                empty={all}
+                onChange={(assignee) => setFilters({ ...filters, assignee })}
+              />
+              <LinearMenu
+                title={gt`Priority`}
+                value={filters.priority}
+                choices={priorities}
+                empty={all}
+                onChange={(priority) => setFilters({ ...filters, priority })}
+              />
+              <LinearMenu
+                title={gt`Label`}
+                value={filters.label}
+                loading={filtersLoading}
+                choices={(workspace?.labels ?? []).filter(
+                  (l) => !team || !l.team || l.team.id === team,
+                )}
+                empty={all}
+                onChange={(label) => setFilters({ ...filters, label })}
+              />
+              <LinearMenu
+                title={gt`Sort`}
+                value={filters.sort}
+                choices={[
+                  { id: "updatedAt", name: gt`Recently updated` },
+                  { id: "createdAt", name: gt`Recently created` },
+                ]}
+                onChange={(sort) => setFilters({ ...filters, sort })}
+              />
+              <Chip label={gt`Reset filters`} onPress={() => setFilters(initialFilters)} />
+            </ScrollView>
+            {error || workspaceError ? (
+              <Text className="mx-4 py-3 text-danger-foreground">{error || workspaceError}</Text>
             ) : null}
-            {error ? <Text className="mx-4 py-3 text-danger-foreground">{error}</Text> : null}
           </>
         }
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
-            onPress={() => setEditing(item)}
+            onPress={() => {
+              setEditing(item);
+              if (!workspace) loadWorkspace();
+            }}
             className="mx-4 gap-1.5 border-b border-border-subtle py-3 active:opacity-60"
           >
             <View className="flex-row items-center gap-2">
@@ -413,10 +441,11 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
           ) : null
         }
       />
-      {editing && workspace ? (
+      {editing ? (
         <LinearIssueSheet
           api={api}
           workspace={workspace}
+          workspaceError={workspaceError}
           filters={filters}
           issue={editing}
           onClose={() => setEditing(null)}

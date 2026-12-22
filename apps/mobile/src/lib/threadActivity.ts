@@ -1857,9 +1857,61 @@ function isInterruptedActivityBlock(
   );
 }
 
+// Formatting walks every activity, and a settled block's inputs rarely change between feed updates.
+const settledActivityLabels = new WeakMap<
+  ThreadFeedActivityGroup,
+  {
+    readonly entries: ReadonlyArray<ThreadFeedActivityGroup>;
+    readonly startedAt: string;
+    readonly endedAt: string | null;
+    readonly followsSteer: boolean;
+    readonly interrupted: boolean;
+    readonly runCompletedAt: string | null;
+    readonly resolve: MessageResolver;
+    readonly label: string;
+  }
+>();
+
 function settledActivityLabel(
   block: ActivityBlock,
   latestRun: ThreadFeedLatestRun | null,
+  resolve: MessageResolver,
+) {
+  const first = block.entries[0]!;
+  const interrupted = isInterruptedActivityBlock(block, latestRun);
+  const runCompletedAt = latestRun?.runId === block.runId ? (latestRun?.completedAt ?? null) : null;
+  const cached = settledActivityLabels.get(first);
+  if (
+    cached &&
+    cached.entries.length === block.entries.length &&
+    cached.entries.every((entry, index) => entry === block.entries[index]) &&
+    cached.startedAt === block.startedAt &&
+    cached.endedAt === block.endedAt &&
+    cached.followsSteer === block.followsSteer &&
+    cached.interrupted === interrupted &&
+    cached.runCompletedAt === runCompletedAt &&
+    cached.resolve === resolve
+  ) {
+    return cached.label;
+  }
+  const label = formatSettledActivityLabel(block, interrupted, runCompletedAt, resolve);
+  settledActivityLabels.set(first, {
+    entries: block.entries,
+    startedAt: block.startedAt,
+    endedAt: block.endedAt,
+    followsSteer: block.followsSteer,
+    interrupted,
+    runCompletedAt,
+    resolve,
+    label,
+  });
+  return label;
+}
+
+function formatSettledActivityLabel(
+  block: ActivityBlock,
+  interrupted: boolean,
+  runCompletedAt: string | null,
   resolve: MessageResolver,
 ) {
   const activities = block.entries.flatMap((entry) => entry.activities);
@@ -1868,16 +1920,15 @@ function settledActivityLabel(
       maxIsoTimestamp(latest, DateTime.formatIso(projectedItem.item.updatedAt)),
     null,
   );
-  const runCompletedAt = latestRun?.runId === block.runId ? latestRun?.completedAt : null;
   const end =
     block.endedAt !== null
       ? lastTimestamp !== null && lastTimestamp < block.endedAt
         ? lastTimestamp
         : block.endedAt
-      : maxIsoTimestamp(lastTimestamp, runCompletedAt ?? null);
+      : maxIsoTimestamp(lastTimestamp, runCompletedAt);
   const elapsed = end === null ? null : computeElapsedMs(block.startedAt, end);
   const duration = elapsed !== null && elapsed >= 1000 ? formatDuration(elapsed, resolve) : null;
-  if (isInterruptedActivityBlock(block, latestRun)) {
+  if (interrupted) {
     return duration
       ? resolve(msg`You stopped after ${{ duration }}`)
       : resolve(msg("You stopped this response"));

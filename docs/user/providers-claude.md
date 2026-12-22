@@ -48,6 +48,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 
 - **Skills**: Loaded from `<CLAUDE_CONFIG_DIR>/skills`, the project's `.claude/skills` (config dir wins on name collisions), and enabled Claude plugins (e.g. `plugin:review`). Invoke via `$`. Send `disable-model-invocation` skills one per message.
 - **MCP OAuth**: When a Claude MCP server needs sign-in, open **Settings → Tools**, select **Sign in** next to the server, approve in your browser, and paste the final redirect URL into T3 Code (**Finish sign-in**). Connectors added on `claude.ai` authenticate there instead.
+- **Slow MCP servers**: An MCP server you add in **Settings** gets 8 seconds to connect when a Claude session starts. After that, Claude starts without it and the chat names it. Fix the server, then run **Restart agent session**. For a server that needs longer, set `MCP_TIMEOUT` (milliseconds) in the instance's **Environment → Variables**.
 
 ## Claude in Chrome
 

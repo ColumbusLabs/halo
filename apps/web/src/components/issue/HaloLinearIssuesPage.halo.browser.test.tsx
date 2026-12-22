@@ -7,12 +7,14 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { SidebarProvider } from "../ui/sidebar";
 import { act, render } from "../../../test/render";
+import { LinearFailure, type LinearClient, type LinearWorkspace } from "./haloLinearApi.halo";
 import {
+  HaloLinearConnectedList,
   HaloLinearIssuesPage,
   initialHaloIssuesViewState,
   reconcileHaloIssuesViewState,
@@ -44,7 +46,10 @@ const BOUND_LINEAR_LINK_SEARCH: IssuesSearch = {
   key: "ENG-42",
 };
 
-function makeIssuesTestRouter(initialEntry: string) {
+function makeIssuesTestRouter(
+  initialEntry: string,
+  component: () => React.ReactNode = HaloLinearIssuesPage,
+) {
   const rootRoute = createRootRoute({
     component: () => (
       <SidebarProvider>
@@ -61,7 +66,7 @@ function makeIssuesTestRouter(initialEntry: string) {
     getParentRoute: () => chatLayout,
     path: "/issues",
     validateSearch: issuesSearchFromUrl,
-    component: HaloLinearIssuesPage,
+    component,
   });
   const routeTree = rootRoute.addChildren([chatLayout.addChildren([issuesRoute])]);
   const history = createMemoryHistory({ initialEntries: [initialEntry] });
@@ -192,5 +197,112 @@ describe("HaloLinearIssuesPage", () => {
       await router.navigate({ to: "/issues", search: PLAIN_SEARCH });
     });
     await expect.element(trackersToggle).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+const TEAM = { id: "team-1", key: "HAL", name: "Halo" };
+const SUMMARY = {
+  id: "iss-1",
+  identifier: "HAL-42",
+  title: "Fix the composer",
+  updatedAt: "2026-12-20T00:00:00.000Z",
+  priority: 2,
+  team: TEAM,
+  state: { id: "todo", name: "Todo", type: "unstarted", color: "#aaaaaa", position: 1, team: TEAM },
+  project: null,
+  assignee: null,
+  archivedAt: null,
+};
+const WORKSPACE: LinearWorkspace = {
+  viewer: { id: "user-1", name: "Zach" },
+  organization: { id: "org-1", name: "Columbus Labs" },
+  teams: [TEAM],
+  projects: [],
+  users: [],
+  states: [SUMMARY.state],
+  labels: [],
+};
+const NO_MORE_PAGES = { hasNextPage: false, endCursor: null };
+
+async function renderList() {
+  const workspace = Promise.withResolvers<LinearWorkspace>();
+  const api: LinearClient = {
+    status: vi.fn(async () => ({ connected: true })),
+    verify: vi.fn(async () => WORKSPACE),
+    workspace: vi.fn(() => workspace.promise),
+    list: vi.fn(async () => ({ nodes: [SUMMARY], pageInfo: NO_MORE_PAGES })),
+    detail: vi.fn(async () => ({
+      ...SUMMARY,
+      description: "",
+      labelIds: [],
+      dueDate: null,
+      url: "https://linear.app/halo/issue/HAL-42",
+    })),
+    comments: vi.fn(async () => ({ nodes: [], pageInfo: NO_MORE_PAGES })),
+    create: vi.fn(async () => undefined),
+    update: vi.fn(async () => undefined),
+    comment: vi.fn(async () => undefined),
+    lifecycle: vi.fn(async () => undefined),
+  };
+  const onDisconnectedByServer = vi.fn();
+  const { router } = makeIssuesTestRouter("/issues", () => (
+    <HaloLinearConnectedList
+      api={api}
+      environmentId={EnvironmentId.make("env-1")}
+      connectionsData={null}
+      onRequestDisconnect={() => {}}
+      onDisconnectedByServer={onDisconnectedByServer}
+    />
+  ));
+  await router.load();
+  const screen = await render(<RouterProvider router={router} />, { router: false });
+  return { screen, api, workspace, onDisconnectedByServer };
+}
+
+describe("HaloLinearConnectedList", () => {
+  it("shows issues and opens one while the filter lists are still loading", async () => {
+    const { screen, api, workspace } = await renderList();
+    await using _ = screen;
+
+    await userEvent.click(screen.getByRole("button", { name: /Fix the composer/ }));
+    await expect.element(screen.getByRole("complementary", { name: "HAL-42" })).toBeVisible();
+    await expect.element(screen.getByLabelText("Issue title")).not.toBeInTheDocument();
+
+    await act(async () => workspace.resolve(WORKSPACE));
+    await expect.element(screen.getByLabelText("Issue title")).toHaveValue("Fix the composer");
+    expect(api.workspace).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the issues and shows the error when the filter lists fail", async () => {
+    const { screen, workspace, onDisconnectedByServer } = await renderList();
+    await using _ = screen;
+    const row = screen.getByRole("button", { name: /Fix the composer/ });
+    await expect.element(row).toBeVisible();
+
+    await act(async () => workspace.reject(new LinearFailure("request")));
+    await expect
+      .element(screen.getByText("Couldn’t reach Linear right now. Try again."))
+      .toBeVisible();
+    await expect.element(row).toBeVisible();
+    expect(onDisconnectedByServer).not.toHaveBeenCalled();
+  });
+
+  it("reports a server disconnect from the filter lists", async () => {
+    const { screen, workspace, onDisconnectedByServer } = await renderList();
+    await using _ = screen;
+    await expect.element(screen.getByRole("button", { name: /Fix the composer/ })).toBeVisible();
+
+    await act(async () => workspace.reject(new LinearFailure("disconnected")));
+    expect(onDisconnectedByServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a disconnect that arrives after the page is left", async () => {
+    const { screen, workspace, onDisconnectedByServer } = await renderList();
+    await using _ = screen;
+    await expect.element(screen.getByRole("button", { name: /Fix the composer/ })).toBeVisible();
+
+    await screen.unmount();
+    await act(async () => workspace.reject(new LinearFailure("disconnected")));
+    expect(onDisconnectedByServer).not.toHaveBeenCalled();
   });
 });
