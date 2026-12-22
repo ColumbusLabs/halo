@@ -43,6 +43,7 @@ describe("newTaskDestination", () => {
     readonly current?: EnvironmentProject;
     readonly filtered?: EnvironmentProject;
     readonly last?: { readonly environmentId: string; readonly projectId: string };
+    readonly onReadyMachine?: (project: EnvironmentProject) => EnvironmentProject;
   }) {
     return newTaskDestination({
       projects: options.projects,
@@ -61,6 +62,7 @@ describe("newTaskDestination", () => {
         projectId: options.filtered.id,
       },
       lastProject: options.last,
+      onReadyMachine: options.onReadyMachine ?? ((project) => project),
     });
   }
 
@@ -75,6 +77,21 @@ describe("newTaskDestination", () => {
       }),
     ).toEqual({
       draft: { requestId: "request", environmentId: "environment", projectId: "chosen" },
+    });
+  });
+
+  it("moves a chosen project off a machine that cannot run a thread", () => {
+    const chosen = makeProject("chosen", "asleep");
+    const ready = makeProject("ready", "awake");
+    expect(
+      destination({
+        useLastProject: false,
+        projects: [chosen, ready],
+        chosen,
+        onReadyMachine: () => ready,
+      }),
+    ).toEqual({
+      draft: { requestId: "request", environmentId: "awake", projectId: "ready" },
     });
   });
 });

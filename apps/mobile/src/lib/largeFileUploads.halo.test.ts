@@ -164,7 +164,7 @@ describe("mobile file upload limits", () => {
       route(connection);
       expect(await readFileUploadBytes(environmentId)).toBe(ordinary);
     }
-    route({ ...direct, httpBaseUrl: "http://mac:3773/" });
+    route({ ...direct, httpBaseUrl: "http://desk.example.com:3773/" });
     expect(readDirectFileUploadRoute(environmentId, capability)).toBe(false);
     expect(readDirectFileUploadRoute(environmentId, { ...capability, tailscalePeer: true })).toBe(
       true,

@@ -91,9 +91,11 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           <FolderIcon className="size-3" />
         )}
         <ComposerContextLabel>
-          {forceNewWorktree
-            ? resolveEnvModeLabel("worktree", m)
-            : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
+          <bdi dir="ltr">
+            {forceNewWorktree
+              ? resolveEnvModeLabel("worktree", m)
+              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
+          </bdi>
         </ComposerContextLabel>
       </HaloWorkspaceMenu>
     );

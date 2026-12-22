@@ -2,14 +2,21 @@ import type { McpServerConfig, McpSetServersResult, Query } from "@anthropic-ai/
 
 const HALO_MCP_CONNECT_TIMEOUT_MS = 8_000;
 
-export function withHaloMcpConnectTimeout(
-  environment: NodeJS.ProcessEnv,
+/**
+ * Caps how long user servers may hold up the first turn. The limit covers the whole process, so
+ * callers leave the servers out when some connect in the background and can take their time.
+ */
+export function withHaloMcpConnectTimeout<Options extends { env?: NodeJS.ProcessEnv }>(
+  options: Options,
   mcpServers: Record<string, McpServerConfig> | undefined,
   t3Server: string,
-): NodeJS.ProcessEnv {
+): Options {
   const hasUserServers = Object.keys(mcpServers ?? {}).some((name) => name !== t3Server);
-  if (!hasUserServers || environment.MCP_TIMEOUT !== undefined) return environment;
-  return { ...environment, MCP_TIMEOUT: String(HALO_MCP_CONNECT_TIMEOUT_MS) };
+  if (!hasUserServers || !options.env || options.env.MCP_TIMEOUT !== undefined) return options;
+  return {
+    ...options,
+    env: { ...options.env, MCP_TIMEOUT: String(HALO_MCP_CONNECT_TIMEOUT_MS) },
+  };
 }
 
 export async function haloRegisterClaudeMcpServers(
