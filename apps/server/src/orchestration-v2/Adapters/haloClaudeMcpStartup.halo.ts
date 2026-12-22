@@ -1,6 +1,6 @@
 import type { McpServerConfig, McpSetServersResult, Query } from "@anthropic-ai/claude-agent-sdk";
 
-export const HALO_MCP_CONNECT_TIMEOUT_MS = 8_000;
+const HALO_MCP_CONNECT_TIMEOUT_MS = 8_000;
 
 export function withHaloMcpConnectTimeout(
   environment: NodeJS.ProcessEnv,
