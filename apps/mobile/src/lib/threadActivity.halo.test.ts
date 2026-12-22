@@ -177,3 +177,31 @@ describe("settled fold labels", () => {
     ]);
   });
 });
+
+it("the live row names the running command while a Read sent with it waits its turn", () => {
+  const running = { status: "running" as const, completedAt: null };
+  const queuedRead = projected({
+    ...base("read", 4, 2),
+    ...running,
+    type: "dynamic_tool",
+    toolName: "Read",
+    viewedImagePath: "/repo/shot.png",
+    input: { file_path: "/repo/shot.png" },
+  });
+  const started = command("command", 4, 1);
+  const feed = deriveThreadFeedPresentation(
+    buildThreadFeed([
+      prompt,
+      { ...started, item: { ...started.item, ...running } as OrchestrationV2TurnItem },
+      queuedRead,
+    ]),
+    { runId, ...running, startedAt: at(4) },
+    new Set(),
+    new Set(),
+    at(4),
+  );
+
+  expect(feed.find((entry) => entry.type === "run-fold")).toMatchObject({
+    currentOperation: "Running a command",
+  });
+});

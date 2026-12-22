@@ -51,6 +51,7 @@ import {
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
+  latestRunningWork,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
@@ -3125,13 +3126,10 @@ function findLiveOperation(
   feed: ReadonlyArray<ThreadFeedEntry>,
   runId: RunId | null,
 ): LiveOperation | null {
-  let head: { entry: ThreadFeedActivityGroup; activityId: string } | null = null;
-  let count = 0;
-  for (let index = feed.length - 1; index >= 0; index -= 1) {
-    const entry = feed[index]!;
+  const running: Array<{ entry: ThreadFeedActivityGroup; activity: ThreadFeedActivity }> = [];
+  for (const entry of feed) {
     if (entry.type !== "activity-group" || entry.runId !== runId) continue;
-    for (let activityIndex = entry.activities.length - 1; activityIndex >= 0; activityIndex -= 1) {
-      const activity = entry.activities[activityIndex]!;
+    for (const activity of entry.activities) {
       const item = activity.projectedItem.item;
       if (
         item.status !== "running" ||
@@ -3141,11 +3139,13 @@ function findLiveOperation(
         item.type === "subagent"
       )
         continue;
-      head ??= { entry, activityId: activity.id };
-      count += 1;
+      running.push({ entry, activity });
     }
   }
-  return head === null ? null : { ...head, count };
+  const head = latestRunningWork(running, ({ activity }) => activity.workEntry);
+  return head === undefined
+    ? null
+    : { entry: head.entry, activityId: head.activity.id, count: running.length };
 }
 
 function hasPendingRuntimeRequest(

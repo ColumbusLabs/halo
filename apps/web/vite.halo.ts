@@ -10,10 +10,8 @@ export const haloSkippedUpstreamTests = [
   // It steps through chats in a project folder, which starts closed in Halo
   // (Sidebar.shortcuts.halo.browser.test.tsx).
   "src/components/Sidebar.shortcuts.browser.test.tsx",
-  // The composer's model chip opens Halo's preset rail; the picker sits behind "All models…".
-  "src/components/ChatView.handoffCompaction.browser.test.tsx",
-  "src/components/ChatView.modelPick.browser.test.tsx",
-  // Also covers Halo's sidebar rows (ChatView.halo.browser.test.tsx).
+  // Halo's sidebar rows differ, and the composer's model chip opens Halo's preset rail with the picker
+  // behind "All models…" (ChatView.{halo,modelPick.halo,handoffCompaction.halo}.browser.test.tsx).
   "src/components/ChatView.browser.test.tsx",
   // Halo centers chat symmetrically between the sidebar and an inline details card
   // (haloCanvasLayout.halo.test.ts).

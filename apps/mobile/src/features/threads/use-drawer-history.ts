@@ -1,6 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
+import {
+  resolveOlderSettledScopes,
+  THREAD_LIST_SETTLED_INITIAL_COUNT,
+  THREAD_LIST_SETTLED_PAGE_COUNT,
+  type ThreadListThreadRow,
+} from "@t3tools/client-runtime/state/thread-list";
 import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
 import { useState } from "react";
 
@@ -12,12 +17,7 @@ import {
 } from "../../state/olderSettledShelf";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import { isDrawerHistoryThread, type DrawerHistory } from "./drawer-project-items";
-import {
-  THREAD_LIST_SETTLED_INITIAL_COUNT,
-  THREAD_LIST_SETTLED_PAGE_COUNT,
-  type ThreadListRowItem,
-  type ThreadListThreadRow,
-} from "./threadList";
+import type { ThreadListRowItem } from "./threadList";
 
 export function useDrawerHistory(input: {
   readonly visible: boolean;

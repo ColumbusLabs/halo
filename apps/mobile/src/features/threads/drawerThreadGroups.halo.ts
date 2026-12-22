@@ -3,10 +3,12 @@ import {
   threadGroups,
   toggleThreadGroupCollapse,
 } from "@t3tools/client-runtime/state/thread-groups";
-import type { ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
+import {
+  buildThreadListItems,
+  type ThreadListItem,
+  type ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-
-import { buildThreadListItems, type ThreadListItem } from "./threadList";
 
 const SECTIONS: readonly ThreadListSection[] = [
   "pinned",
