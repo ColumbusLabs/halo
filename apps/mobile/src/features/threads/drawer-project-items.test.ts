@@ -2,7 +2,8 @@ import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { HomeProjectScope } from "../home/homeThreadList";
-import type { ThreadListRowItem, ThreadListThreadRow } from "./threadList";
+import type { ThreadListThreadRow } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListRowItem } from "./threadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import {
   chronologicalDrawerItems,

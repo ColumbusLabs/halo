@@ -2,6 +2,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { threadListRowsAreEqual } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { part, plural, useGT, useLocale } from "gt-react-native";
@@ -40,7 +41,7 @@ import {
   type LiveAgentListItem,
 } from "./liveAgentRows.halo";
 import { ThreadListShowMoreRow } from "./thread-list-items";
-import { isThreadListRowItem, threadListRowsAreEqual, type ThreadListRowItem } from "./threadList";
+import { isThreadListRowItem, type ThreadListRowItem } from "./threadList";
 import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 import { useDrawerHistory } from "./use-drawer-history";
 
