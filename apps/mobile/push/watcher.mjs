@@ -276,7 +276,7 @@ export function readFinalReply(client, { threadId, runId }, timeoutMs = DESCRIBE
   );
 }
 
-export function watchAutomationNotifications(client, setEnabled, ready) {
+export function watchNotificationSettings(client, { setAutomation, setOnlyWhenDone }, ready) {
   return client
     .subscribeServerConfig({
       omitKeybindings: true,
@@ -293,13 +293,14 @@ export function watchAutomationNotifications(client, setEnabled, ready) {
                 ? event.payload.settings
                 : undefined;
           if (settings === undefined) return;
-          setEnabled(settings.haloAutomationNotifications === true);
+          setAutomation(settings.haloAutomationNotifications === true);
+          setOnlyWhenDone(settings.haloNotifyOnlyWhenDone !== false);
           yield* Deferred.succeed(ready, undefined);
         }),
       ),
       Effect.ignore,
       Effect.ensuring(
-        Effect.sync(() => setEnabled(false)).pipe(
+        Effect.sync(() => setAutomation(false)).pipe(
           Effect.andThen(Deferred.succeed(ready, undefined)),
         ),
       ),
@@ -354,6 +355,7 @@ export async function runWatcherStep({
     return { ok: false, reason };
   } finally {
     publisher.setRequestsPaused(true);
+    state?.disconnected?.();
   }
 }
 
@@ -460,6 +462,8 @@ export async function main() {
     loaded.isFresh ? null : checkpointStore.current,
     (id) => publisher.cancel(id),
   );
+  // Stay quiet about unfinished work until the server's setting has loaded.
+  state.setOnlyWhenDone(true);
 
   async function connect() {
     const session = await readAuthResponse(config, "/api/auth/session", "GET", "session");
@@ -490,9 +494,12 @@ export async function main() {
           }),
         );
         const settingsReady = yield* Deferred.make();
-        yield* watchAutomationNotifications(
+        yield* watchNotificationSettings(
           client,
-          (enabled) => publisher.setAutomationNotifications(enabled),
+          {
+            setAutomation: (enabled) => publisher.setAutomationNotifications(enabled),
+            setOnlyWhenDone: (enabled) => state.setOnlyWhenDone(enabled),
+          },
           settingsReady,
         ).pipe(Effect.forkScoped({ startImmediately: true }));
         const options = {

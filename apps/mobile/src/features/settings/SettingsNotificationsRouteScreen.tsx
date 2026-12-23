@@ -63,6 +63,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
+import { HaloPhoneAlertsSection } from "./HaloPhoneAlertsSection.halo";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
@@ -284,6 +285,7 @@ export function SettingsNotificationsRouteScreen() {
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         >
           <DeviceNotificationPermissionSection />
+          <HaloPhoneAlertsSection />
         </ScrollView>
       </SettingsScreen>
     );
@@ -661,6 +663,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
         }}
       >
         <DeviceNotificationPermissionSection />
+        <HaloPhoneAlertsSection />
         <SettingsSection title="T3 Connect">
           <SettingsSwitchRow
             icon="bell.badge"

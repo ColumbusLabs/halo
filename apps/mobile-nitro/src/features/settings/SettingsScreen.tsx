@@ -224,6 +224,7 @@ function settingsSections(input: {
             msg({ context: "settings search keyword" })`alerts`,
             msg({ context: "settings search keyword" })`live activity`,
             msg({ context: "settings search keyword" })`agent activity`,
+            msg({ context: "settings search keyword" })`finished`,
           ],
           open: openPage("Notifications"),
         },
