@@ -71,7 +71,6 @@ import {
 } from "./settingsSearch";
 import {
   useAvailableSettingsSearchItems,
-  useHasMcpGatewayEnvironment,
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
@@ -163,7 +162,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const mcpIssues = useAtomValue(mcpFailuresByEnvironmentAtom);
   const searchableItems = useAvailableSettingsSearchItems();
   const navGroups = filterHaloSettingsNavGroups(
-    settingsNavGroups(useHasSecretProvidersEnvironment(), useHasMcpGatewayEnvironment()),
+    settingsNavGroups(useHasSecretProvidersEnvironment()),
     activePath,
   );
   const results = searchSettings(query, searchableItems, m);

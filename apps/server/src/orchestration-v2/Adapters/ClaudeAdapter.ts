@@ -1992,7 +1992,7 @@ export const makeClaudeQueryRunner = (
         settings &&
         (yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)));
       const stdio =
-        routes && session && catalogDirectory && current?.mcpGatewayEnabled && originalServers
+        routes && session && catalogDirectory && current && originalServers
           ? yield* prepareClaudeStdio({
               session,
               options: { ...queryOptions, mcpServers: originalServers },
@@ -2038,10 +2038,7 @@ export const makeClaudeQueryRunner = (
               ([name]) => name !== CLAUDE_T3_MCP_SERVER && input.retryMcpInBackground?.(name),
             )
           : [];
-      // Stop the routes now. The CLI can still read its settings until it exits.
-      const closeStdio = Effect.sync(() =>
-        spawnedProcess && !processExited ? stdio?.closeRoutes() : stdio?.close(),
-      );
+      const closeStdio = Effect.sync(() => stdio?.close());
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
         const child = spawnProcess(spawnOptions);
         spawnedProcess = child;
@@ -2084,10 +2081,9 @@ export const makeClaudeQueryRunner = (
                 options: {
                   ...withHaloMcpConnectTimeout(
                     options,
-                    background.length > 0 || stdio?.late ? undefined : mcpServers,
+                    background.length > 0 ? undefined : mcpServers,
                     CLAUDE_T3_MCP_SERVER,
                   ),
-                  ...(stdio?.settings ? { settings: stdio.settings } : {}),
                   ...(background.length > 0 && {
                     mcpServersDelivery: "initialize" as const,
                     mcpServers: Object.fromEntries(background),
@@ -2155,12 +2151,6 @@ export const makeClaudeQueryRunner = (
                     Effect.ensuring(Effect.suspend(() => onStartupPhase(undefined))),
                   );
                   skippedMcpServers = skipped;
-                  if (stdio?.late && !processExited) {
-                    // User commands normally connect without holding up the first turn.
-                    void queryRuntime
-                      .setMcpServers({ ...foreground, ...stdio.late })
-                      .catch(() => {});
-                  }
                   if (failed.length > 0) {
                     yield* Effect.logWarning("orchestration-v2.claude-mcp-servers-unavailable", {
                       threadId: input.threadId,
@@ -18347,6 +18337,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             return false;
           }),
           hasPendingBackgroundWorkForThread,
+          owesBackgroundWake: Effect.fnUntraced(function* (providerThread) {
+            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+            if (nativeThreadId == null) return false;
+            const owed = yield* owedWakeTasksForNativeThread(
+              resolveAdoptedNativeThreadId(nativeThreadId),
+            );
+            return owed.length > 0;
+          }),
           ensureThread: Effect.fn("ClaudeAdapter.ensureThread")(
             function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
               const createdAt = yield* DateTime.now;

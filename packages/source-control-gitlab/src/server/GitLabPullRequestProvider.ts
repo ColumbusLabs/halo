@@ -113,7 +113,13 @@ function gitLabProviderFailure(
 ): PullRequestProviderFailure {
   if (error._tag === "GitLabCliUnavailableError") return { reason: "missing-tool" };
   if (error._tag === "GitLabCliAuthenticationError") return { reason: "unauthenticated" };
-  if (error._tag === "GitLabCliRateLimitError") return { reason: "rate-limited" };
+  if (error._tag === "GitLabCliRateLimitError") {
+    // An endpoint's own limit must not pause the host's other reads.
+    return {
+      reason: "rate-limited",
+      ...(error.endpointOnly === true ? { rateLimitResource: "endpoint" } : {}),
+    };
+  }
   if (error._tag === "GitLabMergeRequestNotFoundError") return { reason: "not-found" };
   if (
     error._tag === "GitLabCliCommandError" &&
@@ -144,7 +150,13 @@ export const make = Effect.gen(function* () {
   const mergeRequestDetails = yield* Cache.makeWith(
     (key: string) => {
       const [cwd, repository, number, host] = JSON.parse(key) as [string, string, number, string];
-      return cli.getMergeRequestDetail({ cwd, repository, number, host });
+      return cli.getMergeRequestDetail({
+        cwd,
+        repository,
+        number,
+        host,
+        settleMergeability: true,
+      });
     },
     {
       capacity: READ_CACHE_CAPACITY,
