@@ -4,9 +4,8 @@ import {
   AuthOrchestrationReadScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
 import { View } from "react-native";
 

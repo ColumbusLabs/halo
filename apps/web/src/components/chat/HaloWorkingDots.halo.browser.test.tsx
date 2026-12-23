@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, RunId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import { type LegendListRef } from "@legendapp/list/react";
 import { type ComponentProps, createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";

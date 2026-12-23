@@ -1,9 +1,9 @@
 import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-  RunId,
-  VcsStatusLocalResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { VcsStatusLocalResult } from "@t3tools/contracts/git";
 import {
   fileDisplayName,
   isAbsolutePath,
@@ -11,7 +11,7 @@ import {
   isWindowsAbsolutePath,
   workspaceRelativeFilePath,
 } from "@t3tools/shared/path";
-import { toEpochMillis } from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import {
   repositoryFilePath,
@@ -300,7 +300,7 @@ function mergeObservedFileChanges(
     const existing = latestItems.get(item.id);
     if (
       existing === undefined ||
-      toEpochMillis(item.updatedAt) >= toEpochMillis(existing.updatedAt)
+      DateTime.toEpochMillis(item.updatedAt) >= DateTime.toEpochMillis(existing.updatedAt)
     ) {
       latestItems.set(item.id, item);
     }

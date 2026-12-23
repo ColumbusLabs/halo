@@ -12,14 +12,16 @@ import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-ti
 import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import {
   buildFixedTimeSchedule,
-  isWebhookDedupeTemplate,
   MAX_FIXED_TIMES_OF_DAY,
   normalizeFixedTimeOfDay,
   normalizeFixedTimesOfDay,
+} from "@t3tools/contracts/fixedTimes.halo";
+import {
+  isWebhookDedupeTemplate,
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   type ScheduledTaskWebhookSignature,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import { msg, part, plural, select } from "gt-i18n";
 
 import type { MessageResolver } from "../../i18n/messages.ts";

@@ -1,14 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type ModelSelection,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { resolveEnvironmentMachineKind, type ServerProviderModel } from "@t3tools/contracts/server";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { getProviderOptionCurrentValue, modelSelectionsEqual } from "@t3tools/shared/model";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";

@@ -1,4 +1,5 @@
-import { EnvironmentId, ModelSelection } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 import type { ModelOption } from "./modelOptions";

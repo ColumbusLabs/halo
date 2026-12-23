@@ -1,18 +1,22 @@
 // Halo's copy of MessagesTimeline.logic.test.ts: every reply stays visible and only the work
 // between replies folds. See haloTurnFolds.halo.ts and vite.halo.ts.
-import { ThreadId, type WorktreeSetupSnapshot } from "@t3tools/contracts";
 import {
+  ThreadId,
   CheckpointRef,
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderTurnId,
   RunAttemptId,
   TurnItemId,
   RuntimeRequestId,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+  MessageId,
+  RunId,
+} from "@t3tools/contracts/baseSchemas";
+import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import {
   deriveTimelineEntriesFromVisibleTurnItems,
@@ -28,7 +32,6 @@ import {
 } from "../../test-fixtures";
 import type { TurnDiffSummary } from "../../types";
 import { describe, expect, it } from "vite-plus/test";
-import { MessageId, RunId } from "@t3tools/contracts";
 import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,

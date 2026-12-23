@@ -1,8 +1,5 @@
-import {
-  IssueTrackerKind,
-  type EnvironmentId,
-  type IssueTrackerConnectionList,
-} from "@t3tools/contracts";
+import { IssueTrackerKind, type IssueTrackerConnectionList } from "@t3tools/contracts/issue";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 export const HALO_LINEAR_TRACKER = IssueTrackerKind.make("linear");
 

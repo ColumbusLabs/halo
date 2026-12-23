@@ -1,6 +1,7 @@
 import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { HALO_LATEST_REPLY_METHOD, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import type { AtomRegistry } from "effect/reactivity";
+import { HALO_LATEST_REPLY_METHOD } from "@t3tools/contracts/haloLatestReply.halo";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

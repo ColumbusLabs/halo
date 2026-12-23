@@ -2,12 +2,10 @@
 // viewport-aware editor, and upload retry. ThreadComposer.tsx keeps only thin hook-ups so the
 // daily upstream sync merges cleanly.
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ModelSelection,
-  type ServerConfig as T3ServerConfig,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { useGT, useMessages } from "gt-react-native";

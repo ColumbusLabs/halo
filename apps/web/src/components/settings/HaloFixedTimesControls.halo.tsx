@@ -5,7 +5,7 @@ import {
   updateFixedTimeRow,
   type FixedTimeDraftRow,
   type FixedTimesSupportState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fixedTimes.halo";
 import { T, useGT } from "gt-react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 

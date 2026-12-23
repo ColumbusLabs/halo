@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { defaultAcpInitializeResult, makeFakeAcpRuntime } from "@t3tools/provider-acp/testing";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";

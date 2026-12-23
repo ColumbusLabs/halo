@@ -1,12 +1,9 @@
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderOptionSelection,
-  RuntimeMode,
-} from "@t3tools/contracts";
-import { sanitizeHaloModelPresets } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { sanitizeHaloModelPresets } from "@t3tools/contracts/haloModelPresets.halo";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { BoxIcon, ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";

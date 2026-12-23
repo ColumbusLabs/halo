@@ -1,7 +1,7 @@
 // The 1.5 CLI's Keychain save can fail and leave the only token in `~/.gemini/antigravity-cli`,
 // which Halo's isolated ACP profile sessions never read.
 
-import type { AntigravitySettings } from "@t3tools/contracts";
+import type { AntigravitySettings } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";

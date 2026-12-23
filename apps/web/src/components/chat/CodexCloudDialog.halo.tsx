@@ -15,21 +15,20 @@ import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection
 import {
   CODEX_CLOUD_OPTION_LIMIT,
   CODEX_CLOUD_PROMPT_LIMIT,
-  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
   codexCloudImageError,
-  isManagedDriverAllowed,
-  resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts";
-import type {
-  ChatImageAttachment,
-  CodexCloudAvailability,
-  CodexCloudTarget,
-  CodexCloudSession,
-  CodexCloudSummary,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+  type CodexCloudAvailability,
+  type CodexCloudTarget,
+  type CodexCloudSession,
+  type CodexCloudSummary,
+} from "@t3tools/contracts/codexCloud.halo";
+import {
+  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  type ChatImageAttachment,
+} from "@t3tools/contracts/chatAttachment";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useGT, useMessages } from "gt-react";
 import {
   ArchiveIcon,

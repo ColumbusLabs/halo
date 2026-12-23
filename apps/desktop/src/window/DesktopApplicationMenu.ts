@@ -4,10 +4,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { DesktopUpdateChannel } from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-
 import { HALO_DESKTOP_RELEASES_URL } from "../haloDesktopIdentity.halo.ts";
 import {
   buildHaloMacEditMenuItems,

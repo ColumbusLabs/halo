@@ -4,7 +4,7 @@ import {
   MAX_FIXED_TIMES_OF_DAY,
   type FixedTimeDraftRow,
   type FixedTimesSupportState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fixedTimes.halo";
 import { expect, it } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";

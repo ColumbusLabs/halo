@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { CommonActions, useNavigation } from "@react-navigation/native";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, type TextInputInstance, useWindowDimensions, View } from "react-native";

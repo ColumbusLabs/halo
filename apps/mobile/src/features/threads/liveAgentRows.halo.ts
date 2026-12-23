@@ -6,7 +6,10 @@ import {
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
-import { isOrchestrationV2WorkActive, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
 import { copySorted } from "@t3tools/shared/Array";
 import * as DateTime from "effect/DateTime";
 

@@ -1,4 +1,4 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLimits";
 
 // A stale quota reading cannot be compared to a clock that continues moving.

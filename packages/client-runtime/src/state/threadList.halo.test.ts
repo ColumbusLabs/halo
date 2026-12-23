@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { filterThreadListByAutomation, limitAutomationHistoryGrowth } from "./threadList.ts";
 
 it("keeps chats in their original list when the next run changes origin", () => {

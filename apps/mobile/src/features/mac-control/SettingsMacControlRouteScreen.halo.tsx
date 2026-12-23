@@ -3,7 +3,7 @@ import type {
   HaloMacAppId,
   HaloMacAppStatus,
   HaloMacMemoryPressure,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/haloMacAgent.halo";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { useGT } from "gt-react-native";
 import { useState } from "react";

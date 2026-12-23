@@ -1,4 +1,4 @@
-import { HALO_MAC_AGENT_VERSION, type HaloMacServices } from "@t3tools/contracts";
+import { HALO_MAC_AGENT_VERSION, type HaloMacServices } from "@t3tools/contracts/haloMacAgent.halo";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 

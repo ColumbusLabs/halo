@@ -1,7 +1,8 @@
-import { CloudSpeechError } from "@t3tools/contracts";
+import { CloudSpeechError } from "@t3tools/contracts/speech";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 // Gemini transcription through the Interactions API, as the mobile app's direct transcriber does.
 const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-1";

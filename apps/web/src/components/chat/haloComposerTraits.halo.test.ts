@@ -1,4 +1,5 @@
-import { ProviderInstanceId, type ProviderOptionDescriptor } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { createModelSelection } from "@t3tools/shared/model";
 import { describe, expect, it } from "vite-plus/test";
 

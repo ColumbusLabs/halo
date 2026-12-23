@@ -8,9 +8,10 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
 import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useLocale, plural, part } from "gt-react";
 import { BellIcon, ChevronDownIcon, ListFilterIcon, FolderIcon, HistoryIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";

@@ -1,5 +1,6 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, HaloMacStatus } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HaloMacStatus } from "@t3tools/contracts/haloMacAgent.halo";
 
 import type { MacAgentCredentialsState } from "./macAgentStorage.halo";
 

@@ -1,6 +1,7 @@
 import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
-import type { OrchestrationV2ThreadShell, ServerProvider } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

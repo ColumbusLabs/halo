@@ -1,11 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
-import {
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";

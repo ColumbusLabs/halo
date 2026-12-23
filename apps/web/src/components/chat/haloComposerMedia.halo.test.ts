@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 

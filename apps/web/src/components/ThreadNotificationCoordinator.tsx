@@ -9,12 +9,8 @@ import { resolveThreadAlertKinds } from "@t3tools/client-runtime/state/thread-al
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import {
-  EnvironmentId,
-  RuntimeRequestId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -24,7 +20,7 @@ import {
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
-import type { AtomRegistry } from "effect/reactivity";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -33,7 +29,9 @@ import {
 } from "lucide-react";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
-import { isMacPlatform, isWindowsPlatform } from "../lib/utils";
+import { resolveThreadOpenRoute } from "../lib/sideChatPane";
+import { isWindowsPlatform, isMacPlatform } from "../lib/utils";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
@@ -87,6 +85,19 @@ interface PendingNotificationEntry {
   readonly isApproval: boolean;
   readonly requestId: string | null;
 }
+
+const RESTING_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
+  "idle",
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+  "rolled_back",
+]);
+
+/** No run is working or queued, and no background work holds the last run's completion. */
+const isAtRest = (thread: OrchestrationV2ThreadShell) =>
+  RESTING_STATUSES.has(thread.status) && (thread.pendingBackgroundTasks ?? []).length === 0;
 
 interface WatchedEnvironment {
   unsubscribe: () => void;
@@ -159,6 +170,25 @@ export function startThreadNotifications(
   const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
     scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
 
+  const activeThread = () =>
+    (router.state.matches.at(-1)?.params ?? {}) as {
+      environmentId?: EnvironmentId;
+      threadId?: ThreadId;
+    };
+  /** Whether the main window shows the thread: on its own route, or a side chat as the open panel tab. */
+  const isOnScreen = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
+    const active = activeThread();
+    if (active.environmentId !== environmentId || active.threadId === undefined) return false;
+    if (active.threadId === thread.id) return true;
+    if (thread.lineage.sideChat !== true) return false;
+    const activeRef = { environmentId, threadId: active.threadId };
+    if (isThreadPoppedOut(activeRef)) return false;
+    const surface = selectActiveRightPanelSurface(
+      useRightPanelStore.getState().byThreadKey,
+      activeRef,
+    );
+    return surface?.kind === "thread" && surface.threadId === thread.id;
+  };
   const visitedAtMs = (thread: EnvironmentThreadShell) =>
     thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
   const isThreadArchivedOrDeleted = (state: NotificationState) =>
@@ -213,9 +243,10 @@ export function startThreadNotifications(
     if (revealThreadPopout(ref)) return;
     window.focus();
     void window.desktopBridge?.revealWindow().catch(() => undefined);
+    const thread = watched.get(ref.environmentId)?.previous.get(ref.threadId)?.thread ?? null;
     void router.navigate({
       to: "/$environmentId/$threadId",
-      params: ref,
+      params: resolveThreadOpenRoute(ref, thread, false),
     });
   };
   const trackNotification = (
@@ -294,23 +325,14 @@ export function startThreadNotifications(
     if (!visited && !approvalResolved) return;
     removePendingEntry(tag, entry);
   };
-  const activeThread = () =>
-    (router.state.matches.at(-1)?.params ?? {}) as {
-      environmentId?: EnvironmentId;
-      threadId?: ThreadId;
-    };
-  const isActiveThreadFocused = (ref: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-  }): boolean => {
+  const isThreadFocused = (
+    environmentId: EnvironmentId,
+    thread: EnvironmentThreadShell,
+  ): boolean => {
+    const ref = { environmentId, threadId: thread.id };
     if (isThreadPopoutFocused(ref)) return true;
     if (document.visibilityState !== "visible" || !document.hasFocus()) return false;
-    const active = activeThread();
-    return (
-      active.environmentId === ref.environmentId &&
-      active.threadId === ref.threadId &&
-      !isThreadPoppedOut(ref)
-    );
+    return isOnScreen(environmentId, thread) && !isThreadPoppedOut(ref);
   };
   // Focusing the window or opening a thread clears only that thread's non-approval notification,
   // preserving unread badges for unvisited threads and active pending approvals.
@@ -387,7 +409,6 @@ export function startThreadNotifications(
       !resolveThreadAlertKinds(notificationsOnlyWhenNeeded).notifyOnCompletion
         ? "off"
         : notificationMode;
-    const active = activeThread();
     const statusTitle =
       kind === "completion"
         ? m(msg("Thread completed"))
@@ -424,14 +445,17 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
+    const openThread = () =>
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: resolveThreadOpenRoute(threadRef, thread, false),
+      });
     if (
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&
       document.hasFocus() &&
       // The main window has only a placeholder for a popped-out thread.
-      (active.environmentId !== environmentId ||
-        active.threadId !== thread.id ||
-        isThreadPoppedOut(threadRef))
+      (!isOnScreen(environmentId, thread) || isThreadPoppedOut(threadRef))
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
@@ -459,10 +483,7 @@ export function startThreadNotifications(
           onClick: () => {
             toastManager.close(toastId);
             if (revealThreadPopout(threadRef)) return;
-            void router.navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId, threadId: thread.id },
-            });
+            openThread();
           },
         },
       });
@@ -581,7 +602,9 @@ export function startThreadNotifications(
     const delegatedUnderParent = registry.get(environmentThreadShells.delegatedUnderParentAtom);
     const changed: Array<[NotificationState | undefined, NotificationState]> = [];
     for (const rawThread of threads) {
+      const sideChat = rawThread.lineage.sideChat === true;
       if (
+        !sideChat &&
         isShownUnderParent(
           { environmentId, threadId: rawThread.id },
           rawThread.lineage,
@@ -591,6 +614,8 @@ export function startThreadNotifications(
         continue;
       }
       const prior = previous.get(rawThread.id);
+      // A side chat first seen at rest has nothing to announce, so it is tracked from its next run.
+      if (sideChat && prior === undefined && isAtRest(rawThread)) continue;
       const subagentRequest = subagentRequests.get(rawThread.id) ?? null;
       if (
         !entry.reconnecting &&
@@ -603,13 +628,15 @@ export function startThreadNotifications(
       const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
       let status = resolveThreadListStatus(thread);
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
+      // A side chat's requests notify through its parent.
       const needsAttention =
-        status === "input" ||
-        status === "action" ||
-        status === "request" ||
-        status === "approval" ||
         status === "failed" ||
-        status === "limited";
+        status === "limited" ||
+        (!sideChat &&
+          (status === "input" ||
+            status === "action" ||
+            status === "request" ||
+            status === "approval"));
       const requestId = needsAttention ? resolveBackgroundThreadRequest(thread).requestId : null;
       // Queued messages become the latest run while a request stays pending, so a request
       // with an id is keyed by that id alone and announces once.
@@ -702,7 +729,7 @@ export function startThreadNotifications(
             settings.inAppNotificationsEnabled &&
             document.visibilityState === "visible" &&
             document.hasFocus() &&
-            !isActiveThreadFocused(threadRef);
+            !isThreadFocused(environmentId, current.thread);
           const canShowDesktop =
             hasDesktopNotifications(settings.notificationMode) &&
             !(document.visibilityState === "visible" && document.hasFocus()) &&
@@ -720,11 +747,11 @@ export function startThreadNotifications(
             present(environmentId, entry, currentAfterMessages, kind, m, capturedModeEpoch);
             return;
           }
-          const startedFocused = isActiveThreadFocused(threadRef);
+          const startedFocused = isThreadFocused(environmentId, currentAfterMessages.thread);
           haloWithLatestReply(registry, environmentId, threadId, (reply) => {
             const currentAfterReply = canContinue(true);
             if (!currentAfterReply) return;
-            if (!startedFocused && isActiveThreadFocused(threadRef)) return;
+            if (!startedFocused && isThreadFocused(environmentId, currentAfterReply.thread)) return;
             present(environmentId, entry, currentAfterReply, kind, m, capturedModeEpoch, reply);
           });
         });

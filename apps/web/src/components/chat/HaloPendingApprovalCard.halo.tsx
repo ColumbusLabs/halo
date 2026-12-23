@@ -6,12 +6,12 @@ import {
   PUSH_HOOKS_APPROVAL_LABEL,
   PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  AuthSettingsWriteScope,
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
-  type ProviderRequestKind,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type {
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
+  ProviderRequestKind,
+} from "@t3tools/contracts/providerPolicy";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   BanIcon,

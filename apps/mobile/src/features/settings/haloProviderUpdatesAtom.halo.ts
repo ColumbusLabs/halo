@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
 
 import { environmentPresentations } from "../../state/presentation";

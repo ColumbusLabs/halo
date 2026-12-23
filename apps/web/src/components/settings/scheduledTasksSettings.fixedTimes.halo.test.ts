@@ -1,14 +1,13 @@
 import {
   MAX_FIXED_TIMES_OF_DAY,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
   createFixedTimeDraftRow,
   evaluateFixedTimesSaveGuard,
   removeFixedTimeRow,
   resolveFixedTimesSupport,
-  type ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fixedTimes.halo";
+import { ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

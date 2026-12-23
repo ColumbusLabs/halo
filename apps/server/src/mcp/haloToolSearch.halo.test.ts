@@ -52,7 +52,7 @@ describe("McpToolExposure Halo issue discovery", () => {
       const linearResults = yield* exposure.search("session-1", "linear", {
         mode: "deferred-proxy",
       });
-      const linearNames = linearResults.map((tool) => tool.name);
+      const linearNames = linearResults.tools.map((tool) => tool.name);
       for (const expected of ALL_ISSUE_TOOL_NAMES) {
         expect(linearNames).toContain(expected);
       }
@@ -62,7 +62,7 @@ describe("McpToolExposure Halo issue discovery", () => {
       const issuesResults = yield* exposure.search("session-1", "issues", {
         mode: "deferred-proxy",
       });
-      const issuesNames = issuesResults.map((tool) => tool.name);
+      const issuesNames = issuesResults.tools.map((tool) => tool.name);
       for (const expected of ALL_ISSUE_TOOL_NAMES) {
         expect(issuesNames).toContain(expected);
       }
@@ -78,7 +78,7 @@ describe("McpToolExposure Halo issue discovery", () => {
       );
 
       const jiraResults = yield* exposure.search("session-2", "jira", { mode: "deferred" });
-      const jiraNames = jiraResults.map((tool) => tool.name);
+      const jiraNames = jiraResults.tools.map((tool) => tool.name);
       for (const expected of ALL_ISSUE_TOOL_NAMES) {
         expect(jiraNames).toContain(expected);
       }
@@ -95,7 +95,7 @@ describe("McpToolExposure Halo issue discovery", () => {
       const results = yield* exposure.search("session-3", "worktree", {
         mode: "deferred-proxy",
       });
-      expect(results.map((tool) => tool.name)).toEqual(["t3_worktree_list"]);
+      expect(results.tools.map((tool) => tool.name)).toEqual(["t3_worktree_list"]);
     }),
   );
 });

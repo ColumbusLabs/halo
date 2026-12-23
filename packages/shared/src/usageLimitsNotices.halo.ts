@@ -1,4 +1,5 @@
-import type { ServerProvider, UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
 
 function isAntigravityHttpSource(id: string, label: string): boolean {
   return /(?:^|[^a-z0-9])antigravity(?:[^a-z0-9]|$)/i.test(`${id} ${label}`);

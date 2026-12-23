@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest";
-import { HALO_LATEST_REPLY_MAX_CHARS, ThreadId } from "@t3tools/contracts";
+import { HALO_LATEST_REPLY_MAX_CHARS } from "@t3tools/contracts/haloLatestReply.halo";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import { expect, vi } from "vite-plus/test";
 

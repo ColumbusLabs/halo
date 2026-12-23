@@ -7,16 +7,16 @@ import {
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
 import {
   applyHaloModelPresetChange,
-  type EnvironmentId,
   HALO_MAX_MODEL_PRESETS,
   type HaloModelPreset,
   type HaloModelPresetChange,
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderOptionSelection,
-  type ServerProviderModel,
   sanitizeHaloModelPresets,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/haloModelPresets.halo";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, StarIcon, Trash2Icon } from "lucide-react";

@@ -1,12 +1,13 @@
 // Halo's copy of ThreadNotificationCoordinator.badge.browser.test.ts: a notification is titled with
 // the chat, and says what happened in its body. See threadNotificationText.halo.ts and vite.halo.ts.
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
@@ -1237,3 +1238,45 @@ it.each(["win32", "linux"] as const)(
     expect(state.badge).toHaveBeenLastCalledWith(1);
   },
 );
+
+it("notifies when a side chat finishes", async () => {
+  await using app = setup();
+  const sideChat = (latestTurn: (typeof thread)["latestTurn"], hasPendingApprovals = false) => ({
+    status: "live",
+    snapshot: Option.some({
+      threads: [
+        toV2ThreadShell({ ...thread, id: "parent" }),
+        {
+          ...toV2ThreadShell({
+            ...thread,
+            id: "side-chat",
+            title: "Side question",
+            latestTurn,
+            hasPendingApprovals,
+          }),
+          lineage: {
+            rootThreadId: "parent",
+            parentThreadId: "parent",
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+        },
+      ],
+    }),
+  });
+  state.shells.set("one", sideChat(thread.latestTurn));
+  app.start();
+  // Its requests notify through the parent, so only the result is its own.
+  state.shells.set("one", sideChat(thread.latestTurn, true));
+  state.shells.set(
+    "one",
+    sideChat({ turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" }),
+  );
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  expect(TestNotification.sent[0]?.title).toBe("Side question");
+  TestNotification.sent[0]!.dispatchEvent(new Event("click"));
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: EnvironmentId.make("one"), threadId: "parent" },
+  });
+});

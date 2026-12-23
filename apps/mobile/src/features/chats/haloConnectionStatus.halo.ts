@@ -1,5 +1,5 @@
 import type { WorkspaceEnvironment } from "@t3tools/client-runtime/state/workspace";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { WorkspaceState } from "../../state/workspaceModel";
 

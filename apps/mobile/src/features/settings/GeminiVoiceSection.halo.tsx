@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { CloudSpeechApiKey } from "@t3tools/contracts";
+import { CloudSpeechApiKey } from "@t3tools/contracts/speech";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";

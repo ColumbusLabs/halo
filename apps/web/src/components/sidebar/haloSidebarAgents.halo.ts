@@ -10,8 +10,8 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { copySorted } from "@t3tools/shared/Array";
 import * as DateTime from "effect/DateTime";
 

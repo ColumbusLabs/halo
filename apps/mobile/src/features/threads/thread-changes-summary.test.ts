@@ -6,12 +6,14 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-  type OrchestrationV2Checkpoint,
-  type OrchestrationV2CheckpointScope,
-  type OrchestrationV2TurnItem,
-  type VcsStatusLocalResult,
-} from "@t3tools/contracts";
-import { makeUnsafe } from "effect/DateTime";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Checkpoint,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { VcsStatusLocalResult } from "@t3tools/contracts/git";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import {
   createThreadTurnChangesCache,
@@ -37,7 +39,7 @@ function checkpoint(
     status: "ready",
     files: totals ? [{ path: "src/index.ts", kind: "modified", additions: 1, deletions: 0 }] : [],
     ...(totals ? { filesTotal: totals } : {}),
-    capturedAt: makeUnsafe("2026-12-04T12:00:00Z"),
+    capturedAt: DateTime.makeUnsafe("2026-12-04T12:00:00Z"),
   };
 }
 
@@ -258,7 +260,7 @@ function fileChange(
   ordinal: number,
   props: Partial<FileChange> = {},
 ): FileChange {
-  const stamp = makeUnsafe("2026-12-04T12:00:00Z");
+  const stamp = DateTime.makeUnsafe("2026-12-04T12:00:00Z");
   return {
     id: TurnItemId.make(id),
     threadId: ThreadId.make("thread"),
@@ -291,7 +293,7 @@ const rootCheckpointScope: OrchestrationV2CheckpointScope = {
   ordinalWithinParent: 0,
   advancesAppRunCount: true,
   cwd: "/workspace",
-  createdAt: makeUnsafe("2026-12-04T12:00:00Z"),
+  createdAt: DateTime.makeUnsafe("2026-12-04T12:00:00Z"),
 };
 
 const trackedScope: OrchestrationV2CheckpointScope = {
@@ -341,7 +343,7 @@ describe("per-turn file changes", () => {
       observedItems: [
         fileChange("source", "old.ts", 1),
         fileChange("rename", "old.ts", 2, {
-          updatedAt: makeUnsafe("2026-12-04T12:00:03Z"),
+          updatedAt: DateTime.makeUnsafe("2026-12-04T12:00:03Z"),
           changes: [{ path: "new.ts", oldPath: "old.ts", operation: "update" }],
         }),
         fileChange("rename", "old.ts", 2, { status: "running" }),

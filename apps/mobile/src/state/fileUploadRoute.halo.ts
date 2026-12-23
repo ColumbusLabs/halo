@@ -1,15 +1,13 @@
 import { directFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import {
   isDirectUploadConnection,
   type PreparedConnection,
 } from "@t3tools/client-runtime/connection";
-import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  type EnvironmentId,
-  type ExecutionEnvironmentCapabilities,
-} from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 
 import { appAtomRegistry } from "./atom-registry";

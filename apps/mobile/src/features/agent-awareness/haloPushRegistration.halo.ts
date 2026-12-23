@@ -1,4 +1,4 @@
-import type { HaloPushDeviceRegistration } from "@t3tools/contracts";
+import type { HaloPushDeviceRegistration } from "@t3tools/contracts/haloPush.halo";
 
 const APNS_TOKEN_PATTERN = /^[0-9a-fA-F]{64,200}$/;
 

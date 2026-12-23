@@ -1,10 +1,7 @@
-import {
-  defaultInstanceIdForDriver,
-  isManagedDriverAllowed,
-  PROVIDER_DISPLAY_NAMES,
-  type ServerConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { defaultInstanceIdForDriver } from "@t3tools/contracts/providerInstance";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 
 export interface HaloCliProviderEntry {
   readonly key: string;

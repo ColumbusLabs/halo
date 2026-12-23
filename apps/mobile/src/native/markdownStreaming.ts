@@ -1,4 +1,4 @@
-import type { RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { StreamingConfig } from "react-native-enriched-markdown";
 
 const SMOOTH_STREAMING_CONFIG: StreamingConfig = {

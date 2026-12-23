@@ -1,6 +1,6 @@
 // Halo copy of canvasStore.test.ts: Halo centers the chat beside an open details card, so panel
 // transitions keep its settled layout (haloCanvasLayout.halo.ts) instead of upstream's stand-in lane.
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import {
   createChatCanvasStore,

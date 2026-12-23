@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   CommandId,
-  ComposerContextId,
   EnvironmentId,
   MessageId,
   ProjectId,
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { makeUnsafe } from "effect/DateTime";
+} from "@t3tools/contracts/baseSchemas";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import * as DateTime from "effect/DateTime";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import {
   appendAcceptedThreadMessages,
@@ -91,7 +91,7 @@ describe("pending timeline messages", () => {
     const runId = RunId.make("run-1");
     const threadId = ThreadId.make("thread");
     const createdAt = "2026-09-06T10:00:00.000Z";
-    const stamp = makeUnsafe(createdAt);
+    const stamp = DateTime.makeUnsafe(createdAt);
     const answerId = MessageId.make("answer-1");
     const earlierAnswer = {
       type: "message" as const,
@@ -311,7 +311,7 @@ describe("pending timeline messages", () => {
     const group = createThreadFeedGrouping();
     const [prompt] = appendPendingThreadMessages([], [], [pending("prompt")]);
     if (prompt?.type !== "message") throw new Error("Expected a prompt");
-    const now = makeUnsafe(prompt.createdAt);
+    const now = DateTime.makeUnsafe(prompt.createdAt);
     const reply = (id: string, delivery?: "async") => ({
       ...prompt,
       id,
@@ -351,6 +351,37 @@ describe("pending timeline messages", () => {
     });
     const rows = group([prompt, reply("answer"), reply("note", "async")], {});
     expect(rows.map((row) => row.terminalAssistant)).toEqual([false, true, false]);
+  });
+
+  it("gives the last reply to each prompt the footer when imported replies have no run", () => {
+    const group = createThreadFeedGrouping();
+    const [first, second] = appendPendingThreadMessages(
+      [],
+      [],
+      [pending("first"), pending("second")],
+    );
+    if (first?.type !== "message" || second?.type !== "message") {
+      throw new Error("Expected prompts");
+    }
+    const reply = (id: string) => ({
+      type: "message" as const,
+      id,
+      createdAt: first.createdAt,
+      message: {
+        ...first.message,
+        role: "assistant" as const,
+        id: MessageId.make(id),
+        runId: null,
+      },
+    });
+    const rows = group(
+      [first, reply("progress"), reply("first-answer"), second, reply("second-answer")],
+      {},
+    );
+    expect(rows.filter((row) => row.terminalAssistant).map((row) => row.id)).toEqual([
+      "first-answer",
+      "second-answer",
+    ]);
   });
 
   it("marks the synthetic creation prompt pending without duplicating it", () => {

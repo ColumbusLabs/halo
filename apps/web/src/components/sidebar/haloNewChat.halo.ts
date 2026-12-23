@@ -1,6 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isPickableProjectMember } from "@t3tools/client-runtime/state/project-grouping";
-import type { ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
 // A visible group may still contain an archived checkout on a different machine.

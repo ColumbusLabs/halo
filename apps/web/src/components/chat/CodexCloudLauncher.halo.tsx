@@ -1,4 +1,5 @@
-import type { ProviderInstanceId, ScopedProjectRef } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useGT } from "gt-react";
 import { CloudIcon } from "lucide-react";

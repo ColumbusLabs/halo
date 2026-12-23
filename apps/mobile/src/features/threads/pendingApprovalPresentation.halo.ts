@@ -1,5 +1,8 @@
 import { isGenericCommandApprovalDetail } from "@t3tools/client-runtime/state/thread-requests";
-import type { ProviderApprovalDecision, ProviderRequestKind } from "@t3tools/contracts";
+import type {
+  ProviderApprovalDecision,
+  ProviderRequestKind,
+} from "@t3tools/contracts/providerPolicy";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 

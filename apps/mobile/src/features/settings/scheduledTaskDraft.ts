@@ -1,22 +1,21 @@
 import {
   buildFixedTimeSchedule,
   draftFixedTimes,
+  splitFixedScheduleTimes,
+  type FixedTimeDraftRow,
+} from "@t3tools/contracts/fixedTimes.halo";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
   isWebhookDedupeTemplate,
   scheduledTaskThreadMode,
-  splitFixedScheduleTimes,
-} from "@t3tools/contracts";
-import type {
-  FixedTimeDraftRow,
-  ModelSelection,
-  ProjectId,
-  RuntimeMode,
-  ScheduledTask,
-  ScheduledTaskThreadMode,
-  ScheduledTaskSendMode,
-  ScheduledTaskUpsertSchedule,
-  ScheduledTaskWebhookSignature,
-  ThreadId,
-} from "@t3tools/contracts";
+  type ScheduledTask,
+  type ScheduledTaskThreadMode,
+  type ScheduledTaskSendMode,
+  type ScheduledTaskUpsertSchedule,
+  type ScheduledTaskWebhookSignature,
+} from "@t3tools/contracts/scheduledTask";
 
 import {
   parseMaxDeliveryAge,

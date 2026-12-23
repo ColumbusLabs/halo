@@ -1,15 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthEnvironmentMaintainScope,
-  type EnvironmentId,
-  type HaloMacAppAction,
-  type HaloMacAppActionResult,
-  type HaloMacAppId,
-  type HaloMacStatus,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthEnvironmentMaintainScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  HaloMacAppAction,
+  HaloMacAppActionResult,
+  HaloMacAppId,
+  HaloMacStatus,
+} from "@t3tools/contracts/haloMacAgent.halo";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

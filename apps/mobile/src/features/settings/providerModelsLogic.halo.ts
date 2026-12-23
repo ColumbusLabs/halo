@@ -3,22 +3,21 @@ import {
   resolveProviderInstanceDisplayName,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
+import { isManagedDriverAllowed, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import {
-  isManagedDriverAllowed,
-  isManagedSettingPath,
   isProviderDriverKind,
-  resolveProviderInstanceEnabled,
-  type ModelCapabilities,
-  type ModelSelection,
   type ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ServerConfig,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import type {
+  ModelCapabilities,
+  ProviderOptionDescriptor,
+  ProviderOptionSelection,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig, ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
 import {
   createModelCapabilities,
   getProviderOptionCurrentValue,

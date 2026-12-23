@@ -1,5 +1,5 @@
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useEffectEvent, useState } from "react";
 
 export const HALO_USAGE_AUTO_REFRESH_MS = 4 * 60_000;

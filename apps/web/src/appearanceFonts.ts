@@ -8,7 +8,7 @@ import {
   MIN_CODE_FONT_SIZE,
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import {
   HALO_DEFAULT_PROMPT_FONT_SIZE,
   HALO_SYSTEM_SANS_FONT_STACK,

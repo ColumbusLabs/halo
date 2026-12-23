@@ -1,7 +1,7 @@
 // Halo's fold, as its mobile feed does it: every reply stays on screen and only the tool work
 // between replies folds. Upstream folds a settled turn into one row that hides earlier replies too.
 import { toolGroupAction } from "@t3tools/client-runtime/work-log/presentation";
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import * as DateTime from "effect/DateTime";

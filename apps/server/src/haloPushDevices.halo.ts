@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import type { HaloPushDeviceRegistration } from "@t3tools/contracts";
+import type { HaloPushDeviceRegistration } from "@t3tools/contracts/haloPush.halo";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -1,12 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  MAX_FIXED_TIMES_OF_DAY,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
-  type ScheduledTask,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { MAX_FIXED_TIMES_OF_DAY } from "@t3tools/contracts/fixedTimes.halo";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 
 import { m } from "../../i18n/messages.ts";
 import {

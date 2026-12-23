@@ -4,15 +4,14 @@ import {
   type CodexCloudSession,
   CodexCloudSummary,
   codexCloudImageError,
-  type ChatImageAttachment,
-  isManagedDriverAllowed,
-  managedRuntimeModeDenial,
-  resolveProjectProviderInstanceEnabled,
   type CodexCloudAvailability,
   type CodexCloudSendInput,
   type CodexCloudTarget,
-  type ProviderSetupError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/codexCloud.halo";
+import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import { isManagedDriverAllowed, managedRuntimeModeDenial } from "@t3tools/contracts/managedPolicy";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import type { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";

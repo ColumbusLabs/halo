@@ -2,7 +2,7 @@
 // upstream sync rarely conflicts there.
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";

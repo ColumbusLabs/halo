@@ -5,7 +5,7 @@ import {
   hasDefaultThreadSwipes,
   type ThreadSwipePreferences,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { msg, part, plural, useGT } from "gt-react-native";
 import { View } from "react-native";
 

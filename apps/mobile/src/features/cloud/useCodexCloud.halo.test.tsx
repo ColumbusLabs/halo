@@ -1,7 +1,9 @@
 import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
-import { EnvironmentId, type CodexCloudSendInput } from "@t3tools/contracts";
-import { Cause, Effect } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { CodexCloudSendInput } from "@t3tools/contracts/codexCloud.halo";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
