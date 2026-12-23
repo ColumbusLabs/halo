@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   pick: vi.fn(),
 }));
 
+vi.mock("nitro-ui-core", () => ({ Platform: { OS: "ios" } }));
 vi.mock("app-t3uikit", () => ({
   T3UIKit: class {
     pickMedia = mocks.pick;
