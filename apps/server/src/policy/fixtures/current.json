@@ -61,6 +61,7 @@
     "haloAutomationNotifications": { "value": false, "locked": true },
     "haloGeminiSmartCleanup": { "value": false, "locked": true },
     "haloModelPresets": { "value": null, "locked": true },
+    "haloNotifyOnlyWhenDone": { "value": true, "locked": true },
     "hiddenThreadTags": { "value": [], "locked": true },
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },

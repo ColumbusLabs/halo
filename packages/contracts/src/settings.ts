@@ -1587,6 +1587,7 @@ export const ServerSettings = Schema.Struct({
   haloAutomationNotifications: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
+  haloNotifyOnlyWhenDone: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // Halo: enables Gemini Transcribe's smart cleanup mode (default false = verbatim).
   haloGeminiSmartCleanup: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   speechModelId: Schema.String.pipe(
@@ -2412,8 +2413,9 @@ export const ServerSettingsPatch = Schema.Struct({
       gemini: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
-  // Halo: enables Gemini Transcribe's smart cleanup mode.
   haloAutomationNotifications: Schema.optionalKey(Schema.Boolean),
+  haloNotifyOnlyWhenDone: Schema.optionalKey(Schema.Boolean),
+  // Halo: enables Gemini Transcribe's smart cleanup mode.
   haloGeminiSmartCleanup: Schema.optionalKey(Schema.Boolean),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),

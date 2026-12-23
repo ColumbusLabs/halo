@@ -30,6 +30,7 @@ import {
   requestNotificationPermission,
 } from "../notifications/pushRegistration.ts";
 import { ActionRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
+import { HaloPhoneAlertsSection } from "./HaloPhoneAlertsSection.halo.tsx";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
 
 async function alertOpenSettings(title: string, message: string): Promise<void> {
@@ -349,6 +350,7 @@ export function NotificationsScreen() {
           {m(msg`Sign in to ${{ product: "T3 Connect" }} to receive notifications on this device.`)}
         </Note>
       ) : null}
+      <HaloPhoneAlertsSection />
     </SettingsPage>
   );
 }

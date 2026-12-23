@@ -1,10 +1,19 @@
 # Halo push pilot
 
 The Mac watcher reads the stock T3 Code 0.1.13 shell stream with an
-`orchestration:read` session. It reports root and fork turn completions,
-turn failures, and actionable approval and input requests. Tapping a request
-opens the thread that owns it, including a subagent in a fork. The official
-desktop app provides the execution events over its existing authenticated API.
+`orchestration:read` session. It reports finished root and fork turns, turn
+failures, and actionable approval and input requests. Tapping a request opens
+the thread that owns it, including a subagent in a fork. The official desktop
+app provides the execution events over its existing authenticated API.
+
+**Only when finished or waiting on you** is on by default, under Settings →
+Notifications on the phone. It applies per server and the watcher reads changes
+live. A finished alert waits until the chat's subagents, awaited background
+work, and progress wakes are done, then 5 more seconds in case the agent starts
+another turn. Approvals, questions, and failures alert at once, and a wait
+outside the chat, such as a sign-in link, alerts as an input request. A command
+left running without the agent marking it awaited does not hold the alert. With
+the setting off, an alert goes out at the end of every turn.
 
 On Halo servers, scheduled-task runs are muted by default, including failure,
 approval, and input alerts. Turn on **Automation notifications** in Scheduled
@@ -18,7 +27,7 @@ reach the phone.
 
 Alerts name the thread, or its project while the thread is still untitled. A
 completed turn shows the start of the agent's final reply, read from the thread
-when the turn ends. A failure shows the start of its error. If the reply can't
+when the alert goes out. A failure shows the start of its error. If the reply can't
 be read within three seconds, the alert goes out without it. The title and
 preview pass through the Worker and Apple's push service; D1 never stores them.
 Set `"previews": false` in the watcher configuration to send only generic alert

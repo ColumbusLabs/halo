@@ -114,3 +114,15 @@ it("keeps automation notifications opt-in across settings updates", () => {
       .haloAutomationNotifications,
   ).toBe(false);
 });
+
+it("keeps alerts to finished or waiting chats until turned off", () => {
+  expect(DEFAULT_SERVER_SETTINGS.haloNotifyOnlyWhenDone).toBe(true);
+  const disabled = applyServerSettingsPatch(
+    DEFAULT_SERVER_SETTINGS,
+    decodePatch({ haloNotifyOnlyWhenDone: false }),
+  );
+  expect(disabled.haloNotifyOnlyWhenDone).toBe(false);
+  expect(
+    applyServerSettingsPatch(disabled, { environmentName: "Mac" }).haloNotifyOnlyWhenDone,
+  ).toBe(false);
+});

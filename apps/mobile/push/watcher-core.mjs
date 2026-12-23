@@ -1,4 +1,11 @@
 import * as DateTime from "effect/DateTime";
+import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  CompletionGate,
+  isThreadUnfinished,
+  requestAlertKind,
+  userWaitRequest,
+} from "./completionGate.halo.mjs";
 
 const MAX_SEEN = 4096;
 const MAX_CATCHUP_THREADS = 5000;
@@ -10,10 +17,9 @@ const MAX_PUSH_DEVICES = 10;
 const MAX_RESPONSE_BYTES = 16 * 1024;
 const DEVICE_TOKEN_PATTERN = /^[0-9a-fA-F]{64,200}$/;
 const DEVICE_TOPIC_PATTERN = /^com\.columbuslabs\.halo(\.preview|\.dev)?$/;
-const APPROVALS = new Set(["command", "file-read", "file-change", "mcp-elicitation", "permission"]);
 const actionable = (event) => event.kind === "approval" || event.kind === "input";
 const fresh = (at) => at != null && at + EVENT_TTL_MS > Date.now();
-const runAlertKind = (thread) => {
+const runAlertKind = (thread, onlyWhenDone) => {
   const root =
     thread.lineage.relationshipToParent !== "subagent" &&
     !thread.lineage.sideChat &&
@@ -21,13 +27,11 @@ const runAlertKind = (thread) => {
   return root &&
     ["completed", "failed"].includes(thread.status) &&
     !thread.workflowRun &&
-    !thread.latestRunBackgroundWake &&
+    (onlyWhenDone === true || !thread.latestRunBackgroundWake) &&
     !thread.latestRunStopRequested
     ? thread.status
     : null;
 };
-const requestAlertKind = (req) =>
-  req?.kind === "user_input" ? "input" : APPROVALS.has(req?.kind) ? "approval" : null;
 const isAutomationRun = (thread) =>
   (thread.latestRunAutomation ?? thread.automationThread ?? thread.latestRunQuiet) === true;
 export const TITLE_LIMIT = 80;
@@ -100,6 +104,18 @@ export class WatchState {
     this.projectTitles = new Map();
     this.threadOrigins = new Map();
     this.synchronizations = 0;
+    this.onlyWhenDone = false;
+    this.completions = new CompletionGate((thread) =>
+      this.event(thread, thread.latestRunId, "completed", Date.now()),
+    );
+  }
+  setOnlyWhenDone(enabled) {
+    if (this.onlyWhenDone === enabled) return;
+    this.onlyWhenDone = enabled;
+    if (!enabled) this.completions.clear();
+  }
+  disconnected() {
+    this.completions.pause();
   }
   threadTitle(thread) {
     const title = typeof thread.title === "string" ? thread.title.trim() : "";
@@ -107,7 +123,9 @@ export class WatchState {
     return notificationText(this.projectTitles.get(thread.projectId), TITLE_LIMIT);
   }
   begin() {
+    this.completions.pause();
     if (!this.initialized) {
+      this.completions.clear();
       this.baselined = false;
       this.pending.clear();
       this.seen.clear();
@@ -150,8 +168,13 @@ export class WatchState {
   process(thread, baseline = false, runOnly = false) {
     if (!thread?.id || !thread.lineage?.rootThreadId) return;
     const runAt = timestamp(thread.latestRunCompletedAt);
-    const runKind = runAlertKind(thread);
-    const req = thread.pendingRuntimeRequest;
+    const runKind = runAlertKind(thread, this.onlyWhenDone);
+    const pendingRequest = thread.pendingRuntimeRequest;
+    // An ignored request kind must not hide a wait the user has to end.
+    const req =
+      this.onlyWhenDone && !runOnly && !requestAlertKind(pendingRequest)
+        ? (userWaitRequest(thread) ?? pendingRequest)
+        : pendingRequest;
     const reqKind = requestAlertKind(req);
     const requestId = reqKind && req.id ? `${reqKind}:${req.id}` : null;
     const previous = !runOnly && this.pending.get(thread.id);
@@ -167,7 +190,8 @@ export class WatchState {
         this.remember(`${runKind}:${thread.latestRunId}`);
       if (reqKind && req.id && fresh(reqAt)) this.remember(`${reqKind}:${req.id}`);
     } else {
-      if (runKind && (!this.snapshotReplay || runAt >= this.startedAt))
+      if (this.onlyWhenDone) this.processDoneRun(thread, runKind, runAt, runOnly);
+      else if (runKind && (!this.snapshotReplay || runAt >= this.startedAt))
         this.event(thread, thread.latestRunId, runKind, runAt);
       if (reqKind && (!this.snapshotReplay || reqAt >= this.startedAt))
         this.event(
@@ -178,6 +202,23 @@ export class WatchState {
           reqKind === "approval" ? { requestKind: req.kind } : null,
         );
     }
+  }
+  /** Failures alert at once; a finished run waits in the gate until the thread's work is done. */
+  processDoneRun(thread, runKind, runAt, runOnly) {
+    if (runKind === "failed" && (!this.snapshotReplay || runAt >= this.startedAt))
+      this.event(thread, thread.latestRunId, runKind, runAt);
+    // A superseded catch-up row says nothing about the thread now; its final row decides.
+    if (runOnly) return;
+    const runId = thread.latestRunId;
+    const eligible =
+      runKind === "completed" &&
+      Boolean(runId) &&
+      runAt !== null &&
+      !this.seen.has(`completed:${runId}`) &&
+      (this.completions.has(thread.id, runId) ||
+        (runAt >= this.startedAt && (fresh(runAt) || isThreadUnfinished(thread))));
+    if (eligible) this.completions.hold(thread);
+    else this.completions.drop(thread.id);
   }
   item(item) {
     if (item.kind === "snapshot") {
@@ -191,6 +232,8 @@ export class WatchState {
       for (const project of item.snapshot.projects ?? []) this.rememberProject(project);
       this.threadOrigins.clear();
       for (const row of item.snapshot.threads) this.rememberThreadOrigin(row);
+      if (this.initialized)
+        this.completions.retain(new Set(item.snapshot.threads.map((row) => row.id)));
       const baseline = !this.initialized && !this.baselined;
       for (const row of item.snapshot.threads) {
         if (baseline) this.process(row, true);
@@ -219,6 +262,7 @@ export class WatchState {
       this.initialized = true;
       this.syncing = false;
       this.snapshotReplay = false;
+      this.completions.resume();
       return;
     }
     if (item.kind === "snapshot-required") throw new WatcherError("snapshot_required");
@@ -235,6 +279,7 @@ export class WatchState {
       else this.process(item.thread, !this.initialized);
     } else if (item.kind === "thread.removed") {
       this.threadOrigins.delete(item.threadId);
+      this.completions.drop(item.threadId);
       if (this.syncing) {
         this.catchup.delete(item.threadId);
         for (const [runId, row] of this.catchupRuns) {
@@ -280,7 +325,8 @@ export class WatchState {
   }
   buffer(row, fromSnapshot = false) {
     if (!row?.id || !row.lineage?.rootThreadId) return;
-    const runKind = runAlertKind(row);
+    // The alert setting can arrive after the snapshot, so keep what either mode needs.
+    const runKind = runAlertKind(row, true);
     const runAt = timestamp(row.latestRunCompletedAt);
     const runEligible =
       runKind !== null &&
@@ -291,7 +337,15 @@ export class WatchState {
     const req = row.pendingRuntimeRequest;
     const reqKind = requestAlertKind(req);
     const hasActionableRequest = Boolean(reqKind && req?.id);
-    if (fromSnapshot && !runEligible && !hasActionableRequest) return;
+    const mayStillAlert =
+      (runKind === "completed" &&
+        Boolean(row.latestRunId) &&
+        runAt >= this.startedAt &&
+        !this.seen.has(`completed:${row.latestRunId}`) &&
+        isThreadUnfinished(row)) ||
+      backgroundWorkNeedsUserAction(row.pendingBackgroundTasks ?? []) ||
+      this.completions.has(row.id);
+    if (fromSnapshot && !runEligible && !hasActionableRequest && !mayStillAlert) return;
     this.removedThreads.delete(row.id);
     if (!this.catchup.has(row.id) && this.catchup.size >= MAX_CATCHUP_THREADS)
       throw new WatcherError("catchup_capacity");

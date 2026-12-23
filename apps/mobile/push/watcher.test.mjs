@@ -25,7 +25,7 @@ import {
   resolveDevicesPath,
   runWatcherLoop,
   runWatcherStep,
-  watchAutomationNotifications,
+  watchNotificationSettings,
 } from "./watcher.mjs";
 
 const now = 1_800_000_000_000;
@@ -65,10 +65,11 @@ test("loadWatcherConfig validates config file and rejects missing path", async (
 });
 
 it.effect(
-  "automation preference tracks settings snapshots and updates and clears when the stream fails",
+  "notification settings track snapshots and updates, and only automation resets on failure",
   () =>
     Effect.gen(function* () {
       const enabled = [];
+      const onlyWhenDone = [];
       const client = {
         subscribeServerConfig: () =>
           Stream.concat(
@@ -81,20 +82,32 @@ it.effect(
               { type: "providerStatuses" },
               {
                 type: "settingsUpdated",
-                payload: { settings: { haloAutomationNotifications: false } },
+                payload: {
+                  settings: { haloAutomationNotifications: false, haloNotifyOnlyWhenDone: false },
+                },
               },
               {
                 type: "settingsUpdated",
-                payload: { settings: { haloAutomationNotifications: true } },
+                payload: {
+                  settings: { haloAutomationNotifications: true, haloNotifyOnlyWhenDone: false },
+                },
               },
             ]),
             Stream.fail(new Error("connection closed")),
           ),
       };
       const ready = yield* Deferred.make();
-      yield* watchAutomationNotifications(client, (value) => enabled.push(value), ready);
+      yield* watchNotificationSettings(
+        client,
+        {
+          setAutomation: (value) => enabled.push(value),
+          setOnlyWhenDone: (value) => onlyWhenDone.push(value),
+        },
+        ready,
+      );
       NodeAssert.equal(yield* Deferred.isDone(ready), true);
       NodeAssert.deepEqual(enabled, [false, true, false, true, false]);
+      NodeAssert.deepEqual(onlyWhenDone, [true, true, false, false]);
     }),
 );
 
@@ -334,6 +347,23 @@ test("runWatcherStep resets cursor on snapshot_required and always pauses reques
   NodeAssert.deepEqual(ended, { ok: true });
   NodeAssert.deepEqual(paused, [true, true, true]);
   NodeAssert.equal(errors.length, 3);
+});
+
+test("runWatcherStep tells the state the stream is gone", async () => {
+  let disconnected = 0;
+  const state = { disconnected: () => (disconnected += 1) };
+  const publisher = { setRequestsPaused: () => {} };
+  const logger = { log: () => {}, error: () => {} };
+  await runWatcherStep({ connect: async () => {}, state, publisher, logger });
+  await runWatcherStep({
+    connect: async () => {
+      throw new WatcherError("session_connection");
+    },
+    state,
+    publisher,
+    logger,
+  });
+  NodeAssert.equal(disconnected, 2);
 });
 
 test("runWatcherLoop reconnects with backoff until aborted", async () => {
