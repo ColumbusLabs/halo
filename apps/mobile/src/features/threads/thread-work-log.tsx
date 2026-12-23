@@ -10,6 +10,7 @@ import {
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
 import { McpSignInSheet, type McpSignInTarget } from "./McpSignInSheet";
 import {
+  CommandOutputNotice,
   StreamedCommandOutput,
   useCommandOutputStreaming,
   useStreamedCommandOutput,
@@ -1686,6 +1687,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             ) : null}
             {streamsOutput ? null : exitLine}
           </ScrollView>
+          {!streamsOutput &&
+          shownItem.type === "command_execution" &&
+          shownItem.savedOutputPath !== undefined ? (
+            <CommandOutputNotice path={shownItem.savedOutputPath} />
+          ) : null}
           {streamsOutput ? (
             <>
               <StreamedCommandOutput

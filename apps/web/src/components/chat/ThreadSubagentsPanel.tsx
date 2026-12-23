@@ -481,10 +481,10 @@ function SubagentRowItem(props: {
       (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
       gt`Subagent`,
   );
-  const childSelection =
-    subagent?.origin === "app_owned" ? childShell?.modelSelection : subagent?.modelSelection;
+  const metadataSelection =
+    subagent?.modelSelection ?? (subagent?.model?.trim() ? undefined : childShell?.modelSelection);
   const providerInstanceId =
-    childSelection?.instanceId ?? subagent?.providerInstanceId ?? childShell?.providerInstanceId;
+    metadataSelection?.instanceId ?? subagent?.providerInstanceId ?? childShell?.providerInstanceId;
   const provider =
     providerInstanceId !== undefined
       ? ctx.providersByInstanceId.get(providerInstanceId)
@@ -495,7 +495,7 @@ function SubagentRowItem(props: {
   const metadata = resolveSubagentMetadata(
     {
       model: subagent?.model ?? null,
-      modelSelection: childSelection ?? (subagent?.model ? undefined : childShell?.modelSelection),
+      modelSelection: metadataSelection,
       provider,
       parentThread: ctx.currentThread,
       childThread: childShell,
@@ -722,7 +722,7 @@ function SubagentRowItem(props: {
                 model={subagent.model ?? null}
                 providerInstanceId={providerInstanceId}
                 origin={subagent.origin}
-                modelSelection={childSelection}
+                modelSelection={metadataSelection}
                 provider={provider}
                 providers={ctx.providers}
                 driver={driver}

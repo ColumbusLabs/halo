@@ -135,6 +135,7 @@ describe("pasting a copied message", () => {
           source: { environmentId: EnvironmentId.make("env-1") },
           records,
         },
+        hasCopiedContext: records.length > 0,
       },
       (fragment) =>
         new Map(
