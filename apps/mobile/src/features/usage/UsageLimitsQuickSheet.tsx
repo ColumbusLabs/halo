@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -17,7 +18,7 @@ import {
   collectLimitNotices,
   cursorUsageWindowDetails,
 } from "@t3tools/shared/usageLimitsCopy";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Platform, Pressable, View } from "react-native";

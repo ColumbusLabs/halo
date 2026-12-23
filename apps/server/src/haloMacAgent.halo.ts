@@ -11,8 +11,8 @@ import {
   type HaloMacAppId,
   type HaloMacAppSpec,
   type HaloMacStatus,
-  type HostResourcesSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/haloMacAgent.halo";
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import { inspectMacApps, runMacAppAction } from "../../../scripts/halo-mac-agent/apps.halo.ts";

@@ -1,9 +1,6 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
-  ServerSettingsPatch,
-  type HaloModelPreset,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { HaloModelPreset } from "@t3tools/contracts/haloModelPresets.halo";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

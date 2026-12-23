@@ -1,4 +1,4 @@
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 

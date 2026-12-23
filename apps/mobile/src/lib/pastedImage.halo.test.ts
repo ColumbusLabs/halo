@@ -1,6 +1,6 @@
 import * as NodeCrypto from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 
 import {

@@ -4,14 +4,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthSourceControlWriteScope,
-  type EnvironmentId,
-  type OrchestrationV2Run,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 import { CloudUploadIcon, GitCommitIcon } from "lucide-react";
 import { memo, useState } from "react";

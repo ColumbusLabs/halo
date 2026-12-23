@@ -1,16 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ChatAttachmentId,
-  codexCloudImageError,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type CodexCloudSendInput,
-  type ManagedPolicyDocument,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { codexCloudImageError, type CodexCloudSendInput } from "@t3tools/contracts/codexCloud.halo";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -20,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";

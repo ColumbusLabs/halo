@@ -6,13 +6,14 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   applyHaloModelPresetChange,
-  AuthSettingsWriteScope,
   sanitizeHaloModelPresets,
-  type EnvironmentId,
   type HaloModelPreset,
   type HaloModelPresetChange,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+} from "@t3tools/contracts/haloModelPresets.halo";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";

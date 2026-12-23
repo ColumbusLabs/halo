@@ -1,6 +1,6 @@
 // Halo's version of the upstream test: the model chip opens the preset rail first.
 import { createMemoryHistory } from "@tanstack/react-router";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";

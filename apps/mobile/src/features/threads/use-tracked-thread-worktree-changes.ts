@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { threadGitRepositories } from "@t3tools/client-runtime/state/thread-repositories";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
 
 import { filesystemEnvironment } from "../../state/filesystem";

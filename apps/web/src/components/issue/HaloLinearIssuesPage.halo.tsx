@@ -4,12 +4,8 @@ import {
   issueTrackerConnectFailure,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  IssueTrackerKind,
-  type EnvironmentId,
-  type IssueTrackerConnectionList,
-  type ProjectId,
-} from "@t3tools/contracts";
+import { IssueTrackerKind, type IssueTrackerConnectionList } from "@t3tools/contracts/issue";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useSearch } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {

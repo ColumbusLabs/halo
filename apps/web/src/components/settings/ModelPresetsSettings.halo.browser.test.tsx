@@ -1,6 +1,8 @@
 import "~/index.css";
 
-import { DEFAULT_UNIFIED_SETTINGS, EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

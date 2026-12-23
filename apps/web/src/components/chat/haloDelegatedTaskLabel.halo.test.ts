@@ -1,5 +1,7 @@
-import { NodeId, ProviderDriverKind, ThreadId, TurnItemId } from "@t3tools/contracts";
-import type { OrchestrationV2TurnItem, ServerProvider } from "@t3tools/contracts";
+import { NodeId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 

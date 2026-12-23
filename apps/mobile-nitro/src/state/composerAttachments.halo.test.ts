@@ -3,15 +3,16 @@ import {
   RelayConnectionTarget,
   type PreparedConnection,
 } from "@t3tools/client-runtime/connection";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES as DIRECT,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES as STANDARD,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES as IMAGE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import type { DraftAttachment } from "./composerAttachments.ts";
 

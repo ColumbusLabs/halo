@@ -1,11 +1,8 @@
 import { codexCloudSendKey } from "@t3tools/client-runtime/state/codexCloud";
-import {
-  codexCloudImageError,
-  type ChatImageAttachment,
-  type CodexCloudSendInput,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import { codexCloudImageError, type CodexCloudSendInput } from "@t3tools/contracts/codexCloud.halo";
+import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { msg } from "gt-i18n";
 import { m } from "../../i18n/messages.ts";
 import { randomUUID } from "../../platform/native.ts";

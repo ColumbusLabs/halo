@@ -1,13 +1,10 @@
 // Kept apart from modelPresets.halo.ts: every new-chat path loads this, so it stays light.
-import type {
-  HaloModelPreset,
-  ModelCapabilities,
-  ModelSelection,
-  ProjectId,
-  ProviderOptionSelection,
-  ServerProvider,
-  ServerSettings,
-} from "@t3tools/contracts";
+import type { HaloModelPreset } from "@t3tools/contracts/haloModelPresets.halo";
+import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import type { ResolvedProjectSettings } from "@t3tools/shared/projectSettings";
 
 import { isProviderInstancePickerReady, providerInstanceEntriesFor } from "../../providerInstances";

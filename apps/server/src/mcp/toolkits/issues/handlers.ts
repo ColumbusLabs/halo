@@ -1,16 +1,15 @@
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { IssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
 import {
   IssueOperationError,
-  IssueTrackerKind,
   threadIssueKeysEqual,
   type IssueDetail,
-  type IssueListEntry,
   type IssueRef,
+  IssueTrackerKind,
+  type IssueListEntry,
   type IssueTrackerAccountId,
-  type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
-import type { IssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
+} from "@t3tools/contracts/issue";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

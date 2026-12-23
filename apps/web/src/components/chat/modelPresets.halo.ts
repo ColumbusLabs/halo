@@ -1,15 +1,14 @@
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type {
-  HaloModelPreset,
-  ModelCapabilities,
-  ModelSelection,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderOptionDescriptor,
-  ProviderOptionSelection,
-  RuntimeMode,
-} from "@t3tools/contracts";
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts";
+import type { HaloModelPreset } from "@t3tools/contracts/haloModelPresets.halo";
+import {
+  type ModelCapabilities,
+  type ProviderOptionDescriptor,
+  type ProviderOptionSelection,
+  ANTIGRAVITY_DEFAULT_MODEL,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   getProviderOptionCurrentValue,
   getProviderOptionDescriptors,

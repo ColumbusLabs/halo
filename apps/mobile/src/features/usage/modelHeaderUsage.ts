@@ -1,9 +1,9 @@
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type {
-  ModelSelection,
-  ServerProvider,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import { hubRoutes, instanceHubs, remainingPercent } from "@t3tools/shared/usageLimits";
 
 import { antigravityQuotaWindow, isAntigravitySource, quotaReadingOutdated } from "./quotaPace";

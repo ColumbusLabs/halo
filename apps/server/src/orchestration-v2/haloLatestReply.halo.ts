@@ -1,8 +1,6 @@
-import {
-  haloLatestReplyExcerpt,
-  OrchestrationV2GetThreadProjectionError,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { haloLatestReplyExcerpt } from "@t3tools/contracts/haloLatestReply.halo";
+import { OrchestrationV2GetThreadProjectionError } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import type * as ThreadManagementService from "./ThreadManagementService.ts";

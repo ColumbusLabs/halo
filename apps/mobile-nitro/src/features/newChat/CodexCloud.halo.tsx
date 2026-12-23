@@ -11,12 +11,12 @@ import {
   CODEX_CLOUD_PROMPT_LIMIT,
   type CodexCloudSendInput,
   type CodexCloudSummary,
-  type EnvironmentId,
-  type ProviderInstanceId,
   codexCloudImageError,
-  isManagedDriverAllowed,
-  resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/codexCloud.halo";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";

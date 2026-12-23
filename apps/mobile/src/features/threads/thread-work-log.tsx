@@ -1,3 +1,4 @@
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import {
@@ -11,8 +12,8 @@ import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
 import { McpSignInSheet, type McpSignInTarget } from "./McpSignInSheet";
 import {
   CommandOutputNotice,
-  StreamedCommandOutput,
   useCommandOutputStreaming,
+  StreamedCommandOutput,
   useStreamedCommandOutput,
 } from "./thread-command-output";
 import {
@@ -48,24 +49,28 @@ import {
   View,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import type { AssetImageDimensions } from "@t3tools/contracts/assets";
 import {
-  type AssetImageDimensions,
-  ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type EnvironmentId,
   type RunId,
-  type ScopedThreadRef,
-  type ServerSettings,
   type ThreadId,
   MessageId,
-  type ToolActivityIcon,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE } from "@t3tools/contracts/orchestrationV2";
+import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as DateTime from "effect/DateTime";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { serverEnvironment } from "../../state/server";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  threadEnvironment,
+  environmentThreadShells,
+} from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
@@ -120,7 +125,6 @@ import {
   HaloCopyOutputButton,
 } from "./thread-work-log.halo";
 import { useHaloDelegatedTaskModel } from "./delegatedTaskModel.halo";
-import { ProviderIcon } from "../../components/ProviderIcon";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -133,7 +137,6 @@ import Animated, {
 import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
-import { environmentThreadShells } from "../../state/threads";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";

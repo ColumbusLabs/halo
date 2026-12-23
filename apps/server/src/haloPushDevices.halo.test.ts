@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import type { HaloPushDeviceRegistration } from "@t3tools/contracts";
+import type { HaloPushDeviceRegistration } from "@t3tools/contracts/haloPush.halo";
 import * as Effect from "effect/Effect";
 
 import {

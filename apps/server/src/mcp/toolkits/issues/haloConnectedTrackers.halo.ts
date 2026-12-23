@@ -9,8 +9,8 @@ import {
   type IssueTrackerAccountId,
   type IssueTrackerKind,
   type IssueTrackerProjectBinding,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { parseUrl } from "@t3tools/shared/url";
 import {
   isStandaloneIssueTracker,

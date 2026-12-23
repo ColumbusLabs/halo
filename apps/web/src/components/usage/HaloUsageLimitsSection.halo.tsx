@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  PROVIDER_DISPLAY_NAMES,
-  type EnvironmentId,
-  type ServerProvider,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon, SlidersHorizontalIcon } from "lucide-react";
 

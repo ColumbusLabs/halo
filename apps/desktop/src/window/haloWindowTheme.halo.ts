@@ -1,4 +1,4 @@
-import type { DesktopTheme } from "@t3tools/contracts";
+import type { DesktopTheme } from "@t3tools/contracts/ipc";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Pre-window startup reads a tiny JSON file synchronously before BrowserWindow creation.
 import * as NodeFS from "node:fs";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Pre-window startup reads a tiny JSON file synchronously before BrowserWindow creation.

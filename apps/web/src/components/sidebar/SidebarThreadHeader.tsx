@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isCodexCloudProvider } from "@t3tools/client-runtime/state/codexCloud";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { ClockIcon, CloudIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {

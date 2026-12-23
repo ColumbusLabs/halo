@@ -1,4 +1,5 @@
-import type { OrchestrationV2Run, VcsStatusResult } from "@t3tools/contracts";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { VcsStatusResult } from "@t3tools/contracts/git";
 import type * as DateTime from "effect/DateTime";
 
 export type HaloPostTurnCommitTimestamp = DateTime.Utc | string;

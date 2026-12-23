@@ -6,7 +6,7 @@ import {
   type HaloMacAppId,
   type HaloMacServices,
   type HaloMacStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/haloMacAgent.halo";
 
 import type { SavedMacAgentCredentials } from "./macAgentStorage.halo";
 

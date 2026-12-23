@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { HALO_MAC_AGENT_VERSION } from "@t3tools/contracts";
+import { HALO_MAC_AGENT_VERSION } from "@t3tools/contracts/haloMacAgent.halo";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 

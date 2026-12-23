@@ -4,8 +4,8 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { copySorted } from "@t3tools/shared/Array";
 import * as DateTime from "effect/DateTime";
 import { useEffect, useRef } from "react";

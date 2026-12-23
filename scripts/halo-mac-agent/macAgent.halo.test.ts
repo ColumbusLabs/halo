@@ -3,7 +3,7 @@ import type * as NodeNet from "node:net";
 import {
   HALO_MAC_AGENT_VERSION as CONTRACT_HALO_MAC_AGENT_VERSION,
   HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/haloMacAgent.halo";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {

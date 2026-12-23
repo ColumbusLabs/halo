@@ -1,10 +1,12 @@
 import {
   isFixedTimeSchedule,
-  MIN_SCHEDULED_TASK_INTERVAL_MS,
   normalizeFixedTimeOfDay,
   normalizeFixedTimesOfDay,
+} from "@t3tools/contracts/fixedTimes.halo";
+import {
+  MIN_SCHEDULED_TASK_INTERVAL_MS,
   type ScheduledTaskSchedule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 

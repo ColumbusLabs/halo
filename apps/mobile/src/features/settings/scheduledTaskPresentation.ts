@@ -1,5 +1,5 @@
 import { mSource, msg, plural, part, select } from "gt-react-native";
-import type { ScheduledTask } from "@t3tools/contracts";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 
 import type { MessageResolver } from "../../i18n/messages";
 

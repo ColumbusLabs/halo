@@ -15,9 +15,9 @@ import {
   codexCloudImageError,
   type CodexCloudSendInput,
   type CodexCloudSummary,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/codexCloud.halo";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { connectionAtomRuntime } from "../../connection/runtime";

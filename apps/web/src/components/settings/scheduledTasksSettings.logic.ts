@@ -4,28 +4,25 @@ import {
   buildFixedTimeSchedule,
   draftFixedTimes,
   isFixedTimeSchedule,
-  isWebhookDedupeTemplate,
   MAX_FIXED_TIMES_OF_DAY,
   normalizeFixedTimeOfDay,
   normalizeFixedTimesOfDay,
   splitFixedScheduleTimes,
   type FixedTimeDraftRow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fixedTimes.halo";
+import { EnvironmentId, ScheduledTaskId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import {
-  EnvironmentId,
+  isWebhookDedupeTemplate,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-  type ProjectId,
-  ScheduledTaskId,
+  scheduledTaskThreadMode,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
-  scheduledTaskThreadMode,
-  type ModelSelection,
-  type RuntimeMode,
-  type ProviderInteractionMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,

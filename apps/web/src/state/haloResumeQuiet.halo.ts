@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 /** Covers a wake/resume probe plus the reconnect it can lead to. */
 export const HALO_RESUME_QUIET_MS = 6_000;

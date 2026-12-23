@@ -1,4 +1,4 @@
-import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { type ComponentProps, type ContextType } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

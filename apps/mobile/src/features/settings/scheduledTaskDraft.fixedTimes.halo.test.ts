@@ -1,16 +1,14 @@
+import { EnvironmentId, ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   MAX_FIXED_TIMES_OF_DAY,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
   createFixedTimeDraftRow,
   evaluateFixedTimesSaveGuard,
   removeFixedTimeRow,
   resolveFixedTimesSupport,
   suggestNextFixedTime,
-  type ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/fixedTimes.halo";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "../../state/atom-registry";

@@ -1,6 +1,6 @@
 // Halo copy of ThreadSync.story.ts without its three downgraded-server cases: Halo never requests
 // deferred turns (environmentThreads.ts sets deferTurnsDisabled), so those cases cannot apply.
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, it } from "@effect/vitest";
 
 import * as Story from "../testkit/story/Story.ts";

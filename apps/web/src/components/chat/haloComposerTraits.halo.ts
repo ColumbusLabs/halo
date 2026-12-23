@@ -1,5 +1,6 @@
 import { buildTraitsTriggerDisplay } from "@t3tools/client-runtime/model-traits";
-import type { ModelSelection, ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 
 export function isDefaultStandardTraitValue(

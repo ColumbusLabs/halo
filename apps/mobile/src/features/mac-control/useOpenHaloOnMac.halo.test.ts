@@ -1,5 +1,6 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { EnvironmentId, type HaloMacStatus } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { HaloMacStatus } from "@t3tools/contracts/haloMacAgent.halo";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { MacAgentCredentialsState, SavedMacAgentCredentials } from "./macAgentStorage.halo";

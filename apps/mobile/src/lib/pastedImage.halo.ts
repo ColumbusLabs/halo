@@ -2,7 +2,7 @@ import { downscalableImageMimeType } from "@t3tools/client-runtime/image-attachm
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 
 import { fitComposerImageFile, renderPhotoFile } from "./composerImageFit";
 

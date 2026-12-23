@@ -1,5 +1,6 @@
-import type { ChatImageAttachment, EnvironmentId } from "@t3tools/contracts";
-import { Effect } from "effect";
+import type { ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Effect from "effect/Effect";
 import {
   releasePendingAttachmentUploads,
   uploadComposerAttachment,
