@@ -7,10 +7,17 @@ import {
 // A wake turn can start right after the work it waited on ends; same grace as the web gate.
 export const COMPLETION_GRACE_MS = 5_000;
 
-export function isThreadWorking(thread) {
+const APPROVALS = new Set(["command", "file-read", "file-change", "mcp-elicitation", "permission"]);
+
+export const requestAlertKind = (req) =>
+  req?.kind === "user_input" ? "input" : APPROVALS.has(req?.kind) ? "approval" : null;
+
+export function isThreadUnfinished(thread) {
   const tasks = thread.pendingBackgroundTasks ?? [];
   return (
     thread.activityRunStatus != null ||
+    // A card can outlive its run, and it already sent its own alert.
+    requestAlertKind(thread.pendingRuntimeRequest) !== null ||
     backgroundWorkHoldsCompletion(tasks) ||
     backgroundWorkNeedsUserAction(tasks) ||
     // A progress wake is an update while anything it could be reporting on is left.
@@ -57,8 +64,8 @@ export class CompletionGate {
       this.held.set(thread.id, entry);
     } else if (
       entry.thread.latestRunId !== thread.latestRunId ||
-      isThreadWorking(entry.thread) ||
-      isThreadWorking(thread)
+      isThreadUnfinished(entry.thread) ||
+      isThreadUnfinished(thread)
     ) {
       this.disarm(entry);
     }
@@ -88,7 +95,7 @@ export class CompletionGate {
     for (const entry of this.held.values()) this.arm(entry);
   }
   arm(entry) {
-    if (this.paused || entry.timer !== undefined || isThreadWorking(entry.thread)) return;
+    if (this.paused || entry.timer !== undefined || isThreadUnfinished(entry.thread)) return;
     entry.timer = setTimeout(() => {
       this.held.delete(entry.thread.id);
       this.release(entry.thread);

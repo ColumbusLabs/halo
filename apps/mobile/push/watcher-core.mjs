@@ -1,6 +1,11 @@
 import * as DateTime from "effect/DateTime";
-import { CompletionGate, isThreadWorking, userWaitRequest } from "./completionGate.halo.mjs";
 import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  CompletionGate,
+  isThreadUnfinished,
+  requestAlertKind,
+  userWaitRequest,
+} from "./completionGate.halo.mjs";
 
 const MAX_SEEN = 4096;
 const MAX_CATCHUP_THREADS = 5000;
@@ -12,7 +17,6 @@ const MAX_PUSH_DEVICES = 10;
 const MAX_RESPONSE_BYTES = 16 * 1024;
 const DEVICE_TOKEN_PATTERN = /^[0-9a-fA-F]{64,200}$/;
 const DEVICE_TOPIC_PATTERN = /^com\.columbuslabs\.halo(\.preview|\.dev)?$/;
-const APPROVALS = new Set(["command", "file-read", "file-change", "mcp-elicitation", "permission"]);
 const actionable = (event) => event.kind === "approval" || event.kind === "input";
 const fresh = (at) => at != null && at + EVENT_TTL_MS > Date.now();
 const runAlertKind = (thread, onlyWhenDone) => {
@@ -28,8 +32,6 @@ const runAlertKind = (thread, onlyWhenDone) => {
     ? thread.status
     : null;
 };
-const requestAlertKind = (req) =>
-  req?.kind === "user_input" ? "input" : APPROVALS.has(req?.kind) ? "approval" : null;
 const isAutomationRun = (thread) =>
   (thread.latestRunAutomation ?? thread.automationThread ?? thread.latestRunQuiet) === true;
 export const TITLE_LIMIT = 80;
@@ -214,7 +216,7 @@ export class WatchState {
       runAt !== null &&
       !this.seen.has(`completed:${runId}`) &&
       (this.completions.has(thread.id, runId) ||
-        (runAt >= this.startedAt && (fresh(runAt) || isThreadWorking(thread))));
+        (runAt >= this.startedAt && (fresh(runAt) || isThreadUnfinished(thread))));
     if (eligible) this.completions.hold(thread);
     else this.completions.drop(thread.id);
   }
@@ -340,7 +342,7 @@ export class WatchState {
         Boolean(row.latestRunId) &&
         runAt >= this.startedAt &&
         !this.seen.has(`completed:${row.latestRunId}`) &&
-        isThreadWorking(row)) ||
+        isThreadUnfinished(row)) ||
       backgroundWorkNeedsUserAction(row.pendingBackgroundTasks ?? []) ||
       this.completions.has(row.id);
     if (fromSnapshot && !runEligible && !hasActionableRequest && !mayStillAlert) return;

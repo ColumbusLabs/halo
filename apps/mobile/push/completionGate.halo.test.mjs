@@ -265,6 +265,25 @@ test("a wait outside the chat is found through snapshots, auth refreshes and sub
   );
 });
 
+test("a finished run with a card still open for the user alerts only for the card", () => {
+  const { state, events } = setup();
+  const card = { id: "link", kind: "user_input", createdAt: now };
+  state.item(updated(completed("a", { pendingRuntimeRequest: card })));
+  wait(MINUTE);
+  NodeAssert.deepEqual(ids(events), ["input:link"]);
+  state.item(updated(completed("a")));
+  wait(5000);
+  NodeAssert.deepEqual(ids(events), ["input:link", "completed:run-a"]);
+});
+
+test("a request kind that sends no alert does not hold a finished run", () => {
+  const { state, events } = setup();
+  const refresh = { id: "auth", kind: "auth_refresh", createdAt: now };
+  state.item(updated(completed("a", { pendingRuntimeRequest: refresh })));
+  wait(5000);
+  NodeAssert.deepEqual(ids(events), ["completed:run-a"]);
+});
+
 test("approvals, questions and failures do not wait", () => {
   const { state, events } = setup();
   for (const [id, kind] of [
