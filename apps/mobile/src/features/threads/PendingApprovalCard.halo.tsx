@@ -180,8 +180,8 @@ export function HaloPendingApprovalCard(props: PendingApprovalCardProps) {
             />
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="font-t3-semibold text-[11px] uppercase tracking-[1.1px] text-foreground-muted">
-              <T>Approval needed</T>
+            <Text className="font-t3-semibold text-[11px] tracking-[1.1px] text-foreground-muted">
+              {gt`Approval needed`.toUpperCase()}
             </Text>
             <Text className="font-t3-bold text-[17px] leading-tight text-foreground">{title}</Text>
           </View>

@@ -661,6 +661,29 @@ it("stays quiet for finished turns but still alerts approvals when only notifyin
   expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
 });
 
+it("gives a macOS replacement banner its own tag, so closing the previous one keeps it", async () => {
+  await using app = setup();
+  using _bridge = stubGlobal("desktopBridge", {
+    getClientPlatform: () => "darwin",
+    onNotificationBadgeClear: () => () => {},
+    revealWindow: async () => {},
+  });
+  app.start();
+  state.shells.set("one", shell({ hasPendingApprovals: true }));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  const first = TestNotification.sent[0]!;
+  window.dispatchEvent(new Event("focus"));
+  expect(first.close).not.toHaveBeenCalled();
+
+  state.shells.set("one", shell({ hasPendingApprovals: true, pendingRequestId: "request-2" }));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
+  const replacement = TestNotification.sent[1]!;
+  expect(first.close).toHaveBeenCalled();
+  expect(replacement.tag).not.toBe(first.tag);
+  expect(replacement.close).not.toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+});
+
 it("gives each Windows notification for a thread its own tag and closes the previous one", async () => {
   await using app = setup();
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");

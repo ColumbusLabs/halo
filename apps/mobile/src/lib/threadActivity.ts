@@ -2385,6 +2385,7 @@ export function deriveThreadFeedPresentation(
       if (entry < start) firstEntryByRun.set(runId, entry);
     }
   }
+  const pendingSecrets: ThreadFeedEntry[] = [];
   const tailStart = result.length;
   const lastEntryByRun = new Map<RunId, number>();
 
@@ -2540,7 +2541,9 @@ export function deriveThreadFeedPresentation(
   for (let sourceIndex = 0; sourceIndex < sourceFeed.length; sourceIndex += 1) {
     const entry = sourceFeed[sourceIndex]!;
     const feedIndex = retainedFeedIndices[sourceIndex]!;
-    if (isUserMessageEntry(entry)) restarts.push({ entry: feedIndex, rowsLength: result.length });
+    if (isUserMessageEntry(entry) && pendingSecrets.length === 0) {
+      restarts.push({ entry: feedIndex, rowsLength: result.length });
+    }
     const block = blockByEntry.get(entry.id);
     if (block && entry.type === "activity-group") {
       const expanded = expandedRunIds.has(block.id);
@@ -2624,6 +2627,15 @@ export function deriveThreadFeedPresentation(
     ) {
       continue;
     }
+    const card = entry.type === "activity-group" ? entry.activities[0]?.projectedItem : undefined;
+    if (
+      card?.visibility === "local" &&
+      card.item.type === "secret_request" &&
+      card.item.secretStatus === "pending"
+    ) {
+      pendingSecrets.push(entry);
+      continue;
+    }
     appendPresentedFeedEntry(
       result,
       entry,
@@ -2699,6 +2711,7 @@ export function deriveThreadFeedPresentation(
       ),
     );
   }
+  result.push(...pendingSecrets);
   // Reused rows are final: the user message after them never continues a work log.
   for (let index = tailStart; index < result.length; index += 1) {
     const row = result[index]!;

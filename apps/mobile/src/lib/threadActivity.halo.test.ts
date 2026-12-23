@@ -205,3 +205,34 @@ it("the live row names the running command while a Read sent with it waits its t
     currentOperation: "Running a command",
   });
 });
+
+it("keeps a pending secret request below replies that arrive after it", () => {
+  const secret = (secretStatus: "pending" | "saved") =>
+    projected({
+      ...base("secret", 4, 1),
+      status: secretStatus === "pending" ? "running" : "completed",
+      type: "secret_request",
+      label: "API key",
+      reason: "To call the service",
+      secretStatus,
+    } as OrchestrationV2TurnItem);
+  const order = (secretStatus: "pending" | "saved") => {
+    const rows = deriveThreadFeedPresentation(
+      buildThreadFeed([prompt, secret(secretStatus), reply(6, "Waiting for the key")]),
+      { runId, status: "running", startedAt: at(1), completedAt: null },
+      new Set(),
+      new Set(),
+      at(8),
+    );
+    return rows.flatMap((entry) =>
+      entry.type === "activity-group"
+        ? entry.activities.map((activity) => activity.projectedItem?.item.id ?? "")
+        : entry.type === "message" && entry.message.role === "assistant"
+          ? ["reply"]
+          : [],
+    );
+  };
+
+  expect(order("pending")).toEqual(["reply", "secret"]);
+  expect(order("saved").at(-1)).toBe("reply");
+});

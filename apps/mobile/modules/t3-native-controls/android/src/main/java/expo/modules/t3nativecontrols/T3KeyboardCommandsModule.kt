@@ -1,9 +1,9 @@
 package expo.modules.t3nativecontrols
 
 import android.content.Context
-import android.os.Build
 import android.view.KeyEvent
 import android.view.View
+import android.view.Window
 import android.widget.EditText
 import com.facebook.react.R as ReactR
 import expo.modules.kotlin.AppContext
@@ -30,43 +30,54 @@ class T3KeyboardCommandsView(
   appContext: AppContext
 ) : ExpoView(context, appContext) {
   private val onCommand by EventDispatcher()
-  private var restoreRailFocus: (() -> Unit)? = null
   var enabledCommands = emptySet<String>()
-    set(value) {
-      val hadPresetRail = field.contains("modelPresetConfirm")
-      field = value
-      val hasPresetRail = field.contains("modelPresetConfirm")
-      if (hasPresetRail != hadPresetRail) {
-        if (hasPresetRail && rootView.findFocus() == null) {
-          restoreRailFocus = focusForRail()
-        } else if (!hasPresetRail) {
-          restoreRailFocus?.invoke()
-          restoreRailFocus = null
-        }
-      }
-    }
-
-  private fun focusForRail(): () -> Unit {
-    val wasFocusableInTouchMode = isFocusableInTouchMode
-    val wasFocusable = isFocusable
-    val focusability = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getFocusable() else null
-    isFocusableInTouchMode = true
-    requestFocus()
-    return {
-      isFocusableInTouchMode = wasFocusableInTouchMode
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusability != null) {
-        setFocusable(focusability)
-      } else {
-        isFocusable = wasFocusable
-      }
-      if (isFocused) clearFocus()
-    }
+  private val jumpModifier = JumpModifierTracker { held ->
+    if (held && !enabledCommands.contains("thread.jump.1")) return@JumpModifierTracker false
+    onCommand(mapOf("command" to if (held) "threadJumpHold" else "threadJumpRelease"))
+    true
   }
 
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    val command = commandFor(event)?.takeIf { enabledCommands.contains(it) }
-    if (command != null) onCommand(mapOf("command" to command))
-    return command != null || super.dispatchKeyEvent(event)
+  private var keyCapture: KeyCaptureCallback? = null
+
+  // Keys reach views only along the focus path, and often nothing is focused, so capture them
+  // where the activity's window receives them.
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    installKeyCapture()
+  }
+
+  override fun onDetachedFromWindow() {
+    keyCapture?.let { capture ->
+      capture.detach()
+      val window = appContext.currentActivity?.window
+      if (window?.callback === capture) window.callback = capture.base
+    }
+    keyCapture = null
+    super.onDetachedFromWindow()
+  }
+
+  // The activity can still be unknown at attach, and other code may swap the window callback, so
+  // this runs again whenever the window gains focus.
+  private fun installKeyCapture() {
+    val window = appContext.currentActivity?.window
+    val current = window?.callback
+    if (window == null || current == null || current === keyCapture) return
+    keyCapture?.detach()
+    keyCapture = KeyCaptureCallback(current, ::handleKeyEvent).also { window.callback = it }
+  }
+
+  private fun handleKeyEvent(event: KeyEvent): Boolean {
+    jumpModifier.onKeyEvent(event)
+    val command = commandFor(event)?.takeIf { enabledCommands.contains(it) } ?: return false
+    onCommand(mapOf("command" to command))
+    return true
+  }
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (hasWindowFocus) installKeyCapture()
+    // A release while another window has focus never arrives.
+    if (!hasWindowFocus) jumpModifier.release()
   }
 
   private fun commandFor(event: KeyEvent): String? {
@@ -76,11 +87,11 @@ class T3KeyboardCommandsView(
       event.hasNoModifiers() &&
       (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) == 0
     ) {
-      val focused = findFocus()
+      val focused = rootView.findFocus()
       val editing = focused is EditText || focused?.onCheckIsTextEditor() == true
       if (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
         // Let the composer editor's own hardware Return handler confirm while it holds focus.
-        return "modelPresetConfirm".takeUnless { editing || (focused !== this && focused?.isClickable == true) }
+        return "modelPresetConfirm".takeUnless { editing || focused?.isClickable == true }
       }
 
       val navigation = when (event.keyCode) {
@@ -97,6 +108,9 @@ class T3KeyboardCommandsView(
         "copyThreadReference"
       event.keyCode == KeyEvent.KEYCODE_H && event.isShiftPressed && !event.isAltPressed ->
         "cycleHost"
+      event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 &&
+        !event.isShiftPressed && !event.isAltPressed ->
+        "thread.jump.${event.keyCode - KeyEvent.KEYCODE_1 + 1}"
       else -> null
     }
   }
@@ -104,4 +118,58 @@ class T3KeyboardCommandsView(
   private fun View.ownsPresetRail(): Boolean =
     generateSequence(this) { it.parent as? View }
       .any { it.getTag(ReactR.id.view_tag_native_id) == "model-preset-rail-composer" }
+}
+
+/**
+ * Tracks Ctrl held on its own, for the thread jump hints. [report] returns whether it reported a
+ * hold, so a release is only reported after one.
+ */
+class JumpModifierTracker(private val report: (held: Boolean) -> Boolean) {
+  private var reported = false
+
+  fun onKeyEvent(event: KeyEvent) {
+    val down = event.action == KeyEvent.ACTION_DOWN
+    val ctrlKey = isCtrlKey(event.keyCode)
+    val ctrlAlone = isCtrlAlone(event, ctrlKey)
+    when {
+      down && ctrlKey && ctrlAlone -> {
+        if (!reported) reported = report(true)
+      }
+      // A digit keeps the hints for the next jump; any other key makes this another shortcut.
+      down && ctrlAlone && event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {}
+      down || ctrlKey -> release()
+    }
+  }
+
+  private fun isCtrlKey(keyCode: Int) =
+    keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+
+  // The Ctrl key's own press may not carry the Ctrl meta state yet.
+  private fun isCtrlAlone(event: KeyEvent, ctrlKey: Boolean) =
+    (event.isCtrlPressed || ctrlKey) &&
+      !event.isShiftPressed &&
+      !event.isAltPressed &&
+      !event.isMetaPressed
+
+  fun release() {
+    if (!reported) return
+    reported = false
+    report(false)
+  }
+}
+
+/** Hands each key to [onKey] first, then to the window callback it wraps. */
+class KeyCaptureCallback(
+  val base: Window.Callback,
+  onKey: (KeyEvent) -> Boolean
+) : Window.Callback by base {
+  private var onKey: ((KeyEvent) -> Boolean)? = onKey
+
+  // Another callback may have wrapped this one, so a detached view stops capturing in place.
+  fun detach() {
+    onKey = null
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+    onKey?.invoke(event) == true || base.dispatchKeyEvent(event)
 }

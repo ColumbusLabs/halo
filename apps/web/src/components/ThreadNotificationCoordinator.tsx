@@ -496,9 +496,11 @@ export function startThreadNotifications(
       try {
         const notification = new Notification(title, {
           body,
-          // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+          // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires.
+          // On macOS, closing the previous banner would withdraw a replacement with the same ID.
           // trackNotification closes the thread's previous one instead.
-          tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
+          tag:
+            windows || isDarwinNotificationClient() ? `${tag}-${(notificationSequence += 1)}` : tag,
           silent: true,
           // Windows drops clicks after a toast moves into Notification Center.
           requireInteraction: kind === "completion" && windows,
