@@ -17215,6 +17215,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     ),
                   );
             if (userMessage !== null && !turnInput.resume) {
+              yield* turnInput.onPromptOffer ?? Effect.void;
               yield* attachTurn;
               yield* offerUserMessage;
               return;
