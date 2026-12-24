@@ -3834,7 +3834,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
   const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
   const newChatGroups =
-    !boringSidebarEnabled && chosenProjectGroups.length ? chosenProjectGroups : scopeGroups;
+    !boringSidebarEnabled && scopedProjectGroups.length ? scopedProjectGroups : scopeGroups;
   const canReuseCurrentProject = HALO_SIDEBAR
     ? newChatGroups.length > 0
     : shouldCreateNewThreadInCurrentProject(
