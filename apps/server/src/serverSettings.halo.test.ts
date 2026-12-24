@@ -1,20 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { SimlockDeviceHostConfig } from "@t3tools/contracts/device";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProjectScript } from "@t3tools/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import {
   DEFAULT_SERVER_SETTINGS,
   ServerSettings,
   ServerSettingsPatch,
   UsageLimitSourceConfig,
 } from "@t3tools/contracts/settings";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { ProjectScript } from "@t3tools/contracts/project";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
-import type { SimlockDeviceHostConfig } from "@t3tools/contracts/device";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
 import { createModelSelection } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -111,6 +112,37 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect("persists and revokes one Codex tool approval without losing another", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const approval = {
+        projectId: ProjectId.make("project-first"),
+        instanceId: ProviderInstanceId.make("codex"),
+        server: "t3-code-direct",
+        tool: "delegate_task",
+      } as const;
+      const other = { ...approval, projectId: ProjectId.make("project-other") };
+      yield* Effect.all(
+        [
+          service.updateSettings({ rememberCodexMcpToolApproval: approval }),
+          service.updateSettings({ rememberCodexMcpToolApproval: other }),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath));
+      assert.sameDeepMembers([...saved.codexMcpToolApprovals], [approval, other]);
+      const secondTool = { ...approval, tool: "t3_thread_wait" };
+      yield* service.updateSettings({ rememberCodexMcpToolApproval: secondTool });
+      yield* service.updateSettings({ revokeCodexMcpToolApprovals: [approval, secondTool] });
+      const revoked = yield* decodeServerSettingsJson(
+        yield* fs.readFileString(config.settingsPath),
+      );
+      assert.deepEqual(revoked.codexMcpToolApprovals, [other]);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("persists and broadcasts model preferences to other connected clients", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -160,6 +192,46 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.deepEqual(migrated.providerModelPreferences, {});
       }),
     ).pipe(Effect.provide(layerServerSettings())),
+  );
+  it.effect("removing a custom provider instance drops the preferences that name it", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const removed = ProviderInstanceId.make("pi_work");
+      const kept = ProviderInstanceId.make("codex");
+      const projectId = ProjectId.make("project-a");
+      yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId: removed,
+        instance: { driver: ProviderDriverKind.make("pi"), enabled: true },
+      });
+      yield* service.updateSettings({
+        favorites: [
+          { provider: removed, model: "anthropic/claude-fable-5-2" },
+          { provider: kept, model: "sol" },
+        ],
+        providerModelPreferences: {
+          [removed]: { hiddenModels: ["openai/o3"], modelOrder: ["anthropic/claude-fable-5-2"] },
+          [kept]: { hiddenModels: ["astra"], modelOrder: [] },
+        },
+        projectSettingsOverrides: {
+          [projectId]: {
+            defaultModelSelection: createModelSelection(removed, "anthropic/claude-fable-5-2"),
+          },
+        },
+      });
+
+      const settings = yield* service.updateProviderInstance({
+        operation: "remove",
+        instanceId: removed,
+      });
+
+      assert.isUndefined(settings.providerInstances[removed]);
+      assert.deepEqual(settings.favorites, [{ provider: kept, model: "sol" }]);
+      assert.deepEqual(settings.providerModelPreferences, {
+        [kept]: { hiddenModels: ["astra"], modelOrder: [] },
+      });
+      assert.isUndefined(settings.projectSettingsOverrides[projectId]?.defaultModelSelection);
+    }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("reads telemetry as off from a settings file that exists but cannot be read", () =>
@@ -987,7 +1059,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             openai: usageReference,
             xai: "literal-fixture",
             elevenlabs: usageReference,
-            gemini: usageReference,
           },
           textGenerators: {
             [router]: {
@@ -1053,7 +1124,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: SECRET_REDACTED,
           openrouter: "",
           elevenlabs: SECRET_REDACTED,
-          gemini: SECRET_REDACTED,
         });
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
@@ -1099,7 +1169,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: "literal-fixture",
           openrouter: "",
           elevenlabs: usageReference,
-          gemini: usageReference,
         });
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
         assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
@@ -1566,6 +1635,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           docs: { enabled: false },
         },
       });
+
+      // A client edits one server with its secret redacted; the secret and the other servers stay.
+      const edited = {
+        enabled: true,
+        transport: {
+          ...linear.transport,
+          url: "https://mcp.linear.app/v2",
+          headers: [
+            { name: "Authorization", value: "", sensitive: true, valueRedacted: true as const },
+          ],
+        },
+      };
+      const { projectSettingsOverrides } = yield* serverSettings.updateSettings({
+        setProjectMcpServer: { projectId: project, name: "linear", server: edited },
+      });
+      const after = projectSettingsOverrides[project]?.mcpServers;
+      assert.deepStrictEqual(after?.docs, { enabled: false });
+      const transport = after?.linear?.transport;
+      assert.isTrue(transport?.type === "http" && transport.url === edited.transport.url);
+      assert.strictEqual(
+        transport?.type === "http" ? transport.headers[0]?.value : undefined,
+        "Bearer lin-secret",
+      );
+
+      const removal = { removeProjectMcpServer: { projectId: project, name: "linear" } };
+      yield* serverSettings.updateProjectMcpServer(project, "docs", null);
+      const removed = yield* serverSettings.updateSettings(removal);
+      assert.deepStrictEqual(removed.projectSettingsOverrides[project], {
+        defaultAutoPull: false,
+        mcpServers: {},
+      });
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
@@ -1592,6 +1692,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               command: "npx",
               args: ["-y", "docs-mcp"],
               env: { DOCS_TOKEN: "${DOCS_TOKEN}" },
+              disabled: true,
             },
           },
           projectSettingsOverrides: {
@@ -1626,7 +1727,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             },
           },
           docs: {
-            enabled: true,
+            enabled: false,
             transport: {
               type: "stdio",
               command: "npx",
@@ -1896,6 +1997,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.isTrue(settings.requireConnectDeviceApproval);
       assert.isFalse(settings.enablePreviewTunnel);
       assert.isFalse(settings.enableAgentBrowserAccess);
+      assert.isFalse(settings.promptSuggestionsEnabled);
       assert.equal(settings.defaultRuntimeMode, "approval-required");
       assert.deepEqual(settings.projectSettingsOverrides, {});
 
@@ -1983,6 +2085,55 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
         assert.isTrue(stored.enableAgentDeviceAccess);
       }).pipe(Effect.provide(layerServerSettings(policy))),
+    );
+
+    it.effect(
+      "a locked startup list overrides a project's stored choice, which stays on disk",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* ServerSettingsModule.ServerSettingsService;
+          const config = yield* ServerConfig.ServerConfig;
+          const fs = yield* FileSystem.FileSystem;
+          const projectId = ProjectId.make("project-startup");
+          const files = {
+            enabled: true,
+            transport: { type: "stdio" as const, command: "files-mcp", args: [], env: [] },
+          };
+          yield* fs.writeFileString(
+            config.settingsPath,
+            JSON.stringify({
+              projectSettingsOverrides: {
+                [projectId]: { mcpServers: { files: { ...files, eager: false } } },
+              },
+            }),
+          );
+          const settings = yield* service.getSettings;
+          assert.isTrue(mcpServerStartsEagerly(settings, projectId, "files"));
+
+          // A client changing another project setting sends back the whole entry as it reads it.
+          yield* service.updateSettings({
+            projectSettingsOverrides: {
+              [projectId]: {
+                ...settings.projectSettingsOverrides[projectId],
+                defaultAutoPull: true,
+              },
+            },
+          });
+          yield* service.updateProjectMcpServer(projectId, "files", { ...files, enabled: false });
+          const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
+          assert.deepInclude(stored.projectSettingsOverrides[projectId].mcpServers.files, {
+            enabled: false,
+            eager: false,
+          });
+        }).pipe(
+          Effect.provide(
+            layerServerSettings({
+              schemaVersion: 1,
+              organization: "Example Corp",
+              settings: { eagerMcpServers: { value: ["files"], locked: true } },
+            }),
+          ),
+        ),
     );
 
     it.effect(
@@ -2568,4 +2719,141 @@ it.effect("publishes edits made before the restored settings watch is registered
       assert.equal(Option.getOrThrow(published).responseStreamingMode, "paragraph");
     }).pipe(Effect.provide(settingsLayer));
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect(
+  "skips invalid provider instance keys on load and preserves their raw entries across migrations and saves",
+  () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const longId = "claude_exadev_previous_45791_9344bace_e469_46fe_83aa_c88ed88d4a8d";
+      const badPrefId = "bad.pref.key";
+      const badGenId = "bad.generator.key";
+      const projectId = ProjectId.make("project-skipped-provider");
+      const rawLongInstance = {
+        driver: "claudeAgent",
+        displayName: "Long Claude",
+        config: { customFlag: 1 },
+      };
+      const rawLongProjectOverride = { enabled: false };
+      const rawBadPref = { hiddenModels: ["m2"], modelOrder: [] };
+      const rawBadGen = {
+        kind: "openaiCompatible",
+        displayName: "Bad",
+        baseUrl: "https://example.com/v1",
+        apiKey: "",
+        models: [],
+      };
+      type RawSettingsJson = {
+        defaultAutoPull?: boolean;
+        providerInstances?: Record<string, unknown>;
+        providerModelPreferences?: Record<string, unknown>;
+        textGenerators?: Record<string, unknown>;
+        projectSettingsOverrides?: Record<string, { providerInstances?: Record<string, unknown> }>;
+      };
+
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify(
+          {
+            compactIdleThreads: "beforeCacheExpires",
+            projectAutoPullOverrides: { [projectId]: true },
+            cloudSpeechCredentials: { openai: "sk-inline-secret-test" },
+            providers: {},
+            providerInstances: {
+              claude_work: { driver: "claudeAgent", displayName: "Work Claude" },
+              [longId]: rawLongInstance,
+            },
+            providerModelPreferences: {
+              claude_work: { hiddenModels: ["m1"], modelOrder: [] },
+              [badPrefId]: rawBadPref,
+            },
+            textGenerators: {
+              [badGenId]: rawBadGen,
+            },
+            projectSettingsOverrides: {
+              [projectId]: {
+                providerInstances: {
+                  claude_work: { enabled: true },
+                  [longId]: rawLongProjectOverride,
+                },
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+
+      const loaded = yield* service.getSettings;
+      assert.equal(loaded.idleCompaction, "beforeCacheExpires");
+      assert.equal(
+        loaded.providerInstances[ProviderInstanceId.make("claude_work")]?.displayName,
+        "Work Claude",
+      );
+      assert.deepEqual(loaded.providerModelPreferences?.[ProviderInstanceId.make("claude_work")], {
+        hiddenModels: ["m1"],
+        modelOrder: [],
+      });
+      assert.isTrue(loaded.projectSettingsFolded);
+      assert.isTrue(loaded.projectSettingsOverrides[projectId]?.defaultAutoPull);
+
+      const afterMigration = JSON.parse(
+        yield* fs.readFileString(config.settingsPath),
+      ) as RawSettingsJson;
+      assert.deepEqual(afterMigration.providerInstances?.[longId], rawLongInstance);
+      assert.deepEqual(afterMigration.providerModelPreferences?.[badPrefId], rawBadPref);
+      assert.deepEqual(afterMigration.textGenerators?.[badGenId], rawBadGen);
+      assert.deepEqual(
+        afterMigration.projectSettingsOverrides?.[projectId]?.providerInstances?.[longId],
+        rawLongProjectOverride,
+      );
+
+      yield* service.updateSettings({ defaultAutoPull: true });
+      const afterSave = JSON.parse(
+        yield* fs.readFileString(config.settingsPath),
+      ) as RawSettingsJson;
+      assert.isTrue(afterSave.defaultAutoPull);
+      assert.deepEqual(afterSave.providerInstances?.[longId], rawLongInstance);
+      assert.deepEqual(afterSave.providerModelPreferences?.[badPrefId], rawBadPref);
+      assert.deepEqual(afterSave.textGenerators?.[badGenId], rawBadGen);
+      assert.deepEqual(
+        afterSave.projectSettingsOverrides?.[projectId]?.providerInstances?.[longId],
+        rawLongProjectOverride,
+      );
+
+      const report = yield* ServerSettingsModule.readServerSettingsFileReport;
+      assert.isTrue(Option.isSome(report));
+      if (Option.isSome(report)) {
+        assert.equal(report.value._tag, "SkippedProviderInstances");
+        if (report.value._tag === "SkippedProviderInstances") {
+          assert.deepEqual(report.value.skippedProviderInstanceIds, [longId, badPrefId, badGenId]);
+        }
+      }
+
+      delete afterSave.providerInstances?.[longId];
+      delete afterSave.providerModelPreferences?.[badPrefId];
+      delete afterSave.textGenerators?.[badGenId];
+      delete afterSave.projectSettingsOverrides?.[projectId]?.providerInstances?.[longId];
+      yield* fs.writeFileString(config.settingsPath, JSON.stringify(afterSave, null, 2));
+
+      yield* service.updateSettings({ defaultAutoPull: false });
+      const afterManualRepair = JSON.parse(
+        yield* fs.readFileString(config.settingsPath),
+      ) as RawSettingsJson;
+      assert.isUndefined(afterManualRepair.providerInstances?.[longId]);
+      assert.isUndefined(afterManualRepair.providerModelPreferences?.[badPrefId]);
+      assert.isUndefined(afterManualRepair.textGenerators?.[badGenId]);
+      assert.isUndefined(
+        afterManualRepair.projectSettingsOverrides?.[projectId]?.providerInstances?.[longId],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(layerServerSettings(), ManagedPolicy.layerTest()).pipe(
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
 );

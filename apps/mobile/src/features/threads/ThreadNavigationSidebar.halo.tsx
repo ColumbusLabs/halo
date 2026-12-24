@@ -275,7 +275,7 @@ export function useHaloThreadNavigationDrawer(input: {
   readonly now: string;
   readonly selectedThreadKey: string | null;
   readonly projectByKey: ReadonlyMap<string, EnvironmentProject>;
-  readonly projectTitleByProjectKey: ReadonlyMap<string, string>;
+  readonly projectDisplayNameByKey: ReadonlyMap<string, string>;
   readonly environmentLabelsById: ReadonlyMap<EnvironmentId, string>;
 }) {
   const { props, listItems, threadListItems, maintainVisibleContentPosition, now } = input;
@@ -721,7 +721,7 @@ export function useHaloThreadNavigationDrawer(input: {
     const project = input.projectByKey.get(scopeKey) ?? null;
     return project?.isScratch
       ? null
-      : (input.projectTitleByProjectKey.get(scopeKey) ?? project?.title ?? null);
+      : (input.projectDisplayNameByKey.get(scopeKey) ?? project?.title ?? null);
   };
 
   return {

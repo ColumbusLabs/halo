@@ -159,6 +159,8 @@
         "@t3tools/mobile-review-diff-native",
         "@t3tools/mobile-terminal-native",
       ],
+      // Halo lists CLI updates in HaloProviderUpdates.halo.tsx; upstream's button stays unused.
+      "ignore": ["src/features/settings/UpdateAllProviders.tsx"],
     },
     "apps/mobile/modules/t3-highlights": {
       // Nitrogen discovers HybridObject specifications by filename.

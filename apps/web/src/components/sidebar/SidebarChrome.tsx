@@ -1,3 +1,4 @@
+import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
 import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -20,7 +21,6 @@ import {
   primaryServerKeybindingsAtom,
   primaryServerProvidersIgnoringCheckedAtAtom,
 } from "../../state/server";
-import { isProviderSettingsUpdateCandidate } from "../ProviderUpdateLaunchNotification.logic";
 import { HaloSidebarUsageRing } from "./HaloSidebarUsageRing.halo";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -211,7 +211,8 @@ function SidebarUtilityItem({
   onClick: () => void;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    // Shrinks only when the footer row runs out of room.
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
@@ -228,7 +229,7 @@ const pendingProviderUpdatesCountAtom = Atom.make((get) => {
   const providers = get(primaryServerProvidersIgnoringCheckedAtAtom);
   const drivers = new Set<string>();
   for (const provider of providers) {
-    if (isProviderSettingsUpdateCandidate(provider)) {
+    if (canUpdateProvider(provider)) {
       drivers.add(provider.driver);
     }
   }
@@ -337,8 +338,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });
