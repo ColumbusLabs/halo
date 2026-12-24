@@ -159,6 +159,28 @@ it("keeps an MCP app call's tool activity beside its app card", () => {
   expect(activities[0]?.getFullDetail()).toContain("@type:view");
 });
 
+it("finds a cited HTML preview by its tool item id", () => {
+  const item: OrchestrationV2TurnItem = {
+    ...base("chart", "2026-08-29T00:00:00.000Z", 1),
+    type: "dynamic_tool",
+    toolName: "mcp__t3-code__html_render",
+    input: {},
+    output: { htmlRender: { attachmentId: "report", title: "Chart", height: 240 } },
+  };
+  const presented = deriveThreadFeedPresentation(
+    buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(command(), 1),
+      projected(item, 2),
+      projected(assistantMessage(), 3),
+    ]),
+    null,
+    new Set(),
+  );
+  const entry = presented.find((row) => threadFeedEntryMatchesSource(row, item.id));
+  expect(entry).toMatchObject({ type: "html-render", itemId: item.id });
+});
+
 it("keeps historical plan detail accessible from its paged turn item", () => {
   const item = {
     ...base("historical-plan", "2026-08-29T00:00:00.000Z", 1),

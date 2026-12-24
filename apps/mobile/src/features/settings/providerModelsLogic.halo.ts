@@ -45,6 +45,7 @@ export const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<string, string>> =
   claudeAgent: "claude-sonnet-5",
   cursor: "claude-sonnet-4-6",
   opencode: "openai/gpt-5",
+  githubCopilot: "claude-sonnet-5.6",
   pi: "anthropic/claude-sonnet-5",
 };
 
@@ -563,6 +564,14 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
     },
     { id: "fastMode", label: msg({ context: "model option name" })`Fast Mode`, type: "boolean" },
     { id: "thinking", label: msg({ context: "model option name" })`Thinking`, type: "boolean" },
+  ],
+  githubCopilot: [
+    {
+      id: "reasoningEffort",
+      label: msg({ context: "model option name" })`Reasoning`,
+      type: "select",
+      choices: EFFORT_CHOICES,
+    },
   ],
   pi: [
     {

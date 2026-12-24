@@ -204,6 +204,7 @@ function ArchivedThreadRow(props: {
   const subtitle = [props.environmentLabel, props.thread.branch].filter((part): part is string =>
     Boolean(part),
   );
+  const accessibilityLabel = [props.thread.title, ...subtitle].join(", ");
   const rowContent = (
     <View
       className={`flex-row items-center gap-3 bg-grouped-card px-4 py-3 ${props.isLast ? "" : "border-b border-separator"}`}
@@ -257,11 +258,7 @@ function ArchivedThreadRow(props: {
   };
   if (!canOperateThread) {
     return (
-      <View
-        accessible
-        accessibilityLabel={[props.thread.title, ...subtitle].join(", ")}
-        style={containerStyle}
-      >
+      <View accessible accessibilityLabel={accessibilityLabel} style={containerStyle}>
         {rowContent}
       </View>
     );
@@ -286,8 +283,10 @@ function ArchivedThreadRow(props: {
       simultaneousWith={props.simultaneousSwipeGesture}
       threadTitle={props.thread.title}
     >
-      {() => (
+      {(_close, swipeAccessibility) => (
         <Menu
+          {...swipeAccessibility}
+          accessibilityLabel={accessibilityLabel}
           actions={[
             {
               id: "unarchive",
@@ -307,17 +306,10 @@ function ArchivedThreadRow(props: {
           }}
         >
           <RowPressable
+            {...swipeAccessibility}
             accessibilityRole="button"
-            accessibilityLabel={[props.thread.title, ...subtitle].join(", ")}
+            accessibilityLabel={accessibilityLabel}
             accessibilityHint={gt`Tap or swipe left to unarchive or delete.`}
-            accessibilityActions={[
-              { name: "unarchive", label: gt`Unarchive ${{ title: props.thread.title }}` },
-              { name: "delete", label: gt`Delete ${{ title: props.thread.title }}` },
-            ]}
-            onAccessibilityAction={({ nativeEvent }) => {
-              if (nativeEvent.actionName === "unarchive") props.onUnarchive();
-              if (nativeEvent.actionName === "delete") props.onDelete();
-            }}
           >
             {rowContent}
           </RowPressable>

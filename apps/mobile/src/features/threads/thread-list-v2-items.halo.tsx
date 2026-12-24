@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { msg, part, plural, useGT } from "gt-react-native";
-import { View } from "react-native";
+import { View, type AccessibilityActionInfo } from "react-native";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -174,8 +174,11 @@ export function haloTriageAccessibility(
         ]
       : [];
   return {
-    withActions: <Action extends { readonly name: string }>(actions: readonly Action[]) =>
-      triageActions.length === 0 ? actions : [...actions, ...triageActions],
+    /** Skips what the row's swipe actions already offer under the same label. */
+    withActions: (actions: ReadonlyArray<AccessibilityActionInfo>) => [
+      ...actions,
+      ...triageActions.filter(({ label }) => !actions.some((action) => action.label === label)),
+    ],
     onAction: (actionName: string) => {
       if (actionName === "primaryTriage") input.primaryAction.onPress();
       if (actionName === "delete") input.onDelete();
@@ -183,27 +186,11 @@ export function haloTriageAccessibility(
   };
 }
 
-export function haloPendingRowAccessibility(
-  gt: Gt,
-  row: {
-    readonly environmentLabel: string | null;
-    readonly compactContext?: string | null;
-    readonly onDeletePendingTask: (pendingTask: PendingNewTask) => void;
-  },
+export function haloPendingRowLabel(
+  row: { readonly environmentLabel: string | null; readonly compactContext?: string | null },
   pendingTask: PendingNewTask,
-  isDraft: boolean,
 ) {
-  return {
-    accessibilityLabel: [pendingTask.title, row.environmentLabel, row.compactContext]
-      .filter(Boolean)
-      .join(", "),
-    accessibilityActions: [
-      { name: "delete", label: isDraft ? gt`Discard draft` : gt`Delete queued task` },
-    ],
-    onAccessibilityAction: (event: { readonly nativeEvent: { readonly actionName: string } }) => {
-      if (event.nativeEvent.actionName === "delete") row.onDeletePendingTask(pendingTask);
-    },
-  };
+  return [pendingTask.title, row.environmentLabel, row.compactContext].filter(Boolean).join(", ");
 }
 
 /** One line for the iPhone chat list: the title, plus a status only when the chat has one. */
