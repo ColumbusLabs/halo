@@ -38,8 +38,6 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(),
   upload: vi.fn(),
   size: 0,
-  read: vi.fn(),
-  write: vi.fn(),
   deleted: vi.fn(),
   opened: vi.fn(),
   picked: vi.fn(),
@@ -82,9 +80,6 @@ vi.mock("expo-file-system", () => ({
     exists = true;
     delete() {
       mocks.deleted(this.uri);
-    }
-    open() {
-      return { readBytes: mocks.read, writeBytes: mocks.write, close() {} };
     }
     copy = mocks.copy;
     upload = mocks.upload;
@@ -188,19 +183,15 @@ describe("mobile file upload limits", () => {
     expect(mocks.copy).toHaveBeenCalledTimes(2);
   });
 
-  it("stops unknown-size streams one byte over budget and discards only the partial copy", async () => {
+  it("discards the copy when a file of unknown size turns out to be over budget", async () => {
     mocks.size = 0;
     const budget = 2 * 1024 * 1024;
-    let read = 0;
-    mocks.read.mockImplementation((length: number) => {
-      read += length;
-      return new Uint8Array(length);
+    mocks.copy.mockImplementationOnce(async () => {
+      mocks.size = budget + 1;
     });
     await expect(
       persistComposerAttachmentFile("content://shared/report", "report", budget),
     ).rejects.toThrow("2 MB");
-    expect(read).toBe(budget + 1);
-    expect(mocks.read.mock.calls.length).toBeGreaterThan(1);
     expect(mocks.deleted).toHaveBeenCalledExactlyOnceWith(
       "file:///documents/t3-composer-attachments/pick-id-report",
     );

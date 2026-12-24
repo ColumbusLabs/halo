@@ -5,8 +5,11 @@ import type { UsageLimitSourceAccount } from "@t3tools/contracts/providerUsageLi
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { describe, expect, it } from "vite-plus/test";
 
-import { collectLimitAccounts, collectHttpQuotaSources } from "./usageLimits.ts";
-import { collectLimitNotices } from "./usageLimitsCopy.ts";
+import {
+  collectHttpQuotaSources,
+  collectLimitAccounts,
+  collectLimitNotices,
+} from "./usageLimits.ts";
 
 const window = {
   id: "five_hour",
