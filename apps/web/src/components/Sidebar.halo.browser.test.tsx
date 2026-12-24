@@ -215,6 +215,77 @@ it("hides and restores an environment's threads and drafts from the project pick
   await expect.element(draft).toBeInTheDocument();
 });
 
+// regression: #33251 opening a thread outside the project filter reset it to All projects
+it("adds an opened thread's project to the filter and starts new chats there", async () => {
+  showHaloView("chronological");
+  using stack = new DisposableStack();
+  stack.defer(() => window.localStorage.removeItem(HALO_SIDEBAR_STORAGE_KEY));
+  const ui = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState(ui, true));
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+  const [filtered, opened, unrelated] = [project("web"), project("api"), project("docs")];
+  useUiStateStore.setState({
+    sidebarProjectScopeKeys: [`local:${filtered.workspaceRoot}`],
+    sidebarExcludedEnvironmentIds: [],
+  });
+  const openedThread = threadShell(opened.id, 1);
+  const threadRef = scopeThreadRef(openedThread.environmentId, openedThread.id);
+  const startThread = vi.fn().mockResolvedValue(null);
+  const newThreadContext = {
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: scopeProjectRef(filtered.environmentId, filtered.id),
+    defaultProjectFallbackReady: true,
+    handleNewThread: startThread,
+    routeDraftId: null,
+    routeThreadRef: null,
+  };
+  vi.mocked(useProjects).mockReturnValue([filtered, opened, unrelated]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    threadShell(filtered.id, 0),
+    openedThread,
+    threadShell(unrelated.id, 2),
+  ]);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue(newThreadContext);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+  stack.defer(() => vi.mocked(useThreadRouteTarget).mockRestore());
+  stack.defer(() => vi.mocked(useHandleNewThread).mockRestore());
+  const routeReveal = { observedKey: null, pendingKey: null };
+  const sidebar = () => (
+    <SidebarProvider>
+      <Sidebar routeReveal={routeReveal} />
+    </SidebarProvider>
+  );
+
+  await using screen = await render(sidebar());
+  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
+
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    ...newThreadContext,
+    activeThread: openedThread,
+    routeThreadRef: threadRef,
+  });
+  await screen.rerender(sidebar());
+  await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
+  expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([
+    `local:${filtered.workspaceRoot}`,
+    `local:${opened.workspaceRoot}`,
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }));
+  expect(startThread).toHaveBeenCalledExactlyOnceWith(
+    scopeProjectRef(opened.environmentId, opened.id),
+  );
+});
+
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
 describe("sidebar numbered jumps", () => {
   it("numbers the unsent draft at the top before the threads below it", async () => {
