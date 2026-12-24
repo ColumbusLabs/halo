@@ -8,7 +8,7 @@ import type { ServerConfig } from "@t3tools/contracts/server";
 import { readFileUploadBytes } from "./fileUploadRoute.halo";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
-import { imageMimeType } from "@t3tools/shared/image";
+import { imageMimeType, isHeicImage } from "@t3tools/shared/image";
 import type { ComposerTextPaste } from "../components/ComposerEditor";
 import {
   convertPastedFilesToAttachments,
@@ -189,7 +189,11 @@ export function useComposerAttachmentActions(props: {
         file.dispose();
         return;
       }
-      if (!file.mimeType.startsWith("image/") && imageMimeType(file) === null) {
+      if (
+        !file.mimeType.startsWith("image/") &&
+        imageMimeType(file) === null &&
+        !isHeicImage(file)
+      ) {
         // Videos, PDFs and other files take the file picker's path.
         if (maxBytes === undefined || !readMaxBytes) {
           file.dispose();

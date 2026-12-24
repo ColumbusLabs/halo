@@ -116,6 +116,7 @@ const PROPER_NOUNS = [
   "GitHub",
   "GitLab",
   "Bitbucket",
+  "Bitbucket Data Center",
   "Azure DevOps",
   "Forgejo",
   "Codex",

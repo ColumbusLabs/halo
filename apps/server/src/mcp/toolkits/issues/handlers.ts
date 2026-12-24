@@ -18,6 +18,7 @@ import * as IssueService from "../../../issue/IssueService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import { endedNote } from "../../../sourceControl/mergedListPage.ts";
 import { sourceControlDefinitions } from "../../../sourceControl/sourceControlDefinitions.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -73,6 +74,33 @@ function listThreadIssues(
       title: link.title,
     })),
   };
+}
+
+/** Failed scopes, then scopes that have more issues than any cursor can reach. */
+function listErrors(
+  result: Effect.Success<ReturnType<IssueService.IssueService["Service"]["list"]>>,
+  input: {
+    readonly query?: string | undefined;
+    readonly state?: string | undefined;
+    readonly limit?: number | undefined;
+  },
+) {
+  return [
+    ...result.errors.map((error) => ({ projectId: error.projectId, message: error.message })),
+    ...(result.ended ?? []).map(({ projectId, host, scope }) => ({
+      projectId,
+      message: endedNote({
+        name: scope,
+        rows: "issues",
+        cursorField: Object.keys(result.nextCursors).length === 0 ? null : "nextCursors",
+        searches:
+          result.trackers.find((tracker) => tracker.host === host)?.capabilities?.search === true,
+        query: input.query,
+        state: input.state,
+        limit: input.limit,
+      }),
+    })),
+  ];
 }
 
 const make = Effect.gen(function* () {
@@ -210,31 +238,34 @@ const make = Effect.gen(function* () {
     if (input.key === undefined) return yield* new IssueTargetIncompleteError();
     const projectId = input.projectId ?? (yield* callerThread())?.projectId;
     if (projectId === undefined) return yield* new IssueProjectRequiredError();
-    const scoped = yield* issues.projectScope(projectId, { key: input.key }).pipe(Effect.result);
-    const prefix = extractStandaloneKeyPrefix(input.key);
-    const canonicalKey = input.key.trim().toUpperCase();
+    // Every tracker's keys are numbers, shown as #7, or case-insensitive like ENG-7; links store them
+    // canonical.
+    const key = input.key
+      .trim()
+      .replace(/^#(?=\d+$)/, "")
+      .toUpperCase();
+    const scoped = yield* issues.projectScope(projectId, { key }).pipe(Effect.result);
+    const prefix = extractStandaloneKeyPrefix(key);
     if (
       scoped._tag === "Success" &&
-      (prefix === null ||
-        input.key.trim().toLowerCase().startsWith(`${scoped.success.scope.toLowerCase()}-`))
+      (prefix === null || key.startsWith(`${scoped.success.scope.toUpperCase()}-`))
     ) {
       return {
         ...scoped.success,
-        // Every tracker's keys are numbers or case-insensitive like ENG-7; links store them canonical.
-        key: canonicalKey,
+        key,
         url: null,
         writable: true,
       } satisfies ResolvedTarget;
     }
     if (connected.enabled && prefix !== null) {
-      const matched = yield* connected.matchScopeByKey(input.key);
+      const matched = yield* connected.matchScopeByKey(key);
       if (matched !== null) {
         return {
           projectId,
           tracker: matched.tracker,
           host: matched.host,
           scope: matched.scope,
-          key: canonicalKey,
+          key,
           url: null,
           writable: true,
           accountId: matched.accountId,
@@ -245,7 +276,7 @@ const make = Effect.gen(function* () {
     if (scoped._tag === "Success") {
       return {
         ...scoped.success,
-        key: canonicalKey,
+        key,
         url: null,
         writable: true,
       } satisfies ResolvedTarget;
@@ -286,7 +317,7 @@ const make = Effect.gen(function* () {
               ),
             ),
           )
-        : issues.detail(refOf(target));
+        : issues.detail({ ...refOf(target), brief: true });
 
   /** A link needs the issue's URL, which a key-only reference does not carry; one read fills it. */
   const linkFailure = <E>(cause: Cause.Cause<E>) =>
@@ -327,6 +358,7 @@ const make = Effect.gen(function* () {
           state,
           ...(input.query === undefined ? {} : { query: input.query }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
+          cutToLimit: true,
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
         };
 
@@ -344,10 +376,7 @@ const make = Effect.gen(function* () {
               return {
                 issues: result.entries.map(mapEntry),
                 nextCursors: result.nextCursors,
-                errors: result.errors.map((error) => ({
-                  projectId: error.projectId,
-                  message: error.message,
-                })),
+                errors: listErrors(result, input),
               };
             }
             const { scopes, errors: probeErrors } = yield* connected.connectedScopes(input.tracker);
@@ -405,10 +434,7 @@ const make = Effect.gen(function* () {
             nextCursors: Object.fromEntries(
               Object.entries(result.nextCursors).filter(([key]) => matchingCursorKeys.has(key)),
             ),
-            errors: result.errors.map((error) => ({
-              projectId: error.projectId,
-              message: error.message,
-            })),
+            errors: listErrors(result, input),
           };
         }
 
@@ -426,10 +452,7 @@ const make = Effect.gen(function* () {
           return {
             issues: baseResult.success.entries.map(mapEntry),
             nextCursors: baseResult.success.nextCursors,
-            errors: baseResult.success.errors.map((error) => ({
-              projectId: error.projectId,
-              message: error.message,
-            })),
+            errors: listErrors(baseResult.success, input),
           };
         }
 
@@ -476,10 +499,7 @@ const make = Effect.gen(function* () {
           issues: sortIssuesByUpdated([...(baseOk?.entries.map(mapEntry) ?? []), ...extra.issues]),
           nextCursors: { ...baseOk?.nextCursors, ...extra.nextCursors },
           errors: [
-            ...(baseOk?.errors.map((error) => ({
-              projectId: error.projectId,
-              message: error.message,
-            })) ?? []),
+            ...(baseOk === undefined ? [] : listErrors(baseOk, input)),
             ...unboundProbeErrors.map((error) => ({ projectId, message: error.message })),
             ...extra.errors,
           ],
@@ -700,6 +720,11 @@ const make = Effect.gen(function* () {
             operation: "link",
             detail: `Project ${projectId} has no ${target.host} issue tracker for ${target.scope}.`,
           });
+        }
+        // The linked row already has its name, and linking again changes nothing.
+        const linked = thread.issues?.find((link) => threadIssueKeysEqual(link, target));
+        if (linked !== undefined) {
+          return { ...identityOf(target), url: target.url ?? linked.url, alreadyLinked: true };
         }
         // Reading the issue proves it exists and names it for the thread's row.
         const issue =

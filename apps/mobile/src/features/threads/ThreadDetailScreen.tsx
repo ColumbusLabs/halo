@@ -290,6 +290,7 @@ import { haloComposerOverlayInset } from "./composerOverlayInset.halo";
 import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 import { haloChatPromptPhase, haloResumeQuietAtom } from "../../state/resumeQuiet.halo";
 import { threadOpens } from "../../state/threadOpens";
+import { reviewPrompt } from "../app-store/reviewPrompt";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -766,6 +767,8 @@ function ThreadDetailBody(
     AuthOrchestrationOperateScope,
   );
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const latestRun = props.selectedThread.latestRun;
+  useFocusEffect(useCallback(() => reviewPrompt.threadShown(latestRun), [latestRun]));
   const anyRunStop = useAtomValue(
     props.selectedThreadDetailRef === null
       ? NO_RUN_STOP_ATOM
