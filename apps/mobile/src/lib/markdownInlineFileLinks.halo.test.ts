@@ -32,6 +32,11 @@ describe("absolute paths in prose", () => {
     for (const decoded of [String.raw`See /tmp/a\_b.md.`, "See /tmp/a&copy;.md."])
       expect(rewrite(decoded)).toBe(decoded);
   });
+
+  it("tells closing emphasis markers from a wildcard", () => {
+    expect(rewrite("**see /tmp/a.md**:12")).toBe("**see [a.md](</tmp/a.md>)**:12");
+    expect(rewrite("see /tmp/*.log")).toBe("see /tmp/*.log");
+  });
 });
 
 describe("inline code that names a file", () => {
