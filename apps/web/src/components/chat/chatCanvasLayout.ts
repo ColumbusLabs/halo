@@ -4,6 +4,7 @@ import {
   resolvePreviewMiniPlayerFrame,
   type PreviewMiniPlayerFrame,
   type PreviewMiniPlayerObstacles,
+  type PreviewMiniPlayerSourceSize,
 } from "../preview/previewMiniPlayerLayout";
 import type { PreviewMiniPlayerPosition, PreviewMiniPlayerSize } from "~/previewMiniPlayerStore";
 import { resolveHaloChatCenterLeft } from "./haloCanvasLayout.halo";
@@ -12,7 +13,7 @@ export interface ChatCanvasPreview {
   readonly key: string;
   readonly width: number | null;
   readonly position: PreviewMiniPlayerPosition | null;
-  readonly source: PreviewMiniPlayerSize;
+  readonly source: PreviewMiniPlayerSourceSize;
 }
 
 const GAP = 12;
