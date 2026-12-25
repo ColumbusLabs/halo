@@ -118,6 +118,10 @@ describe("inline code that names a file", () => {
     expect(rewrite("See `src/math.ts:2` and `./README.md`.")).toBe(
       "See [math.ts:2](<src/math.ts:2>) and [README.md](<./README.md>).",
     );
+    // A file URL is escaped already, while `%20` in a plain path is part of the file's name.
+    expect(rewrite("See file:///tmp/a%20b.md and /tmp/a%20b.md now.")).toBe(
+      "See [a b.md](<file:///tmp/a%20b.md>) and [a%20b.md](</tmp/a%2520b.md>) now.",
+    );
     const cases: ReadonlyArray<readonly [string, string]> = [
       ["src/數學.ts:2", "數學.ts:2"],
       ["數學/math.ts:2", "math.ts:2"],

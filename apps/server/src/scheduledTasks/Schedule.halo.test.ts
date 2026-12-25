@@ -5,6 +5,7 @@ import {
   currentFixedTimeSlot,
   isMissedFixedTimeRun,
   isSameSchedule,
+  makeSlotCorrections,
   nextScheduledRunAt,
   resolveDueFixedTimeSlot,
 } from "./Schedule.ts";
@@ -234,5 +235,19 @@ describe("multi-fixed-time schedule calculation", () => {
     const single = { type: "fixed_time", timeOfDay: "09:00" } as const;
     const foreignDue = ny(2026, 7, 1, 8, 30);
     expect(resolveDueFixedTimeSlot(single, foreignDue, ny(2026, 7, 1, 8, 35))).toEqual(foreignDue);
+  });
+
+  it("does not run a slot again after the clock steps back past it", () => {
+    const schedule = { type: "fixed_times", timesOfDay: ["07:37", "14:37"] } as const;
+    const ranAt = ny(2026, 7, 1, 14, 37, 2);
+    const corrected = makeSlotCorrections().correct(
+      "twice-daily",
+      schedule,
+      ny(2026, 7, 2, 7, 37),
+      ny(2026, 7, 1, 13, 0),
+      ranAt,
+      ranAt,
+    );
+    expect(corrected).toBeNull();
   });
 });
