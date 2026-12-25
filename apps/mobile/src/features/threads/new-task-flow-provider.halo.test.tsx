@@ -79,8 +79,14 @@ vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
 vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
-  useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
-  useRemoteConnectionStatus: () => ({ connectedEnvironments: [] }),
+  useRemoteConnectionStatus: () => ({
+    connectedEnvironments: ["one", "two", "empty"].map((environmentId) => ({
+      environmentId,
+      environmentLabel: environmentId,
+      isPinned: false,
+      connectionState: environmentId === "one" ? "disconnected" : "connected",
+    })),
+  }),
   setPendingConnectionError: vi.fn(),
 }));
 vi.mock("../../state/use-model-option-memory", () => ({
@@ -314,6 +320,22 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
   });
 });
 
+it("lists saved machines and waits for a project choice before moving an unmatched draft", async () => {
+  using screen = setup();
+  await screen.render(true);
+  act(() => screen.current.setPrompt("keep this draft"));
+  expect(screen.current.environments.map((e) => e.environmentId)).toEqual(["one", "two", "empty"]);
+  const choose = vi.fn();
+  await act(async () => {
+    await screen.current.switchEnvironment(EnvironmentId.make("two"), choose);
+  });
+  expect(choose).toHaveBeenCalledOnce();
+  expect(screen.current.selectedProject).toEqual(screen.projects[0]);
+  act(() => screen.current.setProject(screen.projects[2]!));
+  expect(screen.current.prompt).toBe("keep this draft");
+  expect(screen.current.selectedProject).toEqual(screen.projects[2]);
+});
+
 it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {
   using screen = setup();
   await screen.render(false);
@@ -449,6 +471,7 @@ async function renderTriageDraft(screen: ReturnType<typeof setup>) {
 it("takes a triage draft's session along when its machine changes", async () => {
   using screen = setup();
   await renderTriageDraft(screen);
+  expect(screen.current.environments.map((e) => e.environmentId)).toEqual(["one", "two", "empty"]);
   mocks.prepareTriage.mockResolvedValue({
     _tag: "Success",
     value: { prompt: playbookPrompt("two") },

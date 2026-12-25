@@ -49,6 +49,7 @@ import {
 } from "./NewTaskRouteScreen.halo";
 
 type NewTaskRouteParams = {
+  readonly initialEnvironmentId?: string;
   readonly incomingShareId?: string | string[];
   /** An existing draft whose project is gone; the chosen project takes it over. */
   readonly draftId?: string | string[];
@@ -188,7 +189,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       .map((environment) => environment.environmentId),
   );
   const environmentPicker = useNewTaskEnvironmentPicker({
-    selectedEnvironmentId,
+    selectedEnvironmentId:
+      connectedEnvironments.find(
+        (environment) => environment.environmentId === route.params?.initialEnvironmentId,
+      )?.environmentId ?? selectedEnvironmentId,
     listScopes,
     connectedEnvironments,
     connectedEnvironmentIds,

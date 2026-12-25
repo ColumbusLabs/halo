@@ -19,7 +19,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Haptics from "expo-haptics";
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 
 import { useRef, useState, type ReactNode } from "react";
@@ -226,9 +226,17 @@ export function NewTaskEnvironmentPickerRouteScreen() {
           disabled={flow.switchingToEnvironmentId !== null}
           onPress={() => {
             void Haptics.selectionAsync();
-            void flow.switchEnvironment(environment.environmentId).then((switched) => {
-              if (switched) navigation.goBack();
-            });
+            void flow
+              .switchEnvironment(environment.environmentId, () =>
+                navigation.dispatch(
+                  StackActions.replace("NewTaskProject", {
+                    initialEnvironmentId: environment.environmentId,
+                  }),
+                ),
+              )
+              .then((switched) => {
+                if (switched) navigation.goBack();
+              });
           }}
           onTogglePinned={() => {
             void Haptics.selectionAsync();

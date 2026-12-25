@@ -386,7 +386,13 @@ export function NewTaskDraftScreen(props: {
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
     const next = nextEnvironmentId(environments, switchingToEnvironmentId ?? selectedEnvironmentId);
-    if (next !== null) void switchEnvironment(next);
+    if (next !== null)
+      void switchEnvironment(next, () =>
+        navigation.navigate("NewTaskProject", {
+          initialEnvironmentId: next,
+          incomingShareId: props.incomingShareId,
+        }),
+      );
     return true;
   };
   const cycleEnvironmentCommands = environments.length > 1 ? (["cycleHost"] as const) : [];
