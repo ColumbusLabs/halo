@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   HALO_LINEAR_GRAPHQL_PATH,
   HALO_LINEAR_STATUS_PATH,
+  getHaloLinearClient,
   haloLinearClient,
   initialFilters,
   issueFilter,
@@ -547,5 +548,177 @@ describe("haloLinearClient", () => {
     await expect(client.verify()).rejects.toEqual(new LinearFailure("access"));
     expect(authorizeCalls).toBe(1);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("batches workspace metadata into one GraphQL query and only paginates collections with more pages", async () => {
+    const queries: string[] = [];
+    const send = vi.fn<typeof fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        query: string;
+        variables?: { after?: string | null };
+      };
+      queries.push(body.query);
+      if (body.query.includes("HaloWorkspace")) {
+        return Response.json({
+          data: {
+            viewer: { id: "u1", name: "Zach" },
+            organization: { id: "org1", name: "Halo" },
+            teams: {
+              nodes: [{ id: "t1", key: "HAL", name: "Halo" }],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+            projects: {
+              nodes: [{ id: "p1", name: "Beta", teams: { nodes: [{ id: "t1", name: "Halo" }] } }],
+              pageInfo: { hasNextPage: true, endCursor: "cursor-p1" },
+            },
+            users: {
+              nodes: [{ id: "u1", name: "Zach" }],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+            workflowStates: {
+              nodes: [
+                {
+                  id: "s1",
+                  name: "Todo",
+                  type: "unstarted",
+                  color: "#ccc",
+                  position: 1,
+                  team: { id: "t1", name: "Halo" },
+                },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+            issueLabels: {
+              nodes: [{ id: "l1", name: "Bug", team: null }],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      }
+      expect(body.query).toContain("items:projects");
+      expect(body.variables?.after).toBe("cursor-p1");
+      return Response.json({
+        data: {
+          items: {
+            nodes: [{ id: "p2", name: "Alpha", teams: { nodes: [{ id: "t1", name: "Halo" }] } }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      });
+    });
+
+    const client = haloLinearClient({
+      graphqlUrl: `https://halo.local${HALO_LINEAR_GRAPHQL_PATH}`,
+      send,
+    });
+    const ws = await client.workspace();
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toContain("HaloWorkspace");
+    expect(ws.projects.map((p) => p.name)).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("loads issue detail and comments in one query and returns mutation payloads directly", async () => {
+    const baseDetail: LinearDetail = {
+      id: "iss-1",
+      identifier: "HAL-1",
+      title: "Original",
+      description: "Desc",
+      updatedAt: "2026-12-19T00:00:00.000Z",
+      priority: 2,
+      team: { id: "t1", key: "HAL", name: "Halo" },
+      state: {
+        id: "st1",
+        name: "Todo",
+        type: "unstarted",
+        color: "#ccc",
+        position: 1,
+        team: { id: "t1", name: "Halo" },
+      },
+      project: null,
+      assignee: null,
+      archivedAt: null,
+      labelIds: [],
+      dueDate: null,
+      url: "https://linear.app/halo/issue/HAL-1",
+    };
+    const bodies: Array<{ query: string; bypassCache?: boolean }> = [];
+    const send = vi.fn<typeof fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        query: string;
+        bypassCache?: boolean;
+      };
+      bodies.push(body);
+      if (body.query.includes("HaloIssueWithComments")) {
+        return Response.json({
+          data: {
+            issue: {
+              ...baseDetail,
+              comments: {
+                nodes: [
+                  {
+                    id: "c1",
+                    body: "First",
+                    createdAt: "2026-12-19T00:05:00.000Z",
+                    user: { id: "u1", name: "Zach" },
+                  },
+                ],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          },
+        });
+      }
+      if (body.query.includes("HaloIssue(")) {
+        return Response.json({ data: { issue: baseDetail } });
+      }
+      if (body.query.includes("HaloUpdate")) {
+        return Response.json({
+          data: {
+            result: {
+              success: true,
+              issue: { ...baseDetail, title: "Updated", updatedAt: "2026-12-19T01:00:00.000Z" },
+            },
+          },
+        });
+      }
+      return Response.json({
+        data: {
+          result: {
+            success: true,
+            comment: {
+              id: "c2",
+              body: "Second",
+              createdAt: "2026-12-19T02:00:00.000Z",
+              user: { id: "u1", name: "Zach" },
+            },
+          },
+        },
+      });
+    });
+
+    const client = haloLinearClient({
+      graphqlUrl: `https://halo.local${HALO_LINEAR_GRAPHQL_PATH}`,
+      send,
+    });
+    const combined = await client.detailWithComments!("iss-1");
+    expect(combined.detail.identifier).toBe("HAL-1");
+    expect(combined.comments.nodes).toHaveLength(1);
+
+    const updated = await client.update(baseDetail, { title: "Updated" });
+    expect(updated?.title).toBe("Updated");
+    expect(bodies[1]?.bypassCache).toBe(true);
+
+    const createdComment = await client.comment("iss-1", "Second");
+    expect(createdComment?.id).toBe("c2");
+    expect(bodies).toHaveLength(4);
+  });
+
+  it("returns a referentially stable client per environmentId via getHaloLinearClient", () => {
+    const otherEnv = EnvironmentId.make("env-halo-linear-other");
+    const a1 = getHaloLinearClient(ENV_ID);
+    const a2 = getHaloLinearClient(ENV_ID);
+    const b1 = getHaloLinearClient(otherEnv);
+    expect(a1).toBe(a2);
+    expect(a1).not.toBe(b1);
   });
 });

@@ -23,6 +23,26 @@ export function isLinearConnectedOnServer(list: IssueTrackerConnectionList): boo
   );
 }
 
+/**
+ * Returns true when a foreground/migrate sync check can skip reading the iOS Keychain and
+ * install marker from disk because we already know either no key is saved or every eligible
+ * environment has already been synced for the saved token fingerprint.
+ */
+export function shouldSkipLinearTokenRead(input: {
+  readonly mode: "migrate" | "replace";
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  readonly cachedTokenFingerprint: string | null | undefined;
+  readonly synced: ReadonlySet<string>;
+}): boolean {
+  if (input.mode !== "migrate") return false;
+  if (input.cachedTokenFingerprint === undefined) return false;
+  if (input.cachedTokenFingerprint === null) return true;
+  if (input.environmentIds.length === 0) return true;
+  return input.environmentIds.every((envId) =>
+    input.synced.has(`${envId}:${input.cachedTokenFingerprint}`),
+  );
+}
+
 export interface SyncLinearTokenDeps {
   readonly canWriteSettings: (environmentId: EnvironmentId) => boolean;
   readonly supportsIssues: (environmentId: EnvironmentId) => boolean;

@@ -7,7 +7,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import { IssueTrackerAccountId, IssueTrackerKind } from "@t3tools/contracts/issue";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
@@ -619,6 +621,172 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
         );
         expect(corruptGzipRes.status).toBe(400);
         expect(upstreamCalls).toBe(1);
+      }),
+  );
+
+  it.effect(
+    "coalesces concurrent reads, caches clean read responses, invalidates on mutations and token rotation, and never caches errors",
+    () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const secrets = yield* ServerSecretStore.ServerSecretStore;
+        yield* secrets.set(
+          issueTrackerSecretName(LINEAR_KIND, null),
+          encodeIssueTrackerCredential({ token: "lin_api_cache_v1", fields: {} }),
+        );
+        const session = yield* auth.issueSession({
+          scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+        });
+
+        // Share a single server router instance across requests (like the live server).
+        const route = yield* HttpRouter.toHttpEffect(layerHaloLinearProxyRoutes);
+        const invoke = (body: object, client: HttpClient.HttpClient) => {
+          const req = new Request(`https://halo.test${HALO_LINEAR_GRAPHQL_PATH}`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${session.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+          });
+          const serverReq = HttpServerRequest.fromWeb(req);
+          const withHost =
+            serverReq.headers.host === undefined
+              ? serverReq.modify({ headers: Headers.set(serverReq.headers, "host", "halo.test") })
+              : serverReq;
+          return route.pipe(
+            Effect.provideService(HttpServerRequest.HttpServerRequest, withHost),
+            Effect.provideService(HttpClient.HttpClient, client),
+            Effect.map(HttpServerResponse.toWeb),
+          );
+        };
+
+        let upstreamCalls = 0;
+        let nextPayload: { status: number; body: unknown } = {
+          status: 200,
+          body: { data: { viewer: { id: "u1", name: "Zach" } } },
+        };
+        let gate: Deferred.Deferred<void> | null = yield* Deferred.make<void>();
+        const started = yield* Deferred.make<void>();
+        const mockClient = HttpClient.make((req) =>
+          Effect.gen(function* () {
+            upstreamCalls += 1;
+            const currentGate = gate;
+            if (currentGate !== null) {
+              yield* Deferred.succeed(started, undefined);
+              yield* Deferred.await(currentGate);
+            }
+            return HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify(nextPayload.body), {
+                status: nextPayload.status,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+          }),
+        );
+
+        // 1. 5 concurrent identical reads coalesce into 1 upstream request.
+        const firstFiber = yield* Effect.forkChild(
+          invoke(
+            {
+              query: "query HaloWorkspace { viewer { id name } }",
+              variables: { a: 1, b: 2 },
+            },
+            mockClient,
+          ),
+        );
+        yield* Deferred.await(started);
+        const followerFibers = yield* Effect.forEach(Array.from({ length: 4 }), () =>
+          Effect.forkChild(
+            invoke(
+              {
+                query: "query HaloWorkspace { viewer { id name } }",
+                variables: { a: 1, b: 2 },
+              },
+              mockClient,
+            ),
+          ),
+        );
+        // Yield once so followers register on inFlightReads before releasing the upstream gate.
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(gate, undefined);
+        gate = null;
+        const concurrent = yield* Effect.forEach([firstFiber, ...followerFibers], Fiber.join);
+        expect(upstreamCalls).toBe(1);
+        for (const res of concurrent) {
+          expect(res.status).toBe(200);
+          expect(res.headers.get("cache-control")).toBe("private, no-store");
+        }
+
+        // 2. Canonicalized variable key order hits the short-TTL cache (0 extra upstream calls).
+        const cachedHit = yield* invoke(
+          {
+            query: "query HaloWorkspace { viewer { id name } }",
+            variables: { b: 2, a: 1 },
+          },
+          mockClient,
+        );
+        expect(cachedHit.status).toBe(200);
+        expect(cachedHit.headers.get("cache-control")).toBe("private, no-store");
+        expect(upstreamCalls).toBe(1);
+
+        // 3. Explicit bypassCache skips cached entry and refreshes from upstream.
+        const bypassed = yield* invoke(
+          {
+            query: "query HaloWorkspace { viewer { id name } }",
+            variables: { a: 1, b: 2 },
+            bypassCache: true,
+          },
+          mockClient,
+        );
+        expect(bypassed.status).toBe(200);
+        expect(upstreamCalls).toBe(2);
+
+        // 4. Mutation bypasses cache and invalidates cached reads immediately.
+        const mutationRes = yield* invoke(
+          {
+            query: "mutation HaloUpdate($id:String!) { result:issueUpdate(id:$id) { success } }",
+            variables: { id: "iss-1" },
+          },
+          mockClient,
+        );
+        expect(mutationRes.status).toBe(200);
+        expect(upstreamCalls).toBe(3);
+
+        const afterMutation = yield* invoke(
+          {
+            query: "query HaloWorkspace { viewer { id name } }",
+            variables: { a: 1, b: 2 },
+          },
+          mockClient,
+        );
+        expect(afterMutation.status).toBe(200);
+        expect(upstreamCalls).toBe(4);
+
+        // 5. Rotating the stored Linear token immediately misses the previous token's cache.
+        yield* secrets.set(
+          issueTrackerSecretName(LINEAR_KIND, null),
+          encodeIssueTrackerCredential({ token: "lin_api_cache_v2", fields: {} }),
+        );
+        const afterRotate = yield* invoke(
+          {
+            query: "query HaloWorkspace { viewer { id name } }",
+            variables: { a: 1, b: 2 },
+          },
+          mockClient,
+        );
+        expect(afterRotate.status).toBe(200);
+        expect(upstreamCalls).toBe(5);
+
+        // 6. GraphQL error responses are never cached.
+        nextPayload = {
+          status: 200,
+          body: { errors: [{ message: "transient", extensions: { code: "INTERNAL_ERROR" } }] },
+        };
+        yield* invoke({ query: "query HaloIssues { issues { nodes { id } } }" }, mockClient);
+        yield* invoke({ query: "query HaloIssues { issues { nodes { id } } }" }, mockClient);
+        expect(upstreamCalls).toBe(7);
       }),
   );
 });

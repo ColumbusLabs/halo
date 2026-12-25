@@ -19,7 +19,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
@@ -64,9 +64,11 @@ import { Spinner } from "../ui/spinner";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
 import {
-  haloLinearClient,
+  clearHaloLinearWorkspaceCache,
+  getHaloLinearClient,
   initialFilters,
   LinearFailure,
+  type LinearChoice,
   type LinearClient,
   type LinearDetail,
   type LinearFilters,
@@ -280,7 +282,7 @@ function HaloLinearIssuesWorkspace({
     reportFailure: false,
   });
 
-  const api = environmentId ? haloLinearClient({ environmentId }) : null;
+  const api = environmentId ? getHaloLinearClient(environmentId) : null;
 
   const linearData = connectionsQuery.data;
   const linearPrimary = linearData?.trackers.find((t) => t.tracker === LINEAR_KIND);
@@ -307,10 +309,22 @@ function HaloLinearIssuesWorkspace({
     let cancelled = false;
     void api.status().then(
       (result) => {
-        if (!cancelled) setProxyStatus({ environmentId, connected: result.connected });
+        if (!cancelled) {
+          setProxyStatus((current) =>
+            current?.environmentId === environmentId && current.connected === result.connected
+              ? current
+              : { environmentId, connected: result.connected },
+          );
+        }
       },
       () => {
-        if (!cancelled) setProxyStatus({ environmentId, connected: false });
+        if (!cancelled) {
+          setProxyStatus((current) =>
+            current?.environmentId === environmentId && current.connected === false
+              ? current
+              : { environmentId, connected: false },
+          );
+        }
       },
     );
     return () => {
@@ -360,6 +374,7 @@ function HaloLinearIssuesWorkspace({
     setDisconnecting(false);
     setDisconnectOpen(false);
     if (result._tag === "Success") {
+      clearHaloLinearWorkspaceCache(environmentId);
       setProxyStatus({ environmentId, connected: false });
       connectionsQuery.refresh();
       return;
@@ -403,6 +418,7 @@ function HaloLinearIssuesWorkspace({
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
               onDisconnectedByServer={() => {
+                clearHaloLinearWorkspaceCache(environmentId);
                 setProxyStatus({ environmentId, connected: false });
                 connectionsQuery.refresh();
               }}
@@ -546,6 +562,79 @@ function HaloLinearConnectCard({
   );
 }
 
+const HaloLinearIssueRow = memo(function HaloLinearIssueRow({
+  item,
+  isSelected,
+  priorities,
+  onSelect,
+  onStartChat,
+}: {
+  readonly item: LinearIssue;
+  readonly isSelected: boolean;
+  readonly priorities: ReadonlyArray<LinearChoice>;
+  readonly onSelect: (item: LinearIssue) => void;
+  readonly onStartChat: (item: LinearIssue) => void;
+}) {
+  const gt = useGT();
+  const resolveNow = useMessages();
+  const priorityName = item.priority ? priorities[item.priority]?.name : null;
+  const meta = [item.project?.name ?? item.team.name, item.assignee?.name, priorityName]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div
+      className={cn(
+        "group flex items-center gap-2 px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl",
+        isSelected ? "bg-accent" : "hover:bg-accent/50",
+      )}
+    >
+      <button
+        type="button"
+        aria-current={isSelected ? "true" : undefined}
+        onClick={() => onSelect(item)}
+        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none"
+      >
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: item.state.color }}
+          />
+          <span className="shrink-0 font-mono text-2xs font-medium text-muted-foreground">
+            {item.identifier}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+            {item.title}
+          </span>
+          <span className="hidden shrink-0 text-2xs text-muted-foreground sm:inline">
+            {formatRelativeTimeLabel(item.updatedAt, resolveNow)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 pl-4 text-xs text-muted-foreground">
+          <span className="shrink-0">{item.state.name}</span>
+          {meta ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="min-w-0 truncate">{meta}</span>
+            </>
+          ) : null}
+        </div>
+      </button>
+      <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Start chat from ${{ id: item.identifier }}`}
+          title={gt`Start chat from issue`}
+          onClick={() => onStartChat(item)}
+        >
+          <MessageSquarePlusIcon className="size-3.5" aria-hidden />
+        </Button>
+      </span>
+    </div>
+  );
+});
+
 export function HaloLinearConnectedList({
   api,
   environmentId,
@@ -560,7 +649,6 @@ export function HaloLinearConnectedList({
   readonly onDisconnectedByServer: () => void;
 }) {
   const gt = useGT();
-  const resolveNow = useMessages();
   const describe = useHaloLinearError();
   const priorities = useHaloLinearPriorities();
   const projects = useProjects();
@@ -569,7 +657,9 @@ export function HaloLinearConnectedList({
   const [searchInput, setSearchInput] = useState("");
   const query = useDebouncedValue(searchInput.trim(), 300);
   const [filters, setFilters] = useState<LinearFilters>(initialFilters);
-  const [workspace, setWorkspace] = useState<LinearWorkspace | null>(null);
+  const [workspace, setWorkspace] = useState<LinearWorkspace | null>(
+    () => api.peekWorkspace?.() ?? null,
+  );
   const [workspaceError, setWorkspaceError] = useState("");
   const workspaceLoadRef = useRef<object | null>(null);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
@@ -635,12 +725,12 @@ export function HaloLinearConnectedList({
   };
 
   // Kept apart from the list's request, which is dropped when the filters change.
-  const loadWorkspace = () => {
-    if (workspaceLoadRef.current) return;
+  const loadWorkspace = (force = false) => {
+    if (workspaceLoadRef.current && !force) return;
     const token = {};
     workspaceLoadRef.current = token;
     setWorkspaceError("");
-    void api.workspace().then(
+    void api.workspace(force ? { force: true } : undefined).then(
       (next) => {
         if (workspaceLoadRef.current !== token) return;
         workspaceLoadRef.current = null;
@@ -658,6 +748,11 @@ export function HaloLinearConnectedList({
     );
   };
 
+  const handleSelectIssue = (item: LinearIssue) => {
+    setSelectedIssue(item);
+    if (!workspace) loadWorkspace();
+  };
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A load that finishes after leaving must not change another server's connection state.
   useEffect(
     () => () => {
@@ -672,10 +767,16 @@ export function HaloLinearConnectedList({
     targetFilters: LinearFilters,
     targetQuery: string,
     targetKey: string,
-    mode: "more" | "refresh" | "filter",
+    mode: "more" | "refresh" | "sync" | "filter",
   ) => {
-    if (!workspace || mode === "refresh") loadWorkspace();
-    const page = await targetApi.list(targetFilters, targetQuery, mode === "more" ? cursor : null);
+    if (!workspace || mode === "refresh") loadWorkspace(mode === "refresh");
+    const listOpts = mode === "refresh" ? { force: true } : undefined;
+    const page = await targetApi.list(
+      targetFilters,
+      targetQuery,
+      mode === "more" ? cursor : null,
+      listOpts,
+    );
     if (id !== requestRef.current) return;
 
     let last = page;
@@ -683,7 +784,7 @@ export function HaloLinearConnectedList({
     const pages = [page];
     const targetPages = loadedKey === targetKey ? loadedPagesRef.current : 1;
     while (count < targetPages && last.pageInfo.hasNextPage && last.pageInfo.endCursor) {
-      last = await targetApi.list(targetFilters, targetQuery, last.pageInfo.endCursor);
+      last = await targetApi.list(targetFilters, targetQuery, last.pageInfo.endCursor, listOpts);
       if (id !== requestRef.current) return;
       pages.push(last);
       count += 1;
@@ -700,7 +801,7 @@ export function HaloLinearConnectedList({
     setCursor(last.pageInfo.hasNextPage ? last.pageInfo.endCursor : null);
   };
 
-  const load = async (mode: "more" | "refresh") => {
+  const load = async (mode: "more" | "refresh" | "sync") => {
     if (activeRequestRef.current && mode === "more") return;
     const id = ++requestRef.current;
     activeRequestRef.current = true;
@@ -764,14 +865,47 @@ export function HaloLinearConnectedList({
   const busy = manualBusy || (loadedKey !== filterKey && !error);
   const visible = loadedKey === filterKey ? items : [];
   const allLabel = gt`All`;
+  const openLabel = gt`Open`;
+  const archivedLabel = gt`Archived`;
+  const noProjectLabel = gt`No project`;
+  const unassignedLabel = gt`Unassigned`;
+  const recentlyUpdatedLabel = gt`Recently updated`;
+  const recentlyCreatedLabel = gt`Recently created`;
   const team = filters.team;
   const filtersLoading = !workspace && !workspaceError;
-  const lastUsedKey = readLastUsedProjectKey();
-  const sortedPickerProjects = [...allProjects].toSorted((left, right) => {
-    const leftRecent = `${left.environmentId}:${left.id}` === lastUsedKey ? 0 : 1;
-    const rightRecent = `${right.environmentId}:${right.id}` === lastUsedKey ? 0 : 1;
-    return leftRecent - rightRecent || left.title.localeCompare(right.title);
-  });
+
+  const statusChoices = [
+    { id: "open", name: openLabel },
+    { id: "archived", name: archivedLabel },
+    ...(workspace?.states ?? [])
+      .filter((s) => !team || s.team.id === team)
+      .map((s) => ({
+        ...s,
+        name: team ? s.name : `${s.team.name} · ${s.name}`,
+      })),
+  ];
+  const projectChoices = [
+    { id: "none", name: noProjectLabel },
+    ...(workspace?.projects ?? []).filter((p) => !team || p.teams.nodes.some((t) => t.id === team)),
+  ];
+  const assigneeChoices = [{ id: "none", name: unassignedLabel }, ...(workspace?.users ?? [])];
+  const labelChoices = (workspace?.labels ?? []).filter(
+    (l) => !team || !l.team || l.team.id === team,
+  );
+  const sortChoices = [
+    { id: "updatedAt", name: recentlyUpdatedLabel },
+    { id: "createdAt", name: recentlyCreatedLabel },
+  ];
+
+  const lastUsedKey = chatPickerIssue !== null ? readLastUsedProjectKey() : null;
+  const sortedPickerProjects =
+    chatPickerIssue === null
+      ? []
+      : [...allProjects].toSorted((left, right) => {
+          const leftRecent = `${left.environmentId}:${left.id}` === lastUsedKey ? 0 : 1;
+          const rightRecent = `${right.environmentId}:${right.id}` === lastUsedKey ? 0 : 1;
+          return leftRecent - rightRecent || left.title.localeCompare(right.title);
+        });
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -869,16 +1003,7 @@ export function HaloLinearConnectedList({
                   title={gt`Status`}
                   value={filters.status}
                   loading={filtersLoading}
-                  choices={[
-                    { id: "open", name: gt`Open` },
-                    { id: "archived", name: gt`Archived` },
-                    ...(workspace?.states ?? [])
-                      .filter((s) => !team || s.team.id === team)
-                      .map((s) => ({
-                        ...s,
-                        name: team ? s.name : `${s.team.name} · ${s.name}`,
-                      })),
-                  ]}
+                  choices={statusChoices}
                   empty={allLabel}
                   nameWhenEmpty
                   onChange={(status) => setFilters({ ...filters, status })}
@@ -904,12 +1029,7 @@ export function HaloLinearConnectedList({
                   title={gt`Project`}
                   value={filters.project}
                   loading={filtersLoading}
-                  choices={[
-                    { id: "none", name: gt`No project` },
-                    ...(workspace?.projects ?? []).filter(
-                      (p) => !team || p.teams.nodes.some((t) => t.id === team),
-                    ),
-                  ]}
+                  choices={projectChoices}
                   empty={allLabel}
                   nameWhenEmpty
                   onChange={(project) => setFilters({ ...filters, project })}
@@ -918,7 +1038,7 @@ export function HaloLinearConnectedList({
                   title={gt`Assignee`}
                   value={filters.assignee}
                   loading={filtersLoading}
-                  choices={[{ id: "none", name: gt`Unassigned` }, ...(workspace?.users ?? [])]}
+                  choices={assigneeChoices}
                   empty={allLabel}
                   nameWhenEmpty
                   onChange={(assignee) => setFilters({ ...filters, assignee })}
@@ -935,9 +1055,7 @@ export function HaloLinearConnectedList({
                   title={gt`Label`}
                   value={filters.label}
                   loading={filtersLoading}
-                  choices={(workspace?.labels ?? []).filter(
-                    (l) => !team || !l.team || l.team.id === team,
-                  )}
+                  choices={labelChoices}
                   empty={allLabel}
                   nameWhenEmpty
                   onChange={(label) => setFilters({ ...filters, label })}
@@ -946,10 +1064,7 @@ export function HaloLinearConnectedList({
                   title={gt`Sort`}
                   value={filters.sort}
                   leading={<ArrowDownUpIcon className="size-3 shrink-0 opacity-60" aria-hidden />}
-                  choices={[
-                    { id: "updatedAt", name: gt`Recently updated` },
-                    { id: "createdAt", name: gt`Recently created` },
-                  ]}
+                  choices={sortChoices}
                   onChange={(sort) => setFilters({ ...filters, sort })}
                 />
                 {isFiltersModified(filters) ? (
@@ -982,73 +1097,16 @@ export function HaloLinearConnectedList({
               </div>
             ) : (
               <div className="flex flex-col divide-y divide-border/50 rounded-xl border border-border/60 bg-card/20">
-                {visible.map((item) => {
-                  const isSelected = selectedIssue?.id === item.id;
-                  const priorityName = item.priority ? priorities[item.priority]?.name : null;
-                  const meta = [
-                    item.project?.name ?? item.team.name,
-                    item.assignee?.name,
-                    priorityName,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        "group flex items-center gap-2 px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl",
-                        isSelected ? "bg-accent" : "hover:bg-accent/50",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-current={isSelected ? "true" : undefined}
-                        onClick={() => {
-                          setSelectedIssue(item);
-                          if (!workspace) loadWorkspace();
-                        }}
-                        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span
-                            aria-hidden
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: item.state.color }}
-                          />
-                          <span className="shrink-0 font-mono text-2xs font-medium text-muted-foreground">
-                            {item.identifier}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                            {item.title}
-                          </span>
-                          <span className="hidden shrink-0 text-2xs text-muted-foreground sm:inline">
-                            {formatRelativeTimeLabel(item.updatedAt, resolveNow)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 pl-4 text-xs text-muted-foreground">
-                          <span className="shrink-0">{item.state.name}</span>
-                          {meta ? (
-                            <>
-                              <span aria-hidden>·</span>
-                              <span className="min-w-0 truncate">{meta}</span>
-                            </>
-                          ) : null}
-                        </div>
-                      </button>
-                      <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost-muted"
-                          aria-label={gt`Start chat from ${{ id: item.identifier }}`}
-                          title={gt`Start chat from issue`}
-                          onClick={() => handleStartChat(item)}
-                        >
-                          <MessageSquarePlusIcon className="size-3.5" aria-hidden />
-                        </Button>
-                      </span>
-                    </div>
-                  );
-                })}
+                {visible.map((item) => (
+                  <HaloLinearIssueRow
+                    key={item.id}
+                    item={item}
+                    isSelected={selectedIssue?.id === item.id}
+                    priorities={priorities}
+                    onSelect={handleSelectIssue}
+                    onStartChat={handleStartChat}
+                  />
+                ))}
               </div>
             )}
 
@@ -1088,7 +1146,18 @@ export function HaloLinearConnectedList({
                 current?.id === saved.id ? { ...current, ...saved } : current,
               );
             }
-            void load("refresh");
+            void load("sync");
+          }}
+          onCommented={(issueId, createdAt) => {
+            if (!createdAt) return;
+            setItems((current) =>
+              current.map((item) =>
+                item.id === issueId ? { ...item, updatedAt: createdAt } : item,
+              ),
+            );
+            setSelectedIssue((current) =>
+              current?.id === issueId ? { ...current, updatedAt: createdAt } : current,
+            );
           }}
           onClose={() => setSelectedIssue(null)}
         />
@@ -1111,7 +1180,7 @@ export function HaloLinearConnectedList({
                 current?.id === saved.id ? { ...current, ...saved } : current,
               );
             }
-            void load("refresh");
+            void load("sync");
           }}
           onClose={() => setCreatingNew(false)}
         />

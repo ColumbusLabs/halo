@@ -46,8 +46,37 @@ const pageInfo = Schema.Struct({
 });
 const page = <T>(node: Schema.Codec<T>) => Schema.Struct({ nodes: Schema.Array(node), pageInfo });
 const mutation = Schema.Struct({ result: Schema.Struct({ success: Schema.Boolean }) });
+const updateMutation = Schema.Struct({
+  result: Schema.Struct({
+    success: Schema.Boolean,
+    issue: Schema.optional(Schema.NullOr(detail)),
+  }),
+});
+const commentMutation = Schema.Struct({
+  result: Schema.Struct({
+    success: Schema.Boolean,
+    comment: Schema.optional(Schema.NullOr(comment)),
+  }),
+});
+const detailWithCommentsSchema = Schema.Struct({
+  issue: Schema.Struct({
+    ...detail.fields,
+    comments: page(comment),
+  }),
+});
+const workspacePageSchema = Schema.Struct({
+  viewer: named,
+  organization: named,
+  teams: page(team),
+  projects: page(project),
+  users: page(named),
+  workflowStates: page(workflow),
+  issueLabels: page(label),
+});
 export type LinearIssue = typeof issue.Type;
 export type LinearDetail = typeof detail.Type;
+export type LinearComment = typeof comment.Type;
+export type LinearPageInfo = typeof pageInfo.Type;
 export type LinearWorkspace = Awaited<ReturnType<LinearClient["workspace"]>>;
 export type LinearClient = ReturnType<typeof linearClient>;
 export type LinearChoice = typeof named.Type;
@@ -96,31 +125,46 @@ export function issueFilter(filters: LinearFilters, search: string) {
 const summaryFields = `id identifier title updatedAt priority archivedAt
   team { id key name } state { id name type color position team { id name } }
   project { id name } assignee { id name }`;
+const detailFields = `${summaryFields} description labelIds dueDate url`;
 const paging = "pageInfo { hasNextPage endCursor }";
-export const operations = {
-  viewer: "query HaloViewer { viewer { id name } organization { id name } }",
-  issues: `query HaloIssues($filter:IssueFilter!, $after:String, $order:PaginationOrderBy!, $archived:Boolean!) {
-    issues(first:50,after:$after,filter:$filter,orderBy:$order,includeArchived:$archived) { nodes { ${summaryFields} } ${paging} }
-  }`,
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- GraphQL document.
-  detail: `query HaloIssue($id:String!) { issue(id:$id) { ${summaryFields} description labelIds dueDate url } }`,
-  comments: `query HaloComments($id:String!, $after:String) { issue(id:$id) { comments(first:50,after:$after,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} } } }`,
-  create:
-    "mutation HaloCreate($input:IssueCreateInput!) { result:issueCreate(input:$input) { success } }",
-  update:
-    "mutation HaloUpdate($id:String!, $input:IssueUpdateInput!) { result:issueUpdate(id:$id,input:$input) { success } }",
-  comment:
-    "mutation HaloComment($input:CommentCreateInput!) { result:commentCreate(input:$input) { success } }",
-  archive: "mutation HaloArchive($id:String!) { result:issueArchive(id:$id) { success } }",
-  restore: "mutation HaloRestore($id:String!) { result:issueUnarchive(id:$id) { success } }",
-  trash: "mutation HaloTrash($id:String!) { result:issueDelete(id:$id) { success } }",
-};
 const collections = {
   teams: "id name key",
   projects: "id name teams(first:25) { nodes { id name } }",
   users: "id name",
   workflowStates: "id name type color position team { id name }",
   issueLabels: "id name team { id name }",
+};
+export const operations = {
+  viewer: "query HaloViewer { viewer { id name } organization { id name } }",
+  workspace: `query HaloWorkspace {
+    viewer { id name }
+    organization { id name }
+    teams(first:100) { nodes { ${collections.teams} } ${paging} }
+    projects(first:25) { nodes { ${collections.projects} } ${paging} }
+    users(first:100) { nodes { ${collections.users} } ${paging} }
+    workflowStates(first:100) { nodes { ${collections.workflowStates} } ${paging} }
+    issueLabels(first:100, filter:{isGroup:{eq:false}}) { nodes { ${collections.issueLabels} } ${paging} }
+  }`,
+  issues: `query HaloIssues($filter:IssueFilter!, $after:String, $order:PaginationOrderBy!, $archived:Boolean!) {
+    issues(first:50,after:$after,filter:$filter,orderBy:$order,includeArchived:$archived) { nodes { ${summaryFields} } ${paging} }
+  }`,
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- GraphQL document.
+  detail: `query HaloIssue($id:String!) { issue(id:$id) { ${detailFields} } }`,
+  detailWithComments: `query HaloIssueWithComments($id:String!) {
+    issue(id:$id) {
+      ${detailFields}
+      comments(first:50,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} }
+    }
+  }`,
+  comments: `query HaloComments($id:String!, $after:String) { issue(id:$id) { comments(first:50,after:$after,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} } } }`,
+  create:
+    "mutation HaloCreate($input:IssueCreateInput!) { result:issueCreate(input:$input) { success } }",
+  update: `mutation HaloUpdate($id:String!, $input:IssueUpdateInput!) { result:issueUpdate(id:$id,input:$input) { success issue { ${detailFields} } } }`,
+  comment:
+    "mutation HaloComment($input:CommentCreateInput!) { result:commentCreate(input:$input) { success comment { id body createdAt user { id name } } } }",
+  archive: "mutation HaloArchive($id:String!) { result:issueArchive(id:$id) { success } }",
+  restore: "mutation HaloRestore($id:String!) { result:issueUnarchive(id:$id) { success } }",
+  trash: "mutation HaloTrash($id:String!) { result:issueDelete(id:$id) { success } }",
 };
 export function collectionQuery(field: keyof typeof collections) {
   const filter = field === "issueLabels" ? ", filter:{isGroup:{eq:false}}" : "";
@@ -149,7 +193,71 @@ const decodeEnvelope = Schema.decodeUnknownSync(
   }),
 );
 
+const WORKSPACE_CACHE_TTL_MS = 5 * 60_000;
+const MAX_WORKSPACE_CACHE_ENTRIES = 8;
+
+type CachedWorkspaceValue = {
+  readonly viewer: typeof named.Type;
+  readonly organization: typeof named.Type;
+  readonly teams: (typeof team.Type)[];
+  readonly projects: (typeof project.Type)[];
+  readonly users: (typeof named.Type)[];
+  readonly states: (typeof workflow.Type)[];
+  readonly labels: (typeof label.Type)[];
+};
+
+const workspaceCache = new Map<
+  string,
+  { readonly value: CachedWorkspaceValue; readonly expiresAt: number }
+>();
+
+function tokenCacheKey(token: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}:${token.length}`;
+}
+
+export function clearLinearWorkspaceCache(): void {
+  workspaceCache.clear();
+}
+
 export function linearClient(token: string, send: typeof fetch = fetch) {
+  const cacheKey = send === fetch ? tokenCacheKey(token) : null;
+  let inFlightWorkspace: Promise<CachedWorkspaceValue> | null = null;
+
+  const readCachedWorkspace = (): CachedWorkspaceValue | undefined => {
+    if (!cacheKey) return undefined;
+    const entry = workspaceCache.get(cacheKey);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+      workspaceCache.delete(cacheKey);
+      return undefined;
+    }
+    return entry.value;
+  };
+
+  const writeCachedWorkspace = (value: CachedWorkspaceValue) => {
+    if (!cacheKey) return;
+    if (workspaceCache.has(cacheKey)) {
+      workspaceCache.delete(cacheKey);
+    } else if (workspaceCache.size >= MAX_WORKSPACE_CACHE_ENTRIES) {
+      const oldest = workspaceCache.keys().next().value;
+      if (oldest !== undefined) workspaceCache.delete(oldest);
+    }
+    workspaceCache.set(cacheKey, { value, expiresAt: Date.now() + WORKSPACE_CACHE_TTL_MS });
+  };
+
+  const clearCache = () => {
+    if (cacheKey) workspaceCache.delete(cacheKey);
+  };
+
   async function request<T>(query: string, variables: object, schema: Schema.Codec<T>) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
@@ -161,12 +269,16 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
         signal: controller.signal,
         redirect: "error",
       });
-      if (response.status === 401 || response.status === 403) throw new LinearFailure("access");
+      if (response.status === 401 || response.status === 403) {
+        clearCache();
+        throw new LinearFailure("access");
+      }
       if (response.status === 429) throw new LinearFailure("rate");
       const payload: unknown = await response.json();
       const { data, errors } = decodeEnvelope(payload);
       if (!response.ok || errors?.length) {
         const code = errors?.[0]?.extensions?.code;
+        if (code === "AUTHENTICATION_ERROR" || code === "FORBIDDEN") clearCache();
         throw new LinearFailure(
           code === "RATELIMITED"
             ? "rate"
@@ -182,24 +294,27 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
       clearTimeout(timer);
     }
   }
-  async function collect<T extends LinearChoice>(
+  async function finishCollection<T extends LinearChoice>(
     field: keyof typeof collections,
     node: Schema.Codec<T>,
+    firstPage: { readonly nodes: readonly T[]; readonly pageInfo: LinearPageInfo },
   ) {
-    const items: T[] = [];
-    let after: string | null = null;
-    do {
+    const items: T[] = [...firstPage.nodes];
+    let info: LinearPageInfo = firstPage.pageInfo;
+    let after: string | null = info.hasNextPage ? info.endCursor : null;
+    if (info.hasNextPage && !info.endCursor) throw new LinearFailure("request");
+    while (after) {
       const result = await request(
         collectionQuery(field),
         { after },
         Schema.Struct({ items: page(node) }),
       );
       items.push(...result.items.nodes);
-      const info: typeof pageInfo.Type = result.items.pageInfo;
+      info = result.items.pageInfo;
       if (info.hasNextPage && (!info.endCursor || after === info.endCursor))
         throw new LinearFailure("request");
       after = info.hasNextPage ? info.endCursor : null;
-    } while (after);
+    }
     return items.sort((a, b) => a.name.localeCompare(b.name));
   }
   const getDetail = async (id: string) =>
@@ -210,16 +325,43 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
   };
   return {
     verify: () => request(operations.viewer, {}, viewer),
-    async workspace() {
-      const [identity, teams, projects, users, states, labels] = await Promise.all([
-        request(operations.viewer, {}, viewer),
-        collect("teams", team),
-        collect("projects", project),
-        collect("users", named),
-        collect("workflowStates", workflow),
-        collect("issueLabels", label),
-      ]);
-      return { ...identity, teams, projects, users, states, labels };
+    peekWorkspace: readCachedWorkspace,
+    clearCache,
+    async workspace(workspaceOptions?: { readonly force?: boolean }) {
+      const force = workspaceOptions?.force === true;
+      if (!force) {
+        const cached = readCachedWorkspace();
+        if (cached) return cached;
+        if (inFlightWorkspace) return inFlightWorkspace;
+      }
+      const run = (async () => {
+        const first = await request(operations.workspace, {}, workspacePageSchema);
+        const [teams, projects, users, states, labels] = await Promise.all([
+          finishCollection("teams", team, first.teams),
+          finishCollection("projects", project, first.projects),
+          finishCollection("users", named, first.users),
+          finishCollection("workflowStates", workflow, first.workflowStates),
+          finishCollection("issueLabels", label, first.issueLabels),
+        ]);
+        const value: CachedWorkspaceValue = {
+          viewer: first.viewer,
+          organization: first.organization,
+          teams,
+          projects,
+          users,
+          states,
+          labels,
+        };
+        writeCachedWorkspace(value);
+        return value;
+      })();
+      if (!force) {
+        inFlightWorkspace = run;
+        void run.finally(() => {
+          if (inFlightWorkspace === run) inFlightWorkspace = null;
+        });
+      }
+      return run;
     },
     async list(filters: LinearFilters, search: string, after: string | null) {
       return (
@@ -236,6 +378,11 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
       ).issues;
     },
     detail: getDetail,
+    async detailWithComments(id: string) {
+      const result = await request(operations.detailWithComments, { id }, detailWithCommentsSchema);
+      const { comments: issueComments, ...issueDetail } = result.issue;
+      return { detail: issueDetail, comments: issueComments };
+    },
     async comments(id: string, after: string | null = null) {
       return (
         await request(
@@ -261,10 +408,15 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
           JSON.stringify(current.labelIds) !== JSON.stringify(original.labelIds))
       )
         throw new LinearFailure("conflict");
-      await write(operations.update, { id: original.id, input });
+      const res = await request(operations.update, { id: original.id, input }, updateMutation);
+      if (!res.result.success) throw new LinearFailure("request");
+      return res.result.issue ?? undefined;
     },
-    comment: (issueId: string, body: string) =>
-      write(operations.comment, { input: { issueId, body } }),
+    async comment(issueId: string, body: string) {
+      const res = await request(operations.comment, { input: { issueId, body } }, commentMutation);
+      if (!res.result.success) throw new LinearFailure("request");
+      return res.result.comment ?? undefined;
+    },
     lifecycle: (id: string, action: "archive" | "restore" | "trash") =>
       write(operations[action], { id }),
   };

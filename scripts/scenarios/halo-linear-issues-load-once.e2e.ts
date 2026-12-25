@@ -39,8 +39,30 @@ const page = (nodes: ReadonlyArray<unknown>) => ({
 
 function answer(query: string) {
   if (query.includes("HaloIssues")) return { issues: page([issue]) };
+  if (query.includes("HaloIssueWithComments")) {
+    return { issue: { ...issue, comments: page([]) } };
+  }
   if (query.includes("HaloComments")) return { issue: { comments: page([]) } };
   if (query.includes("HaloIssue(")) return { issue };
+  if (query.includes("HaloWorkspace")) {
+    const viewer = {
+      id: "me",
+      name: "Ada",
+      displayName: "Ada",
+      email: "ada@example.invalid",
+      avatarUrl: null,
+    };
+    const organization = { id: "org", name: "Halo Workspace", urlKey: "halo" };
+    return {
+      viewer,
+      organization,
+      teams: page([team]),
+      projects: page([]),
+      users: page([{ id: "me", name: "Ada" }]),
+      workflowStates: page([state]),
+      issueLabels: page([]),
+    };
+  }
   if (query.includes("items:teams")) return { items: page([team]) };
   if (query.includes("items:workflowStates")) return { items: page([state]) };
   if (query.includes("HaloOptions")) return { items: page([]) };

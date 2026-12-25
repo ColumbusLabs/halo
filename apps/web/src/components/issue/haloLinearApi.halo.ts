@@ -72,14 +72,80 @@ const pageInfo = Schema.Struct({
 });
 const page = <T>(node: Schema.Codec<T>) => Schema.Struct({ nodes: Schema.Array(node), pageInfo });
 const mutation = Schema.Struct({ result: Schema.Struct({ success: Schema.Boolean }) });
+const updateMutation = Schema.Struct({
+  result: Schema.Struct({
+    success: Schema.Boolean,
+    issue: Schema.optional(Schema.NullOr(detail)),
+  }),
+});
+const commentMutation = Schema.Struct({
+  result: Schema.Struct({
+    success: Schema.Boolean,
+    comment: Schema.optional(Schema.NullOr(comment)),
+  }),
+});
+const detailWithCommentsSchema = Schema.Struct({
+  issue: Schema.Struct({
+    ...detail.fields,
+    comments: page(comment),
+  }),
+});
+const workspacePageSchema = Schema.Struct({
+  viewer: named,
+  organization: named,
+  teams: page(team),
+  projects: page(project),
+  users: page(named),
+  workflowStates: page(workflow),
+  issueLabels: page(label),
+});
 const statusPayload = Schema.Struct({ connected: Schema.Boolean });
 
 export type LinearIssue = typeof issue.Type;
 export type LinearDetail = typeof detail.Type;
 export type LinearComment = typeof comment.Type;
-export type LinearWorkspace = Awaited<ReturnType<LinearClient["workspace"]>>;
-export type LinearClient = ReturnType<typeof haloLinearClient>;
 export type LinearChoice = typeof named.Type;
+export type LinearPageInfo = typeof pageInfo.Type;
+export type LinearIssuePage = {
+  readonly nodes: readonly LinearIssue[];
+  readonly pageInfo: LinearPageInfo;
+};
+export type LinearCommentsPage = {
+  readonly nodes: readonly LinearComment[];
+  readonly pageInfo: LinearPageInfo;
+};
+export interface LinearWorkspace {
+  readonly viewer: LinearChoice;
+  readonly organization: LinearChoice;
+  readonly teams: readonly (typeof team.Type)[];
+  readonly projects: readonly (typeof project.Type)[];
+  readonly users: readonly LinearChoice[];
+  readonly states: readonly (typeof workflow.Type)[];
+  readonly labels: readonly (typeof label.Type)[];
+}
+export interface LinearClient {
+  status: () => Promise<{ readonly connected: boolean }>;
+  verify: () => Promise<typeof viewer.Type>;
+  workspace: (options?: { readonly force?: boolean }) => Promise<LinearWorkspace>;
+  peekWorkspace?: () => LinearWorkspace | null;
+  clearCache?: () => void;
+  list: (
+    filters: LinearFilters,
+    search: string,
+    after: string | null,
+    options?: { readonly force?: boolean },
+  ) => Promise<LinearIssuePage>;
+  detail: (id: string) => Promise<LinearDetail>;
+  comments: (id: string, after?: string | null) => Promise<LinearCommentsPage>;
+  detailWithComments?: (id: string) => Promise<{
+    readonly detail: LinearDetail;
+    readonly comments: LinearCommentsPage;
+  }>;
+  create: (input: object) => Promise<void>;
+  update: (original: LinearDetail, input: object) => Promise<LinearDetail | undefined | void>;
+  comment: (issueId: string, body: string) => Promise<LinearComment | undefined | void>;
+  lifecycle: (id: string, action: "archive" | "restore" | "trash") => Promise<void>;
+}
 
 export const initialFilters = {
   team: "",
@@ -126,26 +192,8 @@ export function issueFilter(filters: LinearFilters, search: string) {
 const summaryFields = `id identifier title updatedAt priority archivedAt
   team { id key name } state { id name type color position team { id name } }
   project { id name } assignee { id name }`;
+const detailFields = `${summaryFields} description labelIds dueDate url`;
 const paging = "pageInfo { hasNextPage endCursor }";
-
-const operations = {
-  viewer: "query HaloViewer { viewer { id name } organization { id name } }",
-  issues: `query HaloIssues($filter:IssueFilter!, $after:String, $order:PaginationOrderBy!, $archived:Boolean!) {
-    issues(first:50,after:$after,filter:$filter,orderBy:$order,includeArchived:$archived) { nodes { ${summaryFields} } ${paging} }
-  }`,
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- GraphQL document.
-  detail: `query HaloIssue($id:String!) { issue(id:$id) { ${summaryFields} description labelIds dueDate url } }`,
-  comments: `query HaloComments($id:String!, $after:String) { issue(id:$id) { comments(first:50,after:$after,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} } } }`,
-  create:
-    "mutation HaloCreate($input:IssueCreateInput!) { result:issueCreate(input:$input) { success } }",
-  update:
-    "mutation HaloUpdate($id:String!, $input:IssueUpdateInput!) { result:issueUpdate(id:$id,input:$input) { success } }",
-  comment:
-    "mutation HaloComment($input:CommentCreateInput!) { result:commentCreate(input:$input) { success } }",
-  archive: "mutation HaloArchive($id:String!) { result:issueArchive(id:$id) { success } }",
-  restore: "mutation HaloRestore($id:String!) { result:issueUnarchive(id:$id) { success } }",
-  trash: "mutation HaloTrash($id:String!) { result:issueDelete(id:$id) { success } }",
-};
 
 const collections = {
   teams: "id name key",
@@ -153,6 +201,39 @@ const collections = {
   users: "id name",
   workflowStates: "id name type color position team { id name }",
   issueLabels: "id name team { id name }",
+};
+
+const operations = {
+  viewer: "query HaloViewer { viewer { id name } organization { id name } }",
+  workspace: `query HaloWorkspace {
+    viewer { id name }
+    organization { id name }
+    teams(first:100) { nodes { ${collections.teams} } ${paging} }
+    projects(first:25) { nodes { ${collections.projects} } ${paging} }
+    users(first:100) { nodes { ${collections.users} } ${paging} }
+    workflowStates(first:100) { nodes { ${collections.workflowStates} } ${paging} }
+    issueLabels(first:100, filter:{isGroup:{eq:false}}) { nodes { ${collections.issueLabels} } ${paging} }
+  }`,
+  issues: `query HaloIssues($filter:IssueFilter!, $after:String, $order:PaginationOrderBy!, $archived:Boolean!) {
+    issues(first:50,after:$after,filter:$filter,orderBy:$order,includeArchived:$archived) { nodes { ${summaryFields} } ${paging} }
+  }`,
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- GraphQL document.
+  detail: `query HaloIssue($id:String!) { issue(id:$id) { ${detailFields} } }`,
+  detailWithComments: `query HaloIssueWithComments($id:String!) {
+    issue(id:$id) {
+      ${detailFields}
+      comments(first:50,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} }
+    }
+  }`,
+  comments: `query HaloComments($id:String!, $after:String) { issue(id:$id) { comments(first:50,after:$after,orderBy:createdAt) { nodes { id body createdAt user { id name } } ${paging} } } }`,
+  create:
+    "mutation HaloCreate($input:IssueCreateInput!) { result:issueCreate(input:$input) { success } }",
+  update: `mutation HaloUpdate($id:String!, $input:IssueUpdateInput!) { result:issueUpdate(id:$id,input:$input) { success issue { ${detailFields} } } }`,
+  comment:
+    "mutation HaloComment($input:CommentCreateInput!) { result:commentCreate(input:$input) { success comment { id body createdAt user { id name } } } }",
+  archive: "mutation HaloArchive($id:String!) { result:issueArchive(id:$id) { success } }",
+  restore: "mutation HaloRestore($id:String!) { result:issueUnarchive(id:$id) { success } }",
+  trash: "mutation HaloTrash($id:String!) { result:issueDelete(id:$id) { success } }",
 };
 
 function collectionQuery(field: keyof typeof collections) {
@@ -393,11 +474,87 @@ async function sendProxyRequest(input: {
   return sendRaw(url, {}, "include");
 }
 
+const WORKSPACE_CACHE_TTL_MS = 5 * 60_000;
+const MAX_WORKSPACE_CACHE_ENTRIES = 16;
+
+interface CachedWorkspaceEntry {
+  readonly workspace: LinearWorkspace;
+  readonly expiresAt: number;
+}
+
+const workspaceCache = new Map<string, CachedWorkspaceEntry>();
+
+function workspaceCacheKey(options: HaloLinearClientOptions): string | null {
+  if (options.send || options.graphqlUrl || !options.environmentId) return null;
+  return `${options.environmentId}:${options.accountId ?? ""}`;
+}
+
+function readCachedWorkspace(key: string | null): LinearWorkspace | null {
+  if (!key) return null;
+  const entry = workspaceCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    workspaceCache.delete(key);
+    return null;
+  }
+  return entry.workspace;
+}
+
+function writeCachedWorkspace(key: string | null, value: LinearWorkspace): void {
+  if (!key) return;
+  if (workspaceCache.has(key)) {
+    workspaceCache.delete(key);
+  } else if (workspaceCache.size >= MAX_WORKSPACE_CACHE_ENTRIES) {
+    const oldest = workspaceCache.keys().next().value;
+    if (oldest !== undefined) workspaceCache.delete(oldest);
+  }
+  workspaceCache.set(key, {
+    workspace: value,
+    expiresAt: Date.now() + WORKSPACE_CACHE_TTL_MS,
+  });
+}
+
+const clientPool = new Map<EnvironmentId, LinearClient>();
+
+/** Returns a stable client instance per environment so React effects and sheets never churn. */
+export function getHaloLinearClient(environmentId: EnvironmentId): LinearClient {
+  let existing = clientPool.get(environmentId);
+  if (!existing) {
+    if (clientPool.size >= MAX_WORKSPACE_CACHE_ENTRIES) {
+      const oldest = clientPool.keys().next().value;
+      if (oldest !== undefined) clientPool.delete(oldest);
+    }
+    existing = haloLinearClient({ environmentId });
+    clientPool.set(environmentId, existing);
+  }
+  return existing;
+}
+
+export function clearHaloLinearWorkspaceCache(environmentId?: EnvironmentId | null): void {
+  if (!environmentId) {
+    workspaceCache.clear();
+    return;
+  }
+  const prefix = `${environmentId}:`;
+  for (const key of workspaceCache.keys()) {
+    if (key.startsWith(prefix)) {
+      workspaceCache.delete(key);
+    }
+  }
+}
+
 /**
  * Browser/desktop Linear client routed exclusively through the server's authenticated
  * `/api/halo/linear/graphql` proxy so Linear API keys stay in `ServerSecretStore`.
  */
-export function haloLinearClient(options: HaloLinearClientOptions = {}) {
+export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearClient {
+  const cacheKey = workspaceCacheKey(options);
+  let inFlightWorkspace: Promise<LinearWorkspace> | null = null;
+
+  const clearCache = () => {
+    if (cacheKey) workspaceCache.delete(cacheKey);
+  };
+
   async function status(): Promise<{ readonly connected: boolean }> {
     try {
       const response = await sendProxyRequest({
@@ -407,16 +564,26 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
         explicitUrl: options.statusUrl,
         timeoutMs: 15_000,
       });
-      if (response.status === 401 || response.status === 403) throw new LinearFailure("access");
+      if (response.status === 401 || response.status === 403) {
+        clearCache();
+        throw new LinearFailure("access");
+      }
       if (!response.ok) throw new LinearFailure("request");
       const payload: unknown = JSON.parse(response.text);
-      return Schema.decodeUnknownSync(statusPayload)(payload);
+      const decoded = Schema.decodeUnknownSync(statusPayload)(payload);
+      if (!decoded.connected) clearCache();
+      return decoded;
     } catch (error) {
       throw error instanceof LinearFailure ? error : new LinearFailure("request");
     }
   }
 
-  async function request<T>(query: string, variables: object, schema: Schema.Codec<T>) {
+  async function request<T>(
+    query: string,
+    variables: object,
+    schema: Schema.Codec<T>,
+    requestOptions?: { readonly bypassCache?: boolean },
+  ) {
     try {
       const response = await sendProxyRequest({
         options,
@@ -427,16 +594,26 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
           query,
           variables,
           ...(options.accountId ? { accountId: options.accountId } : {}),
+          ...(requestOptions?.bypassCache ? { bypassCache: true } : {}),
         }),
         timeoutMs: 25_000,
       });
-      if (response.status === 404) throw new LinearFailure("disconnected");
-      if (response.status === 401 || response.status === 403) throw new LinearFailure("access");
+      if (response.status === 404) {
+        clearCache();
+        throw new LinearFailure("disconnected");
+      }
+      if (response.status === 401 || response.status === 403) {
+        clearCache();
+        throw new LinearFailure("access");
+      }
       if (response.status === 429) throw new LinearFailure("rate");
       const payload: unknown = JSON.parse(response.text);
       const { data, errors } = decodeEnvelope(payload);
       if (!response.ok || errors?.length) {
         const code = errors?.[0]?.extensions?.code;
+        if (code === "AUTHENTICATION_ERROR" || code === "FORBIDDEN") {
+          clearCache();
+        }
         throw new LinearFailure(
           code === "RATELIMITED"
             ? "rate"
@@ -451,30 +628,38 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
     }
   }
 
-  async function collect<T extends LinearChoice>(
+  async function finishCollection<T extends LinearChoice>(
     field: keyof typeof collections,
     node: Schema.Codec<T>,
+    firstPage: { readonly nodes: readonly T[]; readonly pageInfo: LinearPageInfo },
+    requestOptions?: { readonly bypassCache?: boolean },
   ) {
-    const items: T[] = [];
-    let after: string | null = null;
-    do {
+    const items: T[] = [...firstPage.nodes];
+    let info: LinearPageInfo = firstPage.pageInfo;
+    let after: string | null = info.hasNextPage ? info.endCursor : null;
+    if (info.hasNextPage && !info.endCursor) {
+      throw new LinearFailure("request");
+    }
+    while (after) {
       const result = await request(
         collectionQuery(field),
         { after },
         Schema.Struct({ items: page(node) }),
+        requestOptions,
       );
       items.push(...result.items.nodes);
-      const info: typeof pageInfo.Type = result.items.pageInfo;
+      info = result.items.pageInfo;
       if (info.hasNextPage && (!info.endCursor || after === info.endCursor)) {
         throw new LinearFailure("request");
       }
       after = info.hasNextPage ? info.endCursor : null;
-    } while (after);
+    }
     return items.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const getDetail = async (id: string) =>
-    (await request(operations.detail, { id }, Schema.Struct({ issue: detail }))).issue;
+  const getDetail = async (id: string, requestOptions?: { readonly bypassCache?: boolean }) =>
+    (await request(operations.detail, { id }, Schema.Struct({ issue: detail }), requestOptions))
+      .issue;
   const write = async (query: string, variables: object) => {
     if (!(await request(query, variables, mutation)).result.success) {
       throw new LinearFailure("request");
@@ -484,18 +669,53 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
   return {
     status,
     verify: () => request(operations.viewer, {}, viewer),
-    async workspace() {
-      const [identity, teams, projects, users, states, labels] = await Promise.all([
-        request(operations.viewer, {}, viewer),
-        collect("teams", team),
-        collect("projects", project),
-        collect("users", named),
-        collect("workflowStates", workflow),
-        collect("issueLabels", label),
-      ]);
-      return { ...identity, teams, projects, users, states, labels };
+    peekWorkspace: () => readCachedWorkspace(cacheKey),
+    clearCache,
+    async workspace(workspaceOptions?: { readonly force?: boolean }) {
+      const force = workspaceOptions?.force === true;
+      if (!force) {
+        const cached = readCachedWorkspace(cacheKey);
+        if (cached) return cached;
+        if (inFlightWorkspace) return inFlightWorkspace;
+      }
+      const reqOpts = force ? { bypassCache: true } : undefined;
+      const run = (async () => {
+        const first = await request(operations.workspace, {}, workspacePageSchema, reqOpts);
+        const [teams, projects, users, states, labels] = await Promise.all([
+          finishCollection("teams", team, first.teams, reqOpts),
+          finishCollection("projects", project, first.projects, reqOpts),
+          finishCollection("users", named, first.users, reqOpts),
+          finishCollection("workflowStates", workflow, first.workflowStates, reqOpts),
+          finishCollection("issueLabels", label, first.issueLabels, reqOpts),
+        ]);
+        const result: LinearWorkspace = {
+          viewer: first.viewer,
+          organization: first.organization,
+          teams,
+          projects,
+          users,
+          states,
+          labels,
+        };
+        writeCachedWorkspace(cacheKey, result);
+        return result;
+      })();
+      if (!force) {
+        inFlightWorkspace = run;
+        void run.finally(() => {
+          if (inFlightWorkspace === run) {
+            inFlightWorkspace = null;
+          }
+        });
+      }
+      return run;
     },
-    async list(filters: LinearFilters, search: string, after: string | null) {
+    async list(
+      filters: LinearFilters,
+      search: string,
+      after: string | null,
+      listOptions?: { readonly force?: boolean },
+    ) {
       return (
         await request(
           operations.issues,
@@ -506,10 +726,16 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
             archived: filters.status === "archived",
           },
           Schema.Struct({ issues: page(issue) }),
+          listOptions?.force ? { bypassCache: true } : undefined,
         )
       ).issues;
     },
-    detail: getDetail,
+    detail: (id: string) => getDetail(id),
+    async detailWithComments(id: string) {
+      const result = await request(operations.detailWithComments, { id }, detailWithCommentsSchema);
+      const { comments: issueComments, ...issueDetail } = result.issue;
+      return { detail: issueDetail, comments: issueComments };
+    },
     async comments(id: string, after: string | null = null) {
       return (
         await request(
@@ -521,7 +747,7 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
     },
     create: (input: object) => write(operations.create, { input }),
     async update(original: LinearDetail, input: object) {
-      const current = await getDetail(original.id);
+      const current = await getDetail(original.id, { bypassCache: true });
       const currentLabels = [...current.labelIds].toSorted();
       const originalLabels = [...original.labelIds].toSorted();
       if (
@@ -538,10 +764,19 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}) {
       ) {
         throw new LinearFailure("conflict");
       }
-      await write(operations.update, { id: original.id, input });
+      const res = await request(operations.update, { id: original.id, input }, updateMutation);
+      if (!res.result.success) {
+        throw new LinearFailure("request");
+      }
+      return res.result.issue ?? undefined;
     },
-    comment: (issueId: string, body: string) =>
-      write(operations.comment, { input: { issueId, body } }),
+    async comment(issueId: string, body: string) {
+      const res = await request(operations.comment, { input: { issueId, body } }, commentMutation);
+      if (!res.result.success) {
+        throw new LinearFailure("request");
+      }
+      return res.result.comment ?? undefined;
+    },
     lifecycle: (id: string, action: "archive" | "restore" | "trash") =>
       write(operations[action], { id }),
   };

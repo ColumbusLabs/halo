@@ -1,4 +1,5 @@
 import { useGT } from "gt-react-native";
+import { useMemo } from "react";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { LinearFailure, type LinearChoice } from "./linearApi.halo";
 
@@ -22,10 +23,21 @@ export function useLinearError() {
 
 export function usePriorities() {
   const gt = useGT();
-  return [gt`No priority`, gt`Urgent`, gt`High`, gt`Medium`, gt`Low`].map((name, index) => ({
-    id: String(index),
-    name,
-  }));
+  const none = gt`No priority`;
+  const urgent = gt`Urgent`;
+  const high = gt`High`;
+  const medium = gt`Medium`;
+  const low = gt`Low`;
+  return useMemo(
+    () => [
+      { id: "0", name: none },
+      { id: "1", name: urgent },
+      { id: "2", name: high },
+      { id: "3", name: medium },
+      { id: "4", name: low },
+    ],
+    [none, urgent, high, medium, low],
+  );
 }
 
 export function LinearMenu({

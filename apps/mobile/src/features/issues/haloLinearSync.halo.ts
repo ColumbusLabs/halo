@@ -19,10 +19,11 @@ import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/sess
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
   HALO_LINEAR_TRACKER,
+  shouldSkipLinearTokenRead,
   syncLinearTokenToEnvironments,
   type SyncLinearTokenDeps,
 } from "./haloLinearSyncLogic.halo";
-import { restoreLinearToken } from "./linearStorage.halo";
+import { peekCachedLinearTokenFingerprint, restoreLinearToken } from "./linearStorage.halo";
 
 export {
   fingerprintLinearToken,
@@ -140,6 +141,17 @@ export function useHaloLinearServerSync(): void {
     if (Platform.OS !== "ios" || !eligibleKey || !permittedKey) return;
 
     const environmentIds = permittedKey.split(",") as EnvironmentId[];
+    if (
+      shouldSkipLinearTokenRead({
+        mode: syncRequest.mode,
+        environmentIds,
+        cachedTokenFingerprint: peekCachedLinearTokenFingerprint(),
+        synced: syncedLinearEnvironments,
+      })
+    ) {
+      return;
+    }
+
     let cancelled = false;
     const isCancelled = () => cancelled;
 

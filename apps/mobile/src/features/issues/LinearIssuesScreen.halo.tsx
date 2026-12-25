@@ -2,7 +2,16 @@ import { LegendList } from "@legendapp/list/react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useIsFocused } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { use, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  memo,
+  use,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AppState, Linking, Pressable, ScrollView, View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -23,6 +32,7 @@ import { notifyHaloLinearConnected } from "./haloLinearSync.halo";
 import { connectLinear, disconnectLinear, restoreLinear } from "./linearStorage.halo";
 import {
   initialFilters,
+  type LinearChoice,
   type LinearClient,
   type LinearIssue,
   type LinearWorkspace,
@@ -31,6 +41,68 @@ import { LinearMenu, useLinearError, usePriorities } from "./LinearControls.halo
 import { LinearIssueSheet } from "./LinearIssueSheet.halo";
 
 const LINEAR_NAME = "Linear";
+const LIST_FRESH_MS = 30_000;
+
+function firstPageMatchesExisting(
+  incoming: readonly LinearIssue[],
+  existing: readonly LinearIssue[],
+): boolean {
+  if (incoming.length === 0 || existing.length < incoming.length) return false;
+  for (let i = 0; i < incoming.length; i += 1) {
+    const next = incoming[i]!;
+    const prev = existing[i]!;
+    if (
+      next.id !== prev.id ||
+      next.updatedAt !== prev.updatedAt ||
+      next.state.id !== prev.state.id ||
+      next.priority !== prev.priority
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const LinearIssueRow = memo(function LinearIssueRow({
+  item,
+  priorities,
+  onPress,
+}: {
+  readonly item: LinearIssue;
+  readonly priorities: readonly LinearChoice[];
+  readonly onPress: (item: LinearIssue) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => onPress(item)}
+      className="mx-4 gap-1.5 border-b border-border-subtle py-3 active:opacity-60"
+    >
+      <View className="flex-row items-center gap-2">
+        <View className="size-2 rounded-full" style={{ backgroundColor: item.state.color }} />
+        <Text className="text-xs font-t3-medium text-foreground-muted">{item.identifier}</Text>
+        <Text numberOfLines={1} className="flex-1 text-xs text-foreground-muted">
+          {item.state.name}
+        </Text>
+        <Text className="text-xs text-foreground-muted">
+          <RelativeTime timestamp={item.updatedAt} />
+        </Text>
+      </View>
+      <Text numberOfLines={3} className="text-base font-t3-semibold text-foreground">
+        {item.title}
+      </Text>
+      <Text numberOfLines={1} className="text-sm text-foreground-muted">
+        {[
+          item.project?.name ?? item.team.name,
+          item.assignee?.name,
+          item.priority ? priorities[item.priority]?.name : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Text>
+    </Pressable>
+  );
+});
 export function LinearIssuesScreen() {
   const gt = useGT();
   const describe = useLinearError();
@@ -143,10 +215,13 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const focused = useIsFocused();
   const query = useDebouncedValue(tab.searchMode === "resting" ? "" : tab.query.trim(), 300);
   const [filters, setFilters] = useState(initialFilters);
-  const [workspace, setWorkspace] = useState<LinearWorkspace>();
+  const [workspace, setWorkspace] = useState<LinearWorkspace | undefined>(() =>
+    api.peekWorkspace?.(),
+  );
   const [workspaceError, setWorkspaceError] = useState("");
   const workspaceLoading = useRef(false);
   const [editing, setEditing] = useState<LinearIssue | "new" | null>(null);
+  const dirtyAfterSheet = useRef(false);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -156,12 +231,13 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   const filterKey = JSON.stringify([filters, query]);
   const [loadedKey, setLoadedKey] = useState("");
   const loadedPages = useRef(1);
+  const lastFetched = useRef<{ readonly key: string; readonly at: number } | null>(null);
   // Kept apart from the list's request, which is dropped when an issue opens or the tab blurs.
-  const loadWorkspace = () => {
-    if (workspaceLoading.current) return;
+  const loadWorkspace = (force = false) => {
+    if (workspaceLoading.current && !force) return;
     workspaceLoading.current = true;
     setWorkspaceError("");
-    void api.workspace().then(
+    void api.workspace(force ? { force: true } : undefined).then(
       (next) => {
         workspaceLoading.current = false;
         setWorkspace(next);
@@ -172,14 +248,23 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
       },
     );
   };
-  const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "filter") => {
-    if (!workspace || mode === "refresh") loadWorkspace();
+  const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "sync" | "filter") => {
+    if (!workspace || mode === "refresh") loadWorkspace(mode === "refresh");
     const page = await api.list(filters, query, mode === "more" ? cursor : null);
     if (id !== request.current) return;
     let last = page;
     let count = mode === "more" ? loadedPages.current + 1 : 1;
     const pages = [page];
     const targetPages = loadedKey === filterKey ? loadedPages.current : 1;
+    if (
+      mode === "auto" &&
+      targetPages > 1 &&
+      loadedKey === filterKey &&
+      firstPageMatchesExisting(page.nodes, items)
+    ) {
+      lastFetched.current = { key: filterKey, at: Date.now() };
+      return;
+    }
     while (count < targetPages && last.pageInfo.hasNextPage && last.pageInfo.endCursor) {
       last = await api.list(filters, query, last.pageInfo.endCursor);
       if (id !== request.current) return;
@@ -192,8 +277,9 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
     setItems([...merged.values()]);
     setLoadedKey(filterKey);
     setCursor(last.pageInfo.hasNextPage ? last.pageInfo.endCursor : null);
+    lastFetched.current = { key: filterKey, at: Date.now() };
   };
-  const load = async (mode: "more" | "refresh" | "auto" | "filter") => {
+  const load = async (mode: "more" | "refresh" | "auto" | "sync" | "filter") => {
     if (activeRequest.current && (mode === "more" || mode === "auto")) return;
     const id = ++request.current;
     activeRequest.current = true;
@@ -209,7 +295,20 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
       activeRequest.current = false;
     }
   };
-  const reload = useEffectEvent((mode: "auto" | "filter") => void load(mode));
+  const reload = useEffectEvent((mode: "auto" | "sync" | "filter") => {
+    if (mode === "filter") {
+      if (dirtyAfterSheet.current) {
+        dirtyAfterSheet.current = false;
+        void load("sync");
+        return;
+      }
+      const prev = lastFetched.current;
+      if (prev && prev.key === filterKey && Date.now() - prev.at < LIST_FRESH_MS) {
+        return;
+      }
+    }
+    void load(mode);
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Retained native tabs must stop polling offscreen and resync when the app returns.
   useEffect(() => {
     if (!active || !focused || editing) return;
@@ -233,8 +332,66 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   }, [active, focused, editing, filterKey]);
   const visible = loadedKey === filterKey ? items : [];
   const all = gt`All`;
+  const openLabel = gt`Open`;
+  const archivedLabel = gt`Archived`;
+  const noProjectLabel = gt`No project`;
+  const unassignedLabel = gt`Unassigned`;
+  const recentlyUpdatedLabel = gt`Recently updated`;
+  const recentlyCreatedLabel = gt`Recently created`;
   const team = filters.team;
   const filtersLoading = !workspace && !workspaceError;
+
+  const projectChoices = useMemo(
+    () => [
+      { id: "none", name: noProjectLabel },
+      ...(workspace?.projects ?? []).filter(
+        (p) => !team || p.teams.nodes.some((t) => t.id === team),
+      ),
+    ],
+    [workspace?.projects, team, noProjectLabel],
+  );
+  const statusChoices = useMemo(
+    () => [
+      { id: "open", name: openLabel },
+      { id: "archived", name: archivedLabel },
+      ...(workspace?.states ?? [])
+        .filter((s) => !team || s.team.id === team)
+        .map((s) => ({
+          ...s,
+          name: team ? s.name : [s.team.name, s.name].join(" · "),
+        })),
+    ],
+    [workspace?.states, team, openLabel, archivedLabel],
+  );
+  const assigneeChoices = useMemo(
+    () => [{ id: "none", name: unassignedLabel }, ...(workspace?.users ?? [])],
+    [workspace?.users, unassignedLabel],
+  );
+  const labelChoices = useMemo(
+    () => (workspace?.labels ?? []).filter((l) => !team || !l.team || l.team.id === team),
+    [workspace?.labels, team],
+  );
+  const sortChoices = useMemo(
+    () => [
+      { id: "updatedAt", name: recentlyUpdatedLabel },
+      { id: "createdAt", name: recentlyCreatedLabel },
+    ],
+    [recentlyUpdatedLabel, recentlyCreatedLabel],
+  );
+
+  const ensureWorkspace = useEffectEvent(() => {
+    if (!workspace) loadWorkspace();
+  });
+  const handlePressItem = useCallback((item: LinearIssue) => {
+    setEditing(item);
+    ensureWorkspace();
+  }, []);
+  const renderItem = useCallback(
+    ({ item }: { readonly item: LinearIssue }) => (
+      <LinearIssueRow item={item} priorities={priorities} onPress={handlePressItem} />
+    ),
+    [priorities, handlePressItem],
+  );
   return (
     <View className="flex-1 bg-screen">
       <LegendList
@@ -312,12 +469,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
                 title={gt`Project`}
                 value={filters.project}
                 loading={filtersLoading}
-                choices={[
-                  { id: "none", name: gt`No project` },
-                  ...(workspace?.projects ?? []).filter(
-                    (p) => !team || p.teams.nodes.some((t) => t.id === team),
-                  ),
-                ]}
+                choices={projectChoices}
                 empty={all}
                 onChange={(project) => setFilters({ ...filters, project })}
               />
@@ -325,16 +477,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
                 title={gt`Status`}
                 value={filters.status}
                 loading={filtersLoading}
-                choices={[
-                  { id: "open", name: gt`Open` },
-                  { id: "archived", name: gt`Archived` },
-                  ...(workspace?.states ?? [])
-                    .filter((s) => !team || s.team.id === team)
-                    .map((s) => ({
-                      ...s,
-                      name: team ? s.name : [s.team.name, s.name].join(" · "),
-                    })),
-                ]}
+                choices={statusChoices}
                 empty={all}
                 onChange={(status) => setFilters({ ...filters, status })}
               />
@@ -352,7 +495,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
                 title={gt`Assignee`}
                 value={filters.assignee}
                 loading={filtersLoading}
-                choices={[{ id: "none", name: gt`Unassigned` }, ...(workspace?.users ?? [])]}
+                choices={assigneeChoices}
                 empty={all}
                 onChange={(assignee) => setFilters({ ...filters, assignee })}
               />
@@ -367,19 +510,14 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
                 title={gt`Label`}
                 value={filters.label}
                 loading={filtersLoading}
-                choices={(workspace?.labels ?? []).filter(
-                  (l) => !team || !l.team || l.team.id === team,
-                )}
+                choices={labelChoices}
                 empty={all}
                 onChange={(label) => setFilters({ ...filters, label })}
               />
               <LinearMenu
                 title={gt`Sort`}
                 value={filters.sort}
-                choices={[
-                  { id: "updatedAt", name: gt`Recently updated` },
-                  { id: "createdAt", name: gt`Recently created` },
-                ]}
+                choices={sortChoices}
                 onChange={(sort) => setFilters({ ...filters, sort })}
               />
               <Chip label={gt`Reset filters`} onPress={() => setFilters(initialFilters)} />
@@ -389,41 +527,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
             ) : null}
           </>
         }
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setEditing(item);
-              if (!workspace) loadWorkspace();
-            }}
-            className="mx-4 gap-1.5 border-b border-border-subtle py-3 active:opacity-60"
-          >
-            <View className="flex-row items-center gap-2">
-              <View className="size-2 rounded-full" style={{ backgroundColor: item.state.color }} />
-              <Text className="text-xs font-t3-medium text-foreground-muted">
-                {item.identifier}
-              </Text>
-              <Text numberOfLines={1} className="flex-1 text-xs text-foreground-muted">
-                {item.state.name}
-              </Text>
-              <Text className="text-xs text-foreground-muted">
-                <RelativeTime timestamp={item.updatedAt} />
-              </Text>
-            </View>
-            <Text numberOfLines={3} className="text-base font-t3-semibold text-foreground">
-              {item.title}
-            </Text>
-            <Text numberOfLines={1} className="text-sm text-foreground-muted">
-              {[
-                item.project?.name ?? item.team.name,
-                item.assignee?.name,
-                item.priority ? priorities[item.priority]?.name : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          </Pressable>
-        )}
+        renderItem={renderItem}
         ListEmptyComponent={
           !busy && !error ? (
             <Text className="py-12 text-center text-foreground-muted">{gt`No matching issues`}</Text>
@@ -448,6 +552,9 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
           workspaceError={workspaceError}
           filters={filters}
           issue={editing}
+          onMutated={() => {
+            dirtyAfterSheet.current = true;
+          }}
           onClose={() => setEditing(null)}
         />
       ) : null}

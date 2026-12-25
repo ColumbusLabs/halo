@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useEffectEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { RelativeTime } from "../../components/RelativeTime";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -24,6 +24,7 @@ type Props = {
   workspaceError: string;
   filters: LinearFilters;
   issue: LinearIssue | "new";
+  onMutated?: () => void;
   onClose: () => void;
 };
 type Comments = Awaited<ReturnType<LinearClient["comments"]>>;
@@ -42,8 +43,13 @@ export function LinearIssueSheet(props: Props) {
   useEffect(() => {
     if (issue === "new") return;
     let current = true;
-    void Promise.all([linear.detail(issue.id), linear.comments(issue.id)]).then(
-      ([detail, comments]) => {
+    const loadIssue = linear.detailWithComments
+      ? linear.detailWithComments(issue.id)
+      : Promise.all([linear.detail(issue.id), linear.comments(issue.id)]).then(
+          ([detail, comments]) => ({ detail, comments }),
+        );
+    void loadIssue.then(
+      ({ detail, comments }) => {
         if (current) setData({ detail, comments });
       },
       (error) => {
@@ -98,6 +104,7 @@ function IssueForm({
   api,
   workspace,
   filters,
+  onMutated,
   onClose,
   detail,
   initialComments,
@@ -143,13 +150,14 @@ function IssueForm({
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   const lock = useRef(false);
-  const run = async (work: () => Promise<void>, close = false) => {
+  const run = async (work: () => Promise<unknown>, close = false, mutated = true) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
       await work();
+      if (mutated) onMutated?.();
       if (close) onClose();
     } catch (e) {
       setError(describe(e));
@@ -157,11 +165,19 @@ function IssueForm({
     lock.current = false;
     setBusy(false);
   };
-  const states = workspace.states
-    .filter((s) => s.team.id === team)
-    .sort((a, b) => a.position - b.position);
-  const projects = workspace.projects.filter((p) => p.teams.nodes.some((t) => t.id === team));
-  const availableLabels = workspace.labels.filter((l) => !l.team || l.team.id === team);
+  const states = useMemo(
+    () =>
+      workspace.states.filter((s) => s.team.id === team).sort((a, b) => a.position - b.position),
+    [workspace.states, team],
+  );
+  const projects = useMemo(
+    () => workspace.projects.filter((p) => p.teams.nodes.some((t) => t.id === team)),
+    [workspace.projects, team],
+  );
+  const availableLabels = useMemo(
+    () => workspace.labels.filter((l) => !l.team || l.team.id === team),
+    [workspace.labels, team],
+  );
   const dateValid =
     !dueDate ||
     (/^\d{4}-\d{2}-\d{2}$/.test(dueDate) &&
@@ -346,9 +362,18 @@ function IssueForm({
                 label={gt`Post comment`}
                 onPress={() =>
                   void run(async () => {
-                    await api.comment(detail.id, comment.trim());
+                    const created = await api.comment(detail.id, comment.trim());
                     setComment("");
-                    setComments(await api.comments(detail.id));
+                    if (created && comments && !comments.pageInfo.hasNextPage) {
+                      setComments({
+                        ...comments,
+                        nodes: comments.nodes.some((item) => item.id === created.id)
+                          ? comments.nodes
+                          : [...comments.nodes, created],
+                      });
+                    } else {
+                      setComments(await api.comments(detail.id));
+                    }
                   })
                 }
               />
@@ -369,10 +394,14 @@ function IssueForm({
               disabled={busy}
               label={gt`Load more`}
               onPress={() =>
-                void run(async () => {
-                  const next = await api.comments(detail.id, comments.pageInfo.endCursor);
-                  setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
-                })
+                void run(
+                  async () => {
+                    const next = await api.comments(detail.id, comments.pageInfo.endCursor);
+                    setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
+                  },
+                  false,
+                  false,
+                )
               }
             />
           ) : null}

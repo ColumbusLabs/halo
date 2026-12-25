@@ -111,4 +111,42 @@ describe("Halo Linear", () => {
       reason: "access",
     });
   });
+
+  it("batches workspace into one query and loads issue detail with comments in one query", async () => {
+    const noMore = { hasNextPage: false, endCursor: null };
+    const send = vi.fn<typeof fetch>(async (_input, init) => {
+      const { query } = JSON.parse(String(init?.body ?? "{}")) as { query: string };
+      if (query.includes("HaloWorkspace")) {
+        return response({
+          viewer: { id: "u", name: "Zach" },
+          organization: { id: "o", name: "Halo" },
+          teams: { nodes: [team], pageInfo: noMore },
+          projects: { nodes: [], pageInfo: noMore },
+          users: { nodes: [{ id: "u", name: "Zach" }], pageInfo: noMore },
+          workflowStates: { nodes: [issue.state], pageInfo: noMore },
+          issueLabels: { nodes: [], pageInfo: noMore },
+        });
+      }
+      return response({
+        issue: {
+          ...issue,
+          comments: {
+            nodes: [
+              { id: "c1", body: "Hello", createdAt: "2026-12-11", user: { id: "u", name: "Zach" } },
+            ],
+            pageInfo: noMore,
+          },
+        },
+      });
+    });
+    const api = linearClient("test-key", send);
+    const ws = await api.workspace();
+    expect(ws.teams).toEqual([team]);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const opened = await api.detailWithComments(issue.id);
+    expect(opened.detail.identifier).toBe("MOB-1");
+    expect(opened.comments.nodes).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });

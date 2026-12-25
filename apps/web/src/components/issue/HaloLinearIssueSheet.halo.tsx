@@ -232,6 +232,7 @@ export interface HaloLinearIssueSheetProps {
   readonly presentation?: "inline" | "dialog";
   readonly onStartChat?: (issue: LinearIssue | LinearDetail) => void;
   readonly onSaved?: (saved?: LinearDetail) => void;
+  readonly onCommented?: (issueId: string, createdAt?: string) => void;
   readonly onClose: () => void;
 }
 
@@ -261,8 +262,13 @@ export function HaloLinearIssueSheet(props: HaloLinearIssueSheetProps) {
   useEffect(() => {
     if (!targetIssueId) return;
     let current = true;
-    void Promise.all([linear.detail(targetIssueId), linear.comments(targetIssueId)]).then(
-      ([detail, comments]) => {
+    const loadIssue = linear.detailWithComments
+      ? linear.detailWithComments(targetIssueId)
+      : Promise.all([linear.detail(targetIssueId), linear.comments(targetIssueId)]).then(
+          ([detail, comments]) => ({ detail, comments }),
+        );
+    void loadIssue.then(
+      ({ detail, comments }) => {
         if (current) {
           setFailure(null);
           setLoaded({ issueId: targetIssueId, api: linear, detail, comments });
@@ -414,6 +420,7 @@ function IssueForm({
   filters,
   onClose,
   onSaved,
+  onCommented,
   detail,
   initialComments,
   busy,
@@ -467,7 +474,11 @@ function IssueForm({
   } | null>(null);
   const lock = useRef(false);
 
-  const run = async (work: () => Promise<LinearDetail | undefined | void>, closeAfter = false) => {
+  const run = async (
+    work: () => Promise<LinearDetail | undefined | void>,
+    closeAfter = false,
+    notifySaved = true,
+  ) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -476,8 +487,8 @@ function IssueForm({
       const savedDetail = await work();
       if (savedDetail) {
         onDetailRebased(savedDetail);
-        onSaved?.(savedDetail);
-      } else {
+        if (notifySaved) onSaved?.(savedDetail);
+      } else if (notifySaved) {
         onSaved?.();
       }
       if (closeAfter) onClose();
@@ -486,6 +497,35 @@ function IssueForm({
     }
     lock.current = false;
     setBusy(false);
+  };
+
+  const submitComment = () => {
+    if (!detail) return;
+    const trimmed = comment.trim();
+    if (!trimmed) return;
+    void run(
+      async () => {
+        const created = await api.comment(detail.id, trimmed);
+        setComment("");
+        if (created && comments && !comments.pageInfo.hasNextPage) {
+          setComments({
+            ...comments,
+            nodes: comments.nodes.some((item) => item.id === created.id)
+              ? comments.nodes
+              : [...comments.nodes, created],
+          });
+        } else {
+          setComments(await api.comments(detail.id));
+        }
+        if (onCommented) {
+          onCommented(detail.id, created?.createdAt);
+        } else {
+          onSaved?.();
+        }
+      },
+      false,
+      false,
+    );
   };
 
   const states = workspace.states
@@ -655,12 +695,12 @@ function IssueForm({
                   return undefined;
                 }
                 const savedFields = fields;
-                await api.update(detail, savedFields);
+                const updated = await api.update(detail, savedFields);
                 const expectedDetail = applySavedIssueFields(detail, savedFields, workspace);
                 // Rebase only to server state that matches our exact saved fields: if another
                 // client modified the issue concurrently, keep our pre-save updatedAt so we
                 // never clobber their change or mask a real conflict on the next save.
-                const refreshed = await api.detail(detail.id).catch(() => null);
+                const refreshed = updated ?? (await api.detail(detail.id).catch(() => null));
                 return refreshed && matchesExpectedIssueFields(refreshed, expectedDetail)
                   ? refreshed
                   : expectedDetail;
@@ -735,11 +775,7 @@ function IssueForm({
                       comment.trim()
                     ) {
                       event.preventDefault();
-                      void run(async () => {
-                        await api.comment(detail.id, comment.trim());
-                        setComment("");
-                        setComments(await api.comments(detail.id));
-                      });
+                      submitComment();
                     }
                   }}
                   className="min-h-20 resize-y"
@@ -749,13 +785,7 @@ function IssueForm({
                     size="xs"
                     variant="secondary"
                     disabled={busy || !comment.trim()}
-                    onClick={() =>
-                      void run(async () => {
-                        await api.comment(detail.id, comment.trim());
-                        setComment("");
-                        setComments(await api.comments(detail.id));
-                      })
-                    }
+                    onClick={submitComment}
                   >
                     <SendHorizontalIcon className="size-3.5" aria-hidden />
                     {gt`Post comment`}
@@ -791,10 +821,14 @@ function IssueForm({
                 variant="ghost"
                 disabled={busy}
                 onClick={() =>
-                  void run(async () => {
-                    const next = await api.comments(detail.id, comments.pageInfo.endCursor);
-                    setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
-                  })
+                  void run(
+                    async () => {
+                      const next = await api.comments(detail.id, comments.pageInfo.endCursor);
+                      setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
+                    },
+                    false,
+                    false,
+                  )
                 }
               >
                 {gt`Load more comments`}

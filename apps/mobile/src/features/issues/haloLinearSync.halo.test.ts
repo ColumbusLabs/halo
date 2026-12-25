@@ -10,6 +10,7 @@ import {
   fingerprintLinearToken,
   HALO_LINEAR_TRACKER,
   isLinearConnectedOnServer,
+  shouldSkipLinearTokenRead,
   syncLinearTokenToEnvironments,
   type SyncLinearTokenDeps,
 } from "./haloLinearSyncLogic.halo";
@@ -388,6 +389,64 @@ describe("haloLinearSync", () => {
       expect(listConnections).not.toHaveBeenCalled();
       expect(connectTracker).toHaveBeenCalledTimes(2);
       expect(connectTracker).toHaveBeenLastCalledWith(envB, "lin_api_rotated");
+    });
+  });
+
+  describe("shouldSkipLinearTokenRead", () => {
+    it("skips foreground Keychain reads in migrate mode when absent or all environments are synced", () => {
+      const fp = fingerprintLinearToken("lin_api_saved");
+      const synced = new Set<string>([`${envA}:${fp}`, `${envB}:${fp}`]);
+
+      // Unknown cache (first read after launch): must read Keychain.
+      expect(
+        shouldSkipLinearTokenRead({
+          mode: "migrate",
+          environmentIds: [envA],
+          cachedTokenFingerprint: undefined,
+          synced,
+        }),
+      ).toBe(false);
+
+      // Confirmed no saved token: skip Keychain read.
+      expect(
+        shouldSkipLinearTokenRead({
+          mode: "migrate",
+          environmentIds: [envA],
+          cachedTokenFingerprint: null,
+          synced,
+        }),
+      ).toBe(true);
+
+      // All eligible environments already synced for cached fingerprint: skip Keychain read.
+      expect(
+        shouldSkipLinearTokenRead({
+          mode: "migrate",
+          environmentIds: [envA, envB],
+          cachedTokenFingerprint: fp,
+          synced,
+        }),
+      ).toBe(true);
+
+      // New unsynced environment connected: must read Keychain to sync it.
+      const envC = EnvironmentId.make("env-c");
+      expect(
+        shouldSkipLinearTokenRead({
+          mode: "migrate",
+          environmentIds: [envA, envC],
+          cachedTokenFingerprint: fp,
+          synced,
+        }),
+      ).toBe(false);
+
+      // Replace mode (user just saved a new key): never skip.
+      expect(
+        shouldSkipLinearTokenRead({
+          mode: "replace",
+          environmentIds: [envA],
+          cachedTokenFingerprint: fp,
+          synced,
+        }),
+      ).toBe(false);
     });
   });
 });

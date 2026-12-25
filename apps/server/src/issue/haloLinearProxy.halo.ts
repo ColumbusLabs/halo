@@ -5,8 +5,11 @@
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import { IssueTrackerAccountId, IssueTrackerKind } from "@t3tools/contracts/issue";
 import * as ByteSize from "effect/ByteSize";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -37,6 +40,132 @@ export const HALO_LINEAR_STATUS_PATH = "/api/halo/linear/status";
 const DEFAULT_LINEAR_API_URL = "https://api.linear.app/graphql";
 const LINEAR_KIND = IssueTrackerKind.make("linear");
 const LINEAR_UPSTREAM_TIMEOUT_MS = 25_000;
+const WORKSPACE_CACHE_TTL_MS = 60_000;
+const QUERY_CACHE_TTL_MS = 5_000;
+const MAX_CACHE_ENTRIES = 128;
+const MAX_CACHED_RESPONSE_CHARS = 512 * 1024;
+
+interface UpstreamResponse {
+  readonly status: number;
+  readonly text: string;
+}
+
+interface CachedReadEntry {
+  readonly tokenFp: string;
+  readonly text: string;
+  readonly expiresAt: number;
+}
+
+/** Non-reversible two-lane 32-bit FNV-1a fingerprint so raw API keys never enter cache keys. */
+function fingerprintToken(token: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}:${token.length}`;
+}
+
+function canonicalizeJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => (item === undefined ? "null" : canonicalizeJson(item))).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entryValue]) => entryValue !== undefined)
+    .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalizeJson(entryValue)}`).join(",")}}`;
+}
+
+function isWorkspaceMetadataQuery(query: string, operationName?: string | null): boolean {
+  if (
+    operationName === "HaloWorkspace" ||
+    operationName === "HaloViewer" ||
+    operationName === "HaloOptions"
+  ) {
+    return true;
+  }
+  return /\bquery\s+(?:HaloWorkspace|HaloViewer|HaloOptions)\b/u.test(query);
+}
+
+function isCacheableGraphqlResponse(status: number, text: string): boolean {
+  if (status !== 200 || text.length > MAX_CACHED_RESPONSE_CHARS) {
+    return false;
+  }
+  if (!text.includes('"errors"')) {
+    return true;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return false;
+    const errors = (parsed as { readonly errors?: unknown }).errors;
+    return !Array.isArray(errors) || errors.length === 0;
+  } catch {
+    return false;
+  }
+}
+
+interface ProxyCacheState {
+  readonly readCache: Map<string, CachedReadEntry>;
+  readonly inFlightReads: Map<string, Deferred.Deferred<Option.Option<UpstreamResponse>>>;
+  readonly inFlightTokens: Map<string, Deferred.Deferred<string | null>>;
+  readonly mutationGenerations: Map<string, number>;
+}
+
+function makeProxyCacheState(): ProxyCacheState {
+  return {
+    readCache: new Map(),
+    inFlightReads: new Map(),
+    inFlightTokens: new Map(),
+    mutationGenerations: new Map(),
+  };
+}
+
+function invalidateTokenCache(state: ProxyCacheState, tokenFp: string): void {
+  state.mutationGenerations.set(tokenFp, (state.mutationGenerations.get(tokenFp) ?? 0) + 1);
+  for (const [key, entry] of state.readCache) {
+    if (entry.tokenFp === tokenFp) {
+      state.readCache.delete(key);
+    }
+  }
+  const prefix = `${tokenFp}\0`;
+  for (const key of state.inFlightReads.keys()) {
+    if (key.startsWith(prefix)) {
+      state.inFlightReads.delete(key);
+    }
+  }
+}
+
+function getCachedRead(state: ProxyCacheState, key: string, now: number): string | null {
+  const entry = state.readCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= now) {
+    state.readCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order.
+  state.readCache.delete(key);
+  state.readCache.set(key, entry);
+  return entry.text;
+}
+
+function setCachedRead(state: ProxyCacheState, key: string, entry: CachedReadEntry): void {
+  if (state.readCache.has(key)) {
+    state.readCache.delete(key);
+  } else if (state.readCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = state.readCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      state.readCache.delete(oldestKey);
+    }
+  }
+  state.readCache.set(key, entry);
+}
 
 const NO_STORE_HEADERS = {
   "cache-control": "private, no-store",
@@ -52,6 +181,7 @@ const HaloLinearGraphqlBody = Schema.Struct({
   variables: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   operationName: Schema.optional(Schema.NullOr(Schema.String)),
   accountId: Schema.optional(Schema.NullOr(IssueTrackerAccountId)),
+  bypassCache: Schema.optional(Schema.Boolean),
 });
 
 const decodeGraphqlBody = Schema.decodeUnknownEffect(HaloLinearGraphqlBody);
@@ -119,6 +249,37 @@ const resolveStoredLinearToken = Effect.fn("haloLinearProxy.resolveStoredLinearT
   return null;
 });
 
+const resolveStoredLinearTokenCoalesced = Effect.fn(
+  "haloLinearProxy.resolveStoredLinearTokenCoalesced",
+)(function* (
+  cacheState: ProxyCacheState,
+  bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
+  accountId: IssueTrackerAccountId | null | undefined,
+) {
+  const key = accountId ?? "";
+  const existing = cacheState.inFlightTokens.get(key);
+  if (existing !== undefined) {
+    return yield* Deferred.await(existing);
+  }
+  const deferred = yield* Deferred.make<string | null>();
+  cacheState.inFlightTokens.set(key, deferred);
+  return yield* resolveStoredLinearToken(bindings, accountId).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
+        reason: cause._tag,
+      }).pipe(Effect.as(null)),
+    ),
+    Effect.onExit((exit) =>
+      Effect.sync(() => {
+        if (cacheState.inFlightTokens.get(key) === deferred) {
+          cacheState.inFlightTokens.delete(key);
+        }
+        Deferred.doneUnsafe(deferred, Exit.isSuccess(exit) ? exit : Exit.succeed(null));
+      }),
+    ),
+  );
+});
+
 const jsonResponse = (body: unknown, status: number) =>
   HttpServerResponse.jsonUnsafe(body, {
     status,
@@ -126,6 +287,7 @@ const jsonResponse = (body: unknown, status: number) =>
   });
 
 const makeStatusRoute = (
+  cacheState: ProxyCacheState,
   bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
 ) =>
   HttpRouter.add(
@@ -134,9 +296,7 @@ const makeStatusRoute = (
     Effect.gen(function* () {
       const session = yield* authenticateRawRoute();
       yield* requireSessionScope(session, AuthOrchestrationReadScope);
-      const token = yield* resolveStoredLinearToken(bindings, null).pipe(
-        Effect.orElseSucceed(() => null),
-      );
+      const token = yield* resolveStoredLinearTokenCoalesced(cacheState, bindings, null);
       return jsonResponse({ connected: token !== null }, 200);
     }).pipe(
       Effect.catchTags({
@@ -157,6 +317,7 @@ function bodyErrorResponse(error: HttpServerError.HttpServerError) {
 }
 
 const makeGraphqlRoute = (
+  cacheState: ProxyCacheState,
   bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
 ) =>
   HttpRouter.add(
@@ -204,18 +365,13 @@ const makeGraphqlRoute = (
             );
           }
 
-          const { query, variables, operationName, accountId } = decoded.value;
-          if (isGraphqlMutation(query)) {
+          const { query, variables, operationName, accountId, bypassCache } = decoded.value;
+          const mutation = isGraphqlMutation(query);
+          if (mutation) {
             yield* requireSessionScope(session, AuthOrchestrationOperateScope);
           }
 
-          const token = yield* resolveStoredLinearToken(bindings, accountId).pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
-                reason: cause._tag,
-              }).pipe(Effect.as(null)),
-            ),
-          );
+          const token = yield* resolveStoredLinearTokenCoalesced(cacheState, bindings, accountId);
           if (token === null) {
             return jsonResponse(
               { error: "linear_not_connected", message: "Linear is not connected on this server." },
@@ -227,26 +383,88 @@ const makeGraphqlRoute = (
             apiUrl: DEFAULT_LINEAR_API_URL,
           }));
           const httpClient = yield* HttpClient.HttpClient;
-          const upstreamRequest = HttpClientRequest.post(apiUrl).pipe(
-            HttpClientRequest.setHeader("authorization", token),
-            HttpClientRequest.bodyJsonUnsafe({
-              query,
-              ...(variables !== undefined ? { variables } : {}),
-              ...(operationName !== undefined && operationName !== null ? { operationName } : {}),
-            }),
-          );
+          const tokenFp = fingerprintToken(token);
 
-          const upstreamResult = yield* httpClient.execute(upstreamRequest).pipe(
-            Effect.flatMap((response) =>
-              response.text.pipe(Effect.map((text) => ({ status: response.status, text }))),
-            ),
-            Effect.timeoutOption(LINEAR_UPSTREAM_TIMEOUT_MS),
-            Effect.catch((cause) =>
-              Effect.logWarning("Halo Linear proxy upstream request failed", {
-                reason: cause._tag,
-              }).pipe(Effect.as(Option.none())),
-            ),
-          );
+          const executeUpstream = () => {
+            const upstreamRequest = HttpClientRequest.post(apiUrl).pipe(
+              HttpClientRequest.setHeader("authorization", token),
+              HttpClientRequest.bodyJsonUnsafe({
+                query,
+                ...(variables !== undefined ? { variables } : {}),
+                ...(operationName !== undefined && operationName !== null ? { operationName } : {}),
+              }),
+            );
+            return httpClient.execute(upstreamRequest).pipe(
+              Effect.flatMap((response) =>
+                response.text.pipe(Effect.map((text) => ({ status: response.status, text }))),
+              ),
+              Effect.timeoutOption(LINEAR_UPSTREAM_TIMEOUT_MS),
+              Effect.catch((cause) =>
+                Effect.logWarning("Halo Linear proxy upstream request failed", {
+                  reason: cause._tag,
+                }).pipe(Effect.as(Option.none<UpstreamResponse>())),
+              ),
+            );
+          };
+
+          let upstreamResult: Option.Option<UpstreamResponse>;
+          if (mutation) {
+            invalidateTokenCache(cacheState, tokenFp);
+            upstreamResult = yield* executeUpstream();
+            invalidateTokenCache(cacheState, tokenFp);
+          } else {
+            const cacheKey = `${tokenFp}\0${apiUrl}\0${query.trim()}\0${operationName ?? ""}\0${canonicalizeJson(variables ?? null)}`;
+            const now = yield* Clock.currentTimeMillis;
+            const cached = bypassCache ? null : getCachedRead(cacheState, cacheKey, now);
+            if (cached !== null) {
+              return HttpServerResponse.text(cached, {
+                status: 200,
+                contentType: "application/json",
+                headers: NO_STORE_HEADERS,
+              });
+            }
+
+            const existingInFlight = bypassCache
+              ? undefined
+              : cacheState.inFlightReads.get(cacheKey);
+            if (existingInFlight !== undefined) {
+              upstreamResult = yield* Deferred.await(existingInFlight);
+            } else {
+              const startedGeneration = cacheState.mutationGenerations.get(tokenFp) ?? 0;
+              const deferred = yield* Deferred.make<Option.Option<UpstreamResponse>>();
+              if (!bypassCache) {
+                cacheState.inFlightReads.set(cacheKey, deferred);
+              }
+              upstreamResult = yield* executeUpstream().pipe(
+                Effect.onExit((exit) =>
+                  Effect.gen(function* () {
+                    const completedAt = yield* Clock.currentTimeMillis;
+                    if (cacheState.inFlightReads.get(cacheKey) === deferred) {
+                      cacheState.inFlightReads.delete(cacheKey);
+                    }
+                    const outcome = Exit.isSuccess(exit)
+                      ? exit.value
+                      : Option.none<UpstreamResponse>();
+                    if (
+                      Option.isSome(outcome) &&
+                      (cacheState.mutationGenerations.get(tokenFp) ?? 0) === startedGeneration &&
+                      isCacheableGraphqlResponse(outcome.value.status, outcome.value.text)
+                    ) {
+                      const ttlMs = isWorkspaceMetadataQuery(query, operationName)
+                        ? WORKSPACE_CACHE_TTL_MS
+                        : QUERY_CACHE_TTL_MS;
+                      setCachedRead(cacheState, cacheKey, {
+                        tokenFp,
+                        text: outcome.value.text,
+                        expiresAt: completedAt + ttlMs,
+                      });
+                    }
+                    Deferred.doneUnsafe(deferred, Exit.succeed(outcome));
+                  }),
+                ),
+              );
+            }
+          }
 
           if (Option.isNone(upstreamResult)) {
             return jsonResponse(
@@ -275,6 +493,10 @@ const makeGraphqlRoute = (
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
-    return Layer.mergeAll(makeStatusRoute(bindings), makeGraphqlRoute(bindings));
+    const cacheState = makeProxyCacheState();
+    return Layer.mergeAll(
+      makeStatusRoute(cacheState, bindings),
+      makeGraphqlRoute(cacheState, bindings),
+    );
   }),
 );
