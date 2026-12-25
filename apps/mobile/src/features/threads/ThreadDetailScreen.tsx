@@ -23,6 +23,11 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import {
+  createAppActiveViewingAtom,
+  createVisitReadyAtom,
+  mergeVisitShellWithDetail,
+} from "@t3tools/client-runtime/state/threadVisitInput";
+import {
   useChildThreadInputs,
   useEnvironmentServerConfig,
   useThreadReportedModelSelection,
@@ -34,7 +39,7 @@ import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerL
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { useAppActive } from "../../lib/appState";
+import { isAppActive, subscribeAppState, useAppActive } from "../../lib/appState";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -101,6 +106,7 @@ import {
   splitPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
+  deriveLatestThreadRun,
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
   type RunStopPresentation,
@@ -198,6 +204,7 @@ import {
   environmentThreadDetails,
   environmentThreadShells,
   threadEnvironment,
+  unconfirmedEnvironmentAtom,
 } from "../../state/threads";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadStreamHaptics } from "./threadStreamHaptics";
@@ -461,19 +468,39 @@ const wakeAwareVisitShell = Atom.family((key: string) => {
   const ref = parseThreadKey(key);
   return Atom.make((get) => {
     const shell = get(environmentThreadShells.threadShellAtom(ref));
-    if (shell === null) return null;
-    const nowMs = Date.now();
-    const wokeAt = threadWokeAt(shell, { now: new Date(nowMs).toISOString() });
-    const wakeAtMs = shell.snoozedUntil == null ? NaN : Date.parse(shell.snoozedUntil);
-    if (wokeAt === null && wakeAtMs > nowMs) {
-      const timer = setTimeout(
-        () => get.refreshSelf(),
-        Math.min(wakeAtMs - nowMs + 50, 2_147_483_647),
-      );
-      get.addFinalizer(() => clearTimeout(timer));
+    let wokeAt: string | null = null;
+    if (shell !== null) {
+      const nowMs = Date.now();
+      wokeAt = threadWokeAt(shell, { now: new Date(nowMs).toISOString() });
+      const wakeAtMs = shell.snoozedUntil == null ? NaN : Date.parse(shell.snoozedUntil);
+      if (wokeAt === null && wakeAtMs > nowMs) {
+        const timer = setTimeout(
+          () => get.refreshSelf(),
+          Math.min(wakeAtMs - nowMs + 50, 2_147_483_647),
+        );
+        get.addFinalizer(() => clearTimeout(timer));
+      }
     }
-    return { ...shell, wokeAt };
+    const detail = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
+    return mergeVisitShellWithDetail({
+      ref,
+      shell: shell === null ? null : { ...shell, wokeAt },
+      detailUpdatedAt: get(environmentThreadDetails.updatedAtAtom(ref)),
+      detailLastVisitedAt: get(environmentThreadDetails.lastVisitedAtAtom(ref)),
+      detailLatestRunCompletedAt:
+        detail === null ? null : (deriveLatestThreadRun(detail)?.completedAt ?? null),
+    });
   }).pipe(Atom.withLabel(`mobile-thread-visit-shell:${key}`));
+});
+
+const appActiveViewingAtom = createAppActiveViewingAtom({
+  current: () => (isAppActive() ? "active" : "inactive"),
+  subscribe: subscribeAppState,
+});
+
+const threadVisitReadyAtom = createVisitReadyAtom({
+  connectionStateAtom: environmentCatalog.stateAtom,
+  unconfirmedAtom: unconfirmedEnvironmentAtom,
 });
 
 const threadVisitTracker = createThreadVisitTracker({
@@ -481,6 +508,8 @@ const threadVisitTracker = createThreadVisitTracker({
   threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
   sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
   visit: threadEnvironment.visit,
+  viewingAtom: appActiveViewingAtom,
+  readyAtom: threadVisitReadyAtom,
 });
 
 // Past the composer's 180 ms height animation.
@@ -1573,11 +1602,7 @@ function ThreadDetailBody(
   );
   // Showing the thread counts as viewing it, before its live shell arrives too.
   useAtomMount(
-    threadVisitTracker(
-      showContent && !props.draftMode
-        ? { environmentId: props.environmentId, threadId: props.selectedThread.id }
-        : null,
-    ),
+    threadVisitTracker(showContent && !props.draftMode ? props.selectedThreadDetailRef : null),
   );
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";

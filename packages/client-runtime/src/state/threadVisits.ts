@@ -32,7 +32,7 @@ const IDLE_TRACKER: Atom.Atom<void> = Atom.make(undefined).pipe(
   Atom.withLabel("thread-visit-tracker:idle"),
 );
 
-interface VisitedShell {
+export interface VisitedShell {
   readonly environmentId: EnvironmentId;
   readonly id: ThreadId;
   readonly updatedAt: string;
@@ -66,6 +66,11 @@ export interface ThreadVisitTrackerOptions {
    * recorded; the open and the watermark catch up when it turns true.
    */
   readonly viewingAtom?: Atom.Atom<boolean>;
+  /**
+   * Whether the environment's connection is ready to carry a visit. While false,
+   * server visits wait instead of failing against a disconnected or unconfirmed socket.
+   */
+  readonly readyAtom?: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }
 
 interface ThreadVisitTrackerHooks {
@@ -77,6 +82,7 @@ interface ThreadVisitTrackerHooks {
   readonly shell: () => VisitedShell | null;
   readonly sessionGeneration: () => number;
   readonly viewing: () => boolean;
+  readonly ready?: () => boolean;
   /** Sends the visit; `done` hears whether the server accepted it. */
   readonly send: (
     target: { readonly environmentId: EnvironmentId; readonly input: VisitThreadInput },
@@ -229,9 +235,19 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     const shellUpdatedAtMs = Date.parse(shell.updatedAt);
     if (Number.isNaN(shellUpdatedAtMs)) return;
     const wokeAtMs = shell.wokeAt ? Date.parse(shell.wokeAt) : NaN;
-    const wakeIsLatest = wokeAtMs > shellUpdatedAtMs;
-    const visitedAt = wakeIsLatest && shell.wokeAt ? shell.wokeAt : shell.updatedAt;
-    const updatedAtMs = wakeIsLatest ? wokeAtMs : shellUpdatedAtMs;
+    const completedAtMs = shell.latestRun?.completedAt
+      ? Date.parse(shell.latestRun.completedAt)
+      : NaN;
+    let visitedAt = shell.updatedAt;
+    let updatedAtMs = shellUpdatedAtMs;
+    if (wokeAtMs > updatedAtMs && shell.wokeAt) {
+      visitedAt = shell.wokeAt;
+      updatedAtMs = wokeAtMs;
+    }
+    if (completedAtMs > updatedAtMs && shell.latestRun?.completedAt) {
+      visitedAt = shell.latestRun.completedAt;
+      updatedAtMs = completedAtMs;
+    }
     if (shell.lastVisitedAt === undefined) {
       hooks.markLocalVisit?.(ref, visitedAt);
       return;
@@ -263,10 +279,30 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
         retryPending = false;
       }
     }
+    if (hooks.ready && !hooks.ready()) return;
     // A rejected visit waits for a new session, even if streaming changes the shell.
     if (retryPending && hooks.sessionGeneration() === lastDispatchGeneration) return;
+    const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
+    const hasUnseenCompletion =
+      !Number.isNaN(completedAtMs) &&
+      (Number.isNaN(lastVisitedAtMs) || completedAtMs > lastVisitedAtMs);
+    // A sent or accepted wake visit covers the wake before its echo lands,
+    // so streaming in that window stays throttled.
+    const wakeSeenAtMs = Math.max(
+      Number.isNaN(lastVisitedAtMs) ? -Infinity : lastVisitedAtMs,
+      lastAcceptedUpdatedAt === null ? -Infinity : Date.parse(lastAcceptedUpdatedAt),
+      retryPending || lastDispatchedUpdatedAt === null
+        ? -Infinity
+        : Date.parse(lastDispatchedUpdatedAt),
+    );
+    const hasUnseenWake = !Number.isNaN(wokeAtMs) && wokeAtMs > wakeSeenAtMs;
     const elapsed = hooks.now() - lastDispatchAt;
-    if (retryPending && elapsed < VISIT_RETRY_THROTTLE_MS) {
+    if (
+      retryPending &&
+      !hasUnseenCompletion &&
+      !hasUnseenWake &&
+      elapsed < VISIT_RETRY_THROTTLE_MS
+    ) {
       cancelTimer = hooks.schedule(VISIT_RETRY_THROTTLE_MS - elapsed, () => onShell(hooks.shell()));
       return;
     }
@@ -288,7 +324,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       );
       return;
     }
-    const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
     if (!Number.isNaN(lastVisitedAtMs) && lastVisitedAtMs >= updatedAtMs) {
       // Already seen, so a later mark-unread stays sticky even when no open was sent.
       if (lastDispatchedUpdatedAt === null || Date.parse(lastDispatchedUpdatedAt) < updatedAtMs)
@@ -302,20 +337,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     )
       return;
 
-    const completedAtMs = shell.latestRun?.completedAt
-      ? Date.parse(shell.latestRun.completedAt)
-      : NaN;
-    const hasUnseenCompletion =
-      !Number.isNaN(completedAtMs) &&
-      (Number.isNaN(lastVisitedAtMs) || completedAtMs > lastVisitedAtMs);
-    // A sent or accepted wake visit covers the wake before its echo lands,
-    // so streaming in that window stays throttled.
-    const wakeSeenAtMs = Math.max(
-      Number.isNaN(lastVisitedAtMs) ? -Infinity : lastVisitedAtMs,
-      lastAcceptedUpdatedAt === null ? -Infinity : Date.parse(lastAcceptedUpdatedAt),
-      lastDispatchedUpdatedAt === null ? -Infinity : Date.parse(lastDispatchedUpdatedAt),
-    );
-    const hasUnseenWake = !Number.isNaN(wokeAtMs) && wokeAtMs > wakeSeenAtMs;
     if (
       retryPending ||
       hasUnseenCompletion ||
@@ -353,6 +374,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
       const shellAtom = options.threadShellAtom(ref);
       const sessionGenerationAtom = options.sessionGenerationAtom(ref.environmentId);
       const { viewingAtom } = options;
+      const readyAtom = options.readyAtom?.(ref.environmentId);
       const tracker = startThreadVisitTracker({
         ref,
         threadOpens: options.threadOpens,
@@ -367,6 +389,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         shell: () => registry.get(shellAtom),
         sessionGeneration: () => registry.get(sessionGenerationAtom),
         viewing: () => viewingAtom === undefined || registry.get(viewingAtom),
+        ready: () => readyAtom === undefined || registry.get(readyAtom),
         send: (target, done) => {
           void runAtomCommand(registry, options.visit, target, { reportFailure: false }).then(
             (result) => done(!AsyncResult.isFailure(result)),
@@ -380,6 +403,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
       get.subscribe(shellAtom, tracker.update, { immediate: true });
       get.subscribe(sessionGenerationAtom, tracker.update);
       if (viewingAtom) get.subscribe(viewingAtom, tracker.update);
+      if (readyAtom) get.subscribe(readyAtom, tracker.update);
     }).pipe(Atom.withLabel(`thread-visit-tracker:${key}`));
   });
   return (ref: ScopedThreadRef | null) => (ref === null ? IDLE_TRACKER : family(threadKey(ref)));

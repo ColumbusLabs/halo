@@ -4,12 +4,22 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
 import {
   createSteadyShellAtoms,
   type EnvironmentProject,
 } from "@t3tools/client-runtime/state/shell";
+import { deriveLatestThreadRun } from "@t3tools/client-runtime/state/thread-execution";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
+import { appThreadOpens } from "@t3tools/client-runtime/state/thread-search";
+import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
+import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
+import {
+  createAppActiveViewingAtom,
+  createVisitReadyAtom,
+  mergeVisitShellWithDetail,
+} from "@t3tools/client-runtime/state/threadVisitInput";
 import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
@@ -461,21 +471,54 @@ export function sendMessage(
   });
 }
 
-/** Marks the thread seen so its row stops showing an unseen completion. */
-export function visitThread(input: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-}) {
-  return runAtomCommand(
-    appAtomRegistry,
-    threadEnvironment.visit,
-    {
-      environmentId: input.environmentId,
-      input: { threadId: input.threadId, visitedAt: new Date().toISOString(), opened: true },
-    },
-    { reportFailure: false },
-  );
-}
+const wakeAwareVisitShell = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  return Atom.make((get) => {
+    const shell = get(environmentThreadShells.threadShellAtom(ref));
+    let wokeAt: string | null = null;
+    if (shell !== null) {
+      const nowMs = Date.now();
+      wokeAt = threadWokeAt(shell, { now: new Date(nowMs).toISOString() });
+      const wakeAtMs = shell.snoozedUntil == null ? NaN : Date.parse(shell.snoozedUntil);
+      if (wokeAt === null && wakeAtMs > nowMs) {
+        const timer = setTimeout(
+          () => get.refreshSelf(),
+          Math.min(wakeAtMs - nowMs + 50, 2_147_483_647),
+        );
+        get.addFinalizer(() => clearTimeout(timer));
+      }
+    }
+    const detail = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
+    return mergeVisitShellWithDetail({
+      ref,
+      shell: shell === null ? null : { ...shell, wokeAt },
+      detailUpdatedAt: get(environmentThreadDetails.updatedAtAtom(ref)),
+      detailLastVisitedAt: get(environmentThreadDetails.lastVisitedAtAtom(ref)),
+      detailLatestRunCompletedAt:
+        detail === null ? null : (deriveLatestThreadRun(detail)?.completedAt ?? null),
+    });
+  }).pipe(Atom.withLabel(`nitro-thread-visit-shell:${key}`));
+});
+
+const appActiveViewingAtom = createAppActiveViewingAtom({
+  current: currentAppState,
+  subscribe: onAppStateChange,
+});
+
+const threadVisitReadyAtom = createVisitReadyAtom({
+  connectionStateAtom: environmentCatalog.stateAtom,
+  unconfirmedAtom: unconfirmedEnvironmentAtom,
+});
+
+/** Tracks opens and read watermarks while a thread is viewed in the active foreground app. */
+export const threadVisitTracker = createThreadVisitTracker({
+  threadOpens: appThreadOpens,
+  threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
+  sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
+  visit: threadEnvironment.visit,
+  viewingAtom: appActiveViewingAtom,
+  readyAtom: threadVisitReadyAtom,
+});
 
 /**
  * Starts a thread's subscription before its screen mounts, so the first page is on its way while

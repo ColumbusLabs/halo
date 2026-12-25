@@ -132,8 +132,8 @@ import {
   projectAtomOrNone,
   threadEnvironment,
   threadStateAtom,
+  threadVisitTracker,
   unconfirmedEnvironmentAtom,
-  visitThread,
 } from "../../state/threads.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
@@ -555,9 +555,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const projectTitle =
     useAtomValue(environmentProjects.projectsAtom, selectProjectTitle) ?? params.subtitle;
 
-  useEffect(() => {
-    void visitThread(threadRef);
-  }, [threadRef]);
+  useAtomMount(threadVisitTracker(threadRef));
 
   const focused = useIsFocused();
   const shellRun = shell?.latestRun ?? null;
