@@ -284,7 +284,6 @@ import {
 } from "./ThreadDetailScreen.halo";
 import { useHaloTimelineVisibleTurnItems } from "../../state/timelineVisibleTurnItems.halo";
 import { HaloBottomEdgeScrim, HaloTopEdgeScrim } from "./edgeScrims.halo";
-import { haloComposerOverlayInset } from "./composerOverlayInset.halo";
 import { OpenHaloOnMacButton } from "../mac-control/OpenHaloOnMacButton.halo";
 import { haloChatPromptPhase, haloResumeQuietAtom } from "../../state/resumeQuiet.halo";
 import { threadOpens } from "../../state/threadOpens";
@@ -1369,7 +1368,8 @@ function ThreadDetailBody(
   const contentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   const composerOverlayRef = useAnimatedRef<Animated.View>();
   const composerRowRef = useAnimatedRef<Animated.View>();
-  const composerRowHeight = useSharedValue(0);
+  // Null until the composer publishes it, which can be after the overlay's first layout.
+  const composerRowHeight = useSharedValue<number | null>(null);
   // Android lays the screen out below its opaque header and reports a zero
   // header height, so the window height overstates the room by the header.
   const [screenHeight, setScreenHeight] = useState<number | null>(null);
@@ -1406,12 +1406,9 @@ function ThreadDetailBody(
     const overlay = measure(composerOverlayRef);
     if (overlay === null) return;
     const row = measure(composerRowRef);
+    const rowHeight = composerRowHeight.get();
     contentInsetEndAdjustment.set(
-      haloComposerOverlayInset({
-        overlayHeight: overlay.height,
-        rowHeight: row === null ? null : row.height,
-        animatedRowHeight: composerRowHeight.get(),
-      }),
+      overlay.height + (row === null || rowHeight === null ? 0 : rowHeight - row.height),
     );
   };
   useAnimatedReaction(
