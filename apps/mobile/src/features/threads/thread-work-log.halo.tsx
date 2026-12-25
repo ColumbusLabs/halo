@@ -16,6 +16,14 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { isReasoningTallEnoughToCollapse } from "./reasoningCollapse.halo";
 
+/**
+ * Halo shows a tool group's only call as a plain feed row, and a second call turns that row into a
+ * nested list. Calls under a run fold (`work-detail:`) always keep a row each.
+ */
+export function isHaloWorkGroupRow(feedRowId: string): boolean {
+  return feedRowId.startsWith("work-details:");
+}
+
 export function HaloCopyErrorButton(props: {
   readonly iconColor: ColorValue;
   readonly onPress: () => void;

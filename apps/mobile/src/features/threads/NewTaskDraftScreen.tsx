@@ -13,6 +13,7 @@ import { runtimeConnectionErrorText } from "../connection/environmentStatusText"
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
@@ -35,12 +36,16 @@ import { View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
 import {
   composerContextImportsAtom,
   clearComposerDraftContent,
+  flushComposerDrafts,
   getComposerDraftSnapshot,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
+  useComposerDraft,
 } from "../../state/use-composer-drafts";
 import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
 import { composerContextSendBlockReason } from "../../lib/composerContext";
@@ -101,6 +106,29 @@ import {
   useHaloNewChatAutoFocus,
 } from "./NewTaskDraftScreen.halo";
 
+/** Names the group a group draft's thread joins; a machine with Thread groups off joins none. */
+function DraftGroupNote(props: {
+  readonly draftKey: string | null;
+  readonly sendsToGroup: boolean;
+}) {
+  const gt = useGT();
+  const name = useComposerDraft(props.draftKey).group?.name;
+  if (!props.sendsToGroup || name === undefined) return null;
+  return (
+    <View className="max-w-full flex-row items-center gap-1.5 px-2 pb-1.5">
+      <SymbolView
+        name="list.bullet.indent"
+        size={14}
+        tintColorClassName="accent-foreground-muted"
+        type="monochrome"
+      />
+      <Text className="min-w-0 shrink text-sm text-foreground-muted" numberOfLines={1}>
+        {gt`In group ${{ name }}`}
+      </Text>
+    </View>
+  );
+}
+
 export function NewTaskDraftScreen(props: {
   readonly initialProjectRef?: {
     readonly environmentId?: string;
@@ -111,6 +139,8 @@ export function NewTaskDraftScreen(props: {
   };
   readonly draftId?: string;
   readonly incomingShareId?: string;
+  /** The group the new thread joins; stamped on the draft the route project creates. */
+  readonly group?: ThreadGroup;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -434,7 +464,7 @@ export function NewTaskDraftScreen(props: {
           selectedProject.id === directProject.id;
         if (props.initialProjectRef?.branch) {
           if (!showsDirectProject || !flow.draftKey) {
-            setProject(directProject);
+            setProject(directProject, props.group);
             return;
           }
           // Checkout completed before mount; local mode reuses it while worktree mode would create another.
@@ -449,7 +479,7 @@ export function NewTaskDraftScreen(props: {
         }
         appliedInitialProjectKeyRef.current = directProjectKey;
         if (showsDirectProject) return;
-        setProject(directProject);
+        setProject(directProject, props.group);
         return;
       }
 
@@ -503,6 +533,7 @@ export function NewTaskDraftScreen(props: {
     props.initialProjectRef,
     props.incomingShareId,
     props.draftId,
+    props.group,
     navigation,
     selectedProject,
     selectedProjectKey,
@@ -690,6 +721,10 @@ export function NewTaskDraftScreen(props: {
       clearWorkspaceSelection: true,
       deferAttachmentCleanup: true,
     });
+    // The outbox already holds the task; a kill before the debounced save would bring the draft back.
+    void flushComposerDrafts().catch((error) => {
+      console.warn("[composer-drafts] failed to persist a sent draft", error);
+    });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
     return message.messageId;
   }
@@ -777,6 +812,10 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       ) : null}
+      <DraftGroupNote
+        draftKey={flow.draftKey}
+        sendsToGroup={selectedEnvironmentServerConfig?.settings.threadGroupsEnabled === true}
+      />
       <NewTaskDraftContext
         flow={flow}
         viewportHeight={viewportHeight}
