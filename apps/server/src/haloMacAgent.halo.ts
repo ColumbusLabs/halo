@@ -1,5 +1,5 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Reads agent config and host OS metadata with synchronous Node APIs.
-import * as NodeFS from "node:fs";
+// oxlint-disable effecttsgo/node-builtin-import -- Reads agent config and host OS metadata with Node APIs.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
@@ -21,6 +21,26 @@ import { createServicesSampler } from "../../../scripts/halo-mac-agent/services.
 
 const APP_BY_ID = new Map<HaloMacAppId, HaloMacAppSpec>(HALO_MAC_APPS.map((app) => [app.id, app]));
 const sampleHostServices = createServicesSampler();
+
+let inFlightHostProbe: Promise<
+  readonly [
+    Awaited<ReturnType<typeof readDarwinMemoryPressure>>,
+    Awaited<ReturnType<typeof inspectMacApps>>,
+    Awaited<ReturnType<typeof sampleHostServices>>,
+  ]
+> | null = null;
+
+function readHostProbeCoalesced() {
+  if (inFlightHostProbe !== null) return inFlightHostProbe;
+  const request = Promise.all([readDarwinMemoryPressure(), inspectMacApps(), sampleHostServices()]);
+  inFlightHostProbe = request;
+  request.finally(() => {
+    if (inFlightHostProbe === request) {
+      inFlightHostProbe = null;
+    }
+  });
+  return request;
+}
 
 export function parseStoredHaloMacAgentConfig(raw: string): HaloMacAgentConfig | null {
   try {
@@ -66,10 +86,10 @@ export function parseStoredHaloMacAgentConfig(raw: string): HaloMacAgentConfig |
   }
 }
 
-function readStoredHaloMacAgentConfigSync(baseDir: string): HaloMacAgentConfig {
+async function readStoredHaloMacAgentConfig(baseDir: string): Promise<HaloMacAgentConfig> {
   const configPath = NodePath.join(baseDir, "halo-mac-agent.json");
   try {
-    const raw = NodeFS.readFileSync(configPath, "utf8");
+    const raw = await NodeFSP.readFile(configPath, "utf8");
     return parseStoredHaloMacAgentConfig(raw) ?? { supported: true, installed: false };
   } catch {
     return { supported: true, installed: false };
@@ -84,7 +104,7 @@ export const readHaloMacAgentConfig = Effect.fn("HaloMacAgent.readConfig")(funct
   if (resolvedPlatform !== "darwin") {
     return { supported: false, installed: false };
   }
-  return readStoredHaloMacAgentConfigSync(baseDir);
+  return yield* Effect.promise(() => readStoredHaloMacAgentConfig(baseDir));
 });
 
 export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(function* (
@@ -95,9 +115,9 @@ export const readHaloMacStatusFromHost = Effect.fn("HaloMacAgent.readStatus")(fu
   if (resolvedPlatform !== "darwin") {
     return null;
   }
-  const snapshot = yield* readHostResources;
-  const [memoryPressure, apps, services] = yield* Effect.promise(() =>
-    Promise.all([readDarwinMemoryPressure(), inspectMacApps(), sampleHostServices()]),
+  const [snapshot, [memoryPressure, apps, services]] = yield* Effect.all(
+    [readHostResources, Effect.promise(() => readHostProbeCoalesced())],
+    { concurrency: "unbounded" },
   );
   const available = Math.min(snapshot.totalMemoryBytes, Math.max(0, snapshot.availableMemoryBytes));
   const used = Math.max(0, snapshot.totalMemoryBytes - available);

@@ -20,7 +20,7 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { use, useRef, useState } from "react";
+import { use, useMemo, useRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -168,7 +168,7 @@ function useCustomModelSaves(
   save: (next: ReadonlyArray<CustomModelDefinition>) => Promise<boolean>,
 ) {
   const [saves, setSaves] = useState<ReadonlyArray<CustomModelSave>>([]);
-  const storedKey = customModelsKey(stored);
+  const storedKey = useMemo(() => customModelsKey(stored), [stored]);
   const [previousStoredKey, setPreviousStoredKey] = useState(storedKey);
   if (previousStoredKey !== storedKey) {
     setPreviousStoredKey(storedKey);
@@ -217,9 +217,13 @@ export function ProviderModelsSheet(props: {
       instance: nextConfigBlobWithCustomModels(instance, next),
     });
   });
-  const models = entry.canManageCustomModels
-    ? deriveProviderModelsForDisplay({ liveModels: entry.liveProvider?.models, customModels })
-    : entry.modelsForDisplay;
+  const models = useMemo(
+    () =>
+      entry.canManageCustomModels
+        ? deriveProviderModelsForDisplay({ liveModels: entry.liveProvider?.models, customModels })
+        : entry.modelsForDisplay,
+    [entry.canManageCustomModels, entry.liveProvider?.models, entry.modelsForDisplay, customModels],
+  );
 
   const [filter, setFilter] = useState("");
   const filterRef = useRef<TextInputInstance | null>(null);
@@ -237,28 +241,38 @@ export function ProviderModelsSheet(props: {
     () => new Map(),
   );
 
-  const hiddenSet = new Set(entry.hiddenModels);
-  const favoriteSet = new Set(entry.favoriteModels);
-  const grouped = groupModelsForDisplay(models, {
-    favoriteModels: entry.favoriteModels,
-    hiddenModels: entry.hiddenModels,
-    modelOrder: entry.modelOrder,
-    heldPlacements,
-  });
-  const builtInModels = models.filter((model) => !model.isCustom);
-  const allBuiltInHidden =
-    builtInModels.length > 0 && builtInModels.every((model) => hiddenSet.has(model.slug));
-  const flagMissingReasoning = models.some(hasReasoningControl);
+  const hiddenSet = useMemo(() => new Set(entry.hiddenModels), [entry.hiddenModels]);
+  const favoriteSet = useMemo(() => new Set(entry.favoriteModels), [entry.favoriteModels]);
+  const grouped = useMemo(
+    () =>
+      groupModelsForDisplay(models, {
+        favoriteModels: entry.favoriteModels,
+        hiddenModels: entry.hiddenModels,
+        modelOrder: entry.modelOrder,
+        heldPlacements,
+      }),
+    [models, entry.favoriteModels, entry.hiddenModels, entry.modelOrder, heldPlacements],
+  );
+  const builtInModels = useMemo(() => models.filter((model) => !model.isCustom), [models]);
+  const allBuiltInHidden = useMemo(
+    () => builtInModels.length > 0 && builtInModels.every((model) => hiddenSet.has(model.slug)),
+    [builtInModels, hiddenSet],
+  );
+  const flagMissingReasoning = useMemo(() => models.some(hasReasoningControl), [models]);
   const showFilter = models.length > MODEL_FILTER_THRESHOLD;
   const normalizedFilter = filter.trim().toLowerCase();
   const isFiltering = showFilter && normalizedFilter.length > 0;
-  const visibleModels = isFiltering
-    ? grouped.displayModels.filter(
-        (model) =>
-          model.name.toLowerCase().includes(normalizedFilter) ||
-          model.slug.toLowerCase().includes(normalizedFilter),
-      )
-    : grouped.displayModels;
+  const visibleModels = useMemo(
+    () =>
+      isFiltering
+        ? grouped.displayModels.filter(
+            (model) =>
+              model.name.toLowerCase().includes(normalizedFilter) ||
+              model.slug.toLowerCase().includes(normalizedFilter),
+          )
+        : grouped.displayModels,
+    [grouped.displayModels, isFiltering, normalizedFilter],
+  );
   const editingEntry =
     canManageCustomModels && editingSlug !== null
       ? customModels.find((custom) => custom.slug === editingSlug)
@@ -373,16 +387,20 @@ export function ProviderModelsSheet(props: {
         : grouped.favoriteCount > 0
           ? gt({ context: "group of all visible models" })`All`
           : undefined;
-  const displayIndexBySlug = new Map(
-    grouped.displayModels.map((model, index) => [model.slug, index] as const),
+  const displayIndexBySlug = useMemo(
+    () => new Map(grouped.displayModels.map((model, index) => [model.slug, index] as const)),
+    [grouped.displayModels],
   );
-  const sections: Array<{ group: ModelGroup; models: ServerProviderModel[] }> = [];
-  for (const model of visibleModels) {
-    const group = grouped.groupOf(model);
-    const last = sections.at(-1);
-    if (last?.group === group) last.models.push(model);
-    else sections.push({ group, models: [model] });
-  }
+  const sections = useMemo(() => {
+    const next: Array<{ group: ModelGroup; models: ServerProviderModel[] }> = [];
+    for (const model of visibleModels) {
+      const group = grouped.groupOf(model);
+      const last = next.at(-1);
+      if (last?.group === group) last.models.push(model);
+      else next.push({ group, models: [model] });
+    }
+    return next;
+  }, [grouped, visibleModels]);
 
   const summary = [
     gt`${plural(

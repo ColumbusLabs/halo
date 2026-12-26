@@ -102,10 +102,47 @@ export function parseRunningAppPidsMap(raw: string): ReadonlyMap<string, readonl
 }
 
 /**
- * Queries LaunchServices via NSRunningApplication so only actual GUI app instances count as
- * running (excluding ELECTRON_RUN_AS_NODE helper daemons such as agent-device or expo-device-hub).
+ * Parses `/usr/bin/lsappinfo info -only bundleid -only pid -only ApplicationType -all` output.
+ * LaunchServices only registers real macOS app bundles (excluding `ELECTRON_RUN_AS_NODE` helpers).
  */
-async function queryRunningPidsByBundleId(
+export function parseLsappinfoPidsMap(
+  raw: string,
+  bundleIds: readonly string[],
+): ReadonlyMap<string, readonly number[]> | null {
+  if (!raw.includes("ASN:")) return null;
+  const wanted = new Set(bundleIds);
+  const pidsByBundle = new Map<string, number[]>(bundleIds.map((id) => [id, []]));
+  const blocks = raw.split(/(?=^[^\n]*\bASN:)/mu);
+  for (const block of blocks) {
+    const bundleMatch = /^\s*bundleID="([^"]+)"/mu.exec(block);
+    const bundleId = bundleMatch?.[1];
+    if (!bundleId || !wanted.has(bundleId)) continue;
+    const pidMatch = /\bpid\s*=\s*(\d+)\b/u.exec(block);
+    if (!pidMatch?.[1]) continue;
+    const pid = Number(pidMatch[1]);
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue;
+    const list = pidsByBundle.get(bundleId)!;
+    if (!list.includes(pid)) list.push(pid);
+  }
+  return pidsByBundle;
+}
+
+async function queryRunningPidsViaLsappinfo(
+  bundleIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly number[]>> {
+  const { stdout } = await execFile(
+    "/usr/bin/lsappinfo",
+    ["info", "-only", "bundleid", "-only", "pid", "-only", "ApplicationType", "-all"],
+    { timeout: 3_000 },
+  );
+  const parsed = parseLsappinfoPidsMap(stdout, bundleIds);
+  if (!parsed) {
+    throw new Error("Could not parse lsappinfo running macOS application list.");
+  }
+  return parsed;
+}
+
+async function queryRunningPidsViaOsascript(
   bundleIds: readonly string[],
 ): Promise<ReadonlyMap<string, readonly number[]>> {
   const script = [
@@ -131,6 +168,21 @@ async function queryRunningPidsByBundleId(
     throw new Error("Could not parse running macOS application list.");
   }
   return parsed;
+}
+
+/**
+ * Queries LaunchServices via `lsappinfo` (fast, zero AppKit/JSC startup) with an
+ * `NSRunningApplication` JXA fallback so only actual GUI app instances count as running
+ * (excluding ELECTRON_RUN_AS_NODE helper daemons such as agent-device or expo-device-hub).
+ */
+async function queryRunningPidsByBundleId(
+  bundleIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly number[]>> {
+  try {
+    return await queryRunningPidsViaLsappinfo(bundleIds);
+  } catch {
+    return await queryRunningPidsViaOsascript(bundleIds);
+  }
 }
 
 export async function inspectMacApps(
@@ -226,6 +278,14 @@ export async function runMacAppAction(
     await waitMs(250);
     const remainingPids =
       (await queryRunningPidsByBundleId([app.bundleId])).get(app.bundleId) ?? [];
+    if (remainingPids.length === 0) {
+      return {
+        ok: true,
+        appId,
+        action,
+        running: false,
+      };
+    }
     for (const pid of remainingPids) {
       if (pid === process.pid) continue;
       if (targetedPids.length > 0 && !targetedPids.includes(pid)) continue;
@@ -235,9 +295,7 @@ export async function runMacAppAction(
         // Already exited or not permitted.
       }
     }
-    if (remainingPids.length > 0) {
-      await waitMs(250);
-    }
+    await waitMs(250);
     const finalPids = (await queryRunningPidsByBundleId([app.bundleId])).get(app.bundleId) ?? [];
     const stillRunning = finalPids.length > 0;
     return {

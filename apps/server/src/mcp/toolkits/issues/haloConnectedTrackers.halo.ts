@@ -43,6 +43,7 @@ import type { IssueEntry } from "./tools.ts";
 const SCOPE_CONCURRENCY = 4;
 const PROBE_CACHE_CAPACITY = 64;
 const PROBE_CACHE_TTL = Duration.seconds(60);
+const PROBE_FAILURE_CACHE_TTL = Duration.seconds(15);
 const STANDALONE_KEY_PREFIX = /^([A-Za-z][A-Za-z0-9]*)-[1-9]\d*$/;
 const decoder = new TextDecoder();
 
@@ -363,74 +364,135 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
     const bindings = bindingsOpt.value;
     const secrets = secretsOpt.value;
 
+    const knownWorkspaces = new Map<string, string | undefined>();
+    const workspaceCacheKey = (
+      tracker: IssueTrackerKind,
+      accountId: IssueTrackerAccountId | null,
+      credentialText: string,
+    ) => `${tracker}\0${accountId ?? ""}\0${credentialText}`;
+
+    const recordKnownWorkspace = (key: string, workspace: string | undefined) => {
+      if (knownWorkspaces.has(key)) {
+        knownWorkspaces.delete(key);
+      } else if (knownWorkspaces.size >= PROBE_CACHE_CAPACITY) {
+        const oldest = knownWorkspaces.keys().next().value;
+        if (oldest !== undefined) knownWorkspaces.delete(oldest);
+      }
+      knownWorkspaces.set(key, workspace);
+    };
+
     const probeCache = yield* Cache.makeWith(
-      (entry: ProbeKey) => entry.api.probeCredential(entry.credential),
+      (entry: ProbeKey) =>
+        entry.api
+          .probeCredential(entry.credential)
+          .pipe(
+            Effect.tap((result) =>
+              Effect.sync(() =>
+                recordKnownWorkspace(
+                  workspaceCacheKey(entry.tracker, entry.accountId, entry.credentialText),
+                  result.workspace,
+                ),
+              ),
+            ),
+          ),
       {
         capacity: PROBE_CACHE_CAPACITY,
-        timeToLive: (exit) => (Exit.isSuccess(exit) ? PROBE_CACHE_TTL : Duration.zero),
+        // ProbeKey includes credentialText, so updating a broken secret misses immediately while
+        // repeated MCP calls stop hammering an expired or unreachable tracker for 15 seconds.
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? PROBE_CACHE_TTL : PROBE_FAILURE_CACHE_TTL),
       },
     );
 
-    const listSavedAccountIds = (tracker: IssueTrackerKind) =>
-      bindings.listAccounts.pipe(
-        Effect.orElseSucceed(() => []),
-        Effect.map((accounts) => {
-          const ids: Array<IssueTrackerAccountId | null> = [null];
-          const seen = new Set<string>([""]);
-          for (const account of accounts) {
-            if (account.tracker !== tracker) continue;
-            if (seen.has(account.accountId)) continue;
-            seen.add(account.accountId);
-            ids.push(account.accountId);
-          }
-          return ids;
-        }),
-      );
+    const accountIdsForTracker = (
+      accounts: ReadonlyArray<{
+        readonly tracker: IssueTrackerKind;
+        readonly accountId: IssueTrackerAccountId;
+      }>,
+      tracker: IssueTrackerKind,
+    ): ReadonlyArray<IssueTrackerAccountId | null> => {
+      const ids: Array<IssueTrackerAccountId | null> = [null];
+      const seen = new Set<string>([""]);
+      for (const account of accounts) {
+        if (account.tracker !== tracker) continue;
+        if (seen.has(account.accountId)) continue;
+        seen.add(account.accountId);
+        ids.push(account.accountId);
+      }
+      return ids;
+    };
 
     const connectedScopes: HaloConnectedTrackers["connectedScopes"] = Effect.fn(
       "haloConnectedTrackers.connectedScopes",
     )(function* (filterTracker) {
-      const standalone = (yield* registry.standalone).filter(
+      const [allStandalone, savedAccounts] = yield* Effect.all(
+        [registry.standalone, bindings.listAccounts.pipe(Effect.orElseSucceed(() => []))],
+        { concurrency: "unbounded" },
+      );
+      const standalone = allStandalone.filter(
         (api) => filterTracker === undefined || api.kind === filterTracker,
       );
+      const candidates: Array<{
+        readonly api: StandaloneIssueTrackerApi;
+        readonly accountId: IssueTrackerAccountId | null;
+      }> = [];
+      for (const api of standalone) {
+        for (const accountId of accountIdsForTracker(savedAccounts, api.kind)) {
+          candidates.push({ api, accountId });
+        }
+      }
+
+      const results = yield* Effect.forEach(
+        candidates,
+        ({ api, accountId }) =>
+          Effect.gen(function* () {
+            const stored = yield* secrets
+              .get(issueTrackerSecretName(api.kind, accountId))
+              .pipe(Effect.orElseSucceed(() => Option.none<Uint8Array>()));
+            if (Option.isNone(stored)) {
+              return {
+                scopes: [] as ConnectedStandaloneScope[],
+                error: null as ConnectedProbeError | null,
+              };
+            }
+            const credentialText = decoder.decode(stored.value);
+            const credential = decodeIssueTrackerCredential(stored.value);
+            const probed = yield* Cache.get(
+              probeCache,
+              new ProbeKey(api.kind, accountId, credentialText, api, credential),
+            ).pipe(Effect.result);
+            if (probed._tag === "Failure") {
+              return {
+                scopes: [] as ConnectedStandaloneScope[],
+                error: {
+                  tracker: api.kind,
+                  host: api.standalone.host,
+                  accountId,
+                  message: IssueService.trackerDetail(probed.failure),
+                } satisfies ConnectedProbeError,
+              };
+            }
+            const boundApi = asIssueTrackerAccount(api, accountId);
+            return {
+              scopes: probed.success.scopes.map((scope) => ({
+                tracker: api.kind,
+                host: api.standalone.host,
+                accountId,
+                scope: scope.key,
+                workspace: probed.success.workspace,
+                api: boundApi,
+                standaloneApi: api,
+              })),
+              error: null as ConnectedProbeError | null,
+            };
+          }),
+        { concurrency: SCOPE_CONCURRENCY },
+      );
+
       const scopes: ConnectedStandaloneScope[] = [];
       const errors: ConnectedProbeError[] = [];
-
-      for (const api of standalone) {
-        const accountIds = yield* listSavedAccountIds(api.kind);
-        for (const accountId of accountIds) {
-          const stored = yield* secrets
-            .get(issueTrackerSecretName(api.kind, accountId))
-            .pipe(Effect.orElseSucceed(() => Option.none<Uint8Array>()));
-          if (Option.isNone(stored)) continue;
-          const credentialText = decoder.decode(stored.value);
-          const credential = decodeIssueTrackerCredential(stored.value);
-          const probed = yield* Cache.get(
-            probeCache,
-            new ProbeKey(api.kind, accountId, credentialText, api, credential),
-          ).pipe(Effect.result);
-          if (probed._tag === "Failure") {
-            errors.push({
-              tracker: api.kind,
-              host: api.standalone.host,
-              accountId,
-              message: IssueService.trackerDetail(probed.failure),
-            });
-            continue;
-          }
-          const boundApi = asIssueTrackerAccount(api, accountId);
-          for (const scope of probed.success.scopes) {
-            scopes.push({
-              tracker: api.kind,
-              host: api.standalone.host,
-              accountId,
-              scope: scope.key,
-              workspace: probed.success.workspace,
-              api: boundApi,
-              standaloneApi: api,
-            });
-          }
-        }
+      for (const result of results) {
+        for (const scope of result.scopes) scopes.push(scope);
+        if (result.error !== null) errors.push(result.error);
       }
       return { scopes, errors };
     });
@@ -569,12 +631,42 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
       }
       if (matched === null) return null;
 
-      const accountIds = yield* listSavedAccountIds(matched.api.kind);
-      for (const accountId of accountIds) {
-        const stored = yield* secrets
-          .get(issueTrackerSecretName(matched.api.kind, accountId))
-          .pipe(Effect.orElseSucceed(() => Option.none<Uint8Array>()));
-        if (Option.isNone(stored)) continue;
+      const savedAccounts = yield* bindings.listAccounts.pipe(Effect.orElseSucceed(() => []));
+      const accountIds = accountIdsForTracker(savedAccounts, matched.api.kind);
+      const storedAccounts = (yield* Effect.forEach(
+        accountIds,
+        (accountId) =>
+          secrets.get(issueTrackerSecretName(matched.api.kind, accountId)).pipe(
+            Effect.orElseSucceed(() => Option.none<Uint8Array>()),
+            Effect.map((stored) =>
+              Option.isNone(stored)
+                ? null
+                : { accountId, credentialText: decoder.decode(stored.value) },
+            ),
+          ),
+        { concurrency: SCOPE_CONCURRENCY },
+      )).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+      if (storedAccounts.length === 0) return null;
+
+      // Try accounts whose probed workspace already matches the URL first, then unprobed accounts
+      // concurrently, and only fall back to mismatched workspaces if nothing matched yet.
+      const matchingWorkspace: Array<IssueTrackerAccountId | null> = [];
+      const unknownWorkspace: Array<IssueTrackerAccountId | null> = [];
+      const otherWorkspace: Array<IssueTrackerAccountId | null> = [];
+      for (const { accountId, credentialText } of storedAccounts) {
+        const key = workspaceCacheKey(matched.api.kind, accountId, credentialText);
+        if (!knownWorkspaces.has(key)) {
+          unknownWorkspace.push(accountId);
+        } else if (knownWorkspaces.get(key) === matched.link.workspace) {
+          matchingWorkspace.push(accountId);
+        } else {
+          otherWorkspace.push(accountId);
+        }
+      }
+
+      // Runs inside resolveStandaloneUrl's span.
+      const tryAccount = Effect.fnUntraced(function* (accountId: IssueTrackerAccountId | null) {
         const accountApi = asIssueTrackerAccount(matched.api, accountId);
         const read = yield* accountApi
           .getIssue({
@@ -584,7 +676,7 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
             key: matched.link.key,
           })
           .pipe(Effect.result);
-        if (read._tag === "Failure") continue;
+        if (read._tag === "Failure") return null;
         const canonicalUrl = parseUrl(read.success.url);
         const canonical = canonicalUrl === null ? null : matched.api.parseIssueUrl(canonicalUrl);
         if (canonical !== null && canonical.workspace === matched.link.workspace) {
@@ -602,8 +694,18 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
           return {
             ...target,
             issue: toIssueDetail(target, projectTitle, read.success),
-          };
+          } satisfies ResolvedConnectedUrl;
         }
+        return null;
+      });
+
+      for (const tier of [matchingWorkspace, unknownWorkspace, otherWorkspace]) {
+        if (tier.length === 0) continue;
+        const attempts = yield* Effect.forEach(tier, tryAccount, {
+          concurrency: SCOPE_CONCURRENCY,
+        });
+        const hit = attempts.find((result) => result !== null);
+        if (hit !== undefined) return hit;
       }
       return null;
     });

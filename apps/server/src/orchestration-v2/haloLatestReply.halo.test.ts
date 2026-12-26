@@ -46,3 +46,13 @@ it.effect("has no reply for a thread without one or a deleted thread", () =>
     ).toEqual({ text: null });
   }),
 );
+
+it.effect("slices multi-code-unit emoji replies on exact code point boundaries", () =>
+  Effect.gen(function* () {
+    const emojiReply = "🚀✨".repeat(HALO_LATEST_REPLY_MAX_CHARS);
+    const { text } = yield* haloLatestReply(threads(emojiReply).service, threadId);
+    expect(text).not.toBeNull();
+    expect(Array.from(text ?? "")).toHaveLength(HALO_LATEST_REPLY_MAX_CHARS);
+    expect(text).toBe(Array.from(emojiReply).slice(0, HALO_LATEST_REPLY_MAX_CHARS).join(""));
+  }),
+);

@@ -696,4 +696,67 @@ describe("Halo connected standalone trackers", () => {
         }),
       ),
   );
+
+  it.effect(
+    "short-caches failed credential probes and invalidates immediately when the secret changes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            connectFirst: "primary-token",
+            scopesByToken: {
+              "primary-token": [{ key: "HAL", name: "Halo" }],
+              "fixed-token": [{ key: "FIX", name: "Fixed" }],
+            },
+          });
+          const encoder = new TextEncoder();
+          yield* harness.secrets.set("issue-tracker-bGluZWFy-token", encoder.encode("bad-token"));
+
+          const first = yield* harness.call("list_issues", { tracker: LINEAR });
+          const second = yield* harness.call("list_issues", { tracker: LINEAR });
+          expect(first.issues).toEqual([]);
+          expect(second.issues).toEqual([]);
+          expect(first.errors[0]?.message).toContain("Linear rejected the API key");
+          // Second call hits the short negative cache instead of re-probing the broken credential.
+          expect(yield* Ref.get(harness.probeCalls)).toEqual(["bad-token"]);
+
+          // Updating the secret changes ProbeKey and misses immediately.
+          yield* harness.secrets.set("issue-tracker-bGluZWFy-token", encoder.encode("fixed-token"));
+          const recovered = yield* harness.call("list_issues", { tracker: LINEAR });
+          expect(recovered.issues.map((issue) => issue.scope)).toEqual(["FIX"]);
+          expect(yield* Ref.get(harness.probeCalls)).toEqual(["bad-token", "fixed-token"]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "targets the matching workspace account directly in resolveStandaloneUrl when cached",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            connectFirst: "primary-token",
+            connectAdded: "sec-token",
+            scopesByToken: {
+              "primary-token": [{ key: "HAL", name: "Halo" }],
+              "sec-token": [{ key: "SEC", name: "Secondary" }],
+            },
+          });
+
+          // Warm the probe cache so both accounts' workspaces are known.
+          yield* harness.call("list_issues", { tracker: LINEAR });
+          yield* Ref.set(harness.calls, []);
+
+          const byUrl = yield* harness.call("read_issue", {
+            url: "https://linear.app/secondary/issue/SEC-2/item",
+          });
+          expect(byUrl).toMatchObject({ tracker: "linear", scope: "SEC", key: "SEC-2" });
+          const getCalls = (yield* Ref.get(harness.calls)).filter((c) => c.op === "getIssue");
+          // Upstream IssueService tries the primary account once; resolveStandaloneUrl then goes
+          // straight to the matching secondary workspace without re-querying primary a second time.
+          expect(getCalls.filter((c) => c.accountId === null)).toHaveLength(1);
+          expect(getCalls.filter((c) => c.accountId === harness.addedAccountId)).toHaveLength(1);
+        }),
+      ),
+  );
 });

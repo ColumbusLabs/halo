@@ -11,12 +11,14 @@ import {
   inspectMacApps,
   isHaloMacAppAction,
   isHaloMacAppId,
+  parseLsappinfoPidsMap,
   parseRunningAppPidsMap,
 } from "./apps.halo.ts";
 import { buildLaunchAgentPlist, extractPlistNodePath, resolveStableNodePath } from "./cli.halo.ts";
 import { HALO_MAC_AGENT_VERSION, parseMacAgentConfig, verifyBearerToken } from "./config.halo.ts";
 import {
   computeCpuUtilization,
+  createMacMetricsSampler,
   parseDarwinMemoryPressure,
   parseDarwinVmStatAvailableBytes,
   type HaloMacStatus,
@@ -106,6 +108,72 @@ describe("halo-mac-agent apps & metrics", () => {
       { id: "claude", name: "Claude", installed: false, running: false },
       { id: "halo", name: "Halo", installed: true, running: true },
     ]);
+  });
+
+  it("parses lsappinfo output for multiple bundle IDs, multiple PIDs, and NULL entries", () => {
+    const sample = [
+      "[ NULL ]  ASN:0x0-0x30030: ",
+      '    bundleID="com.apple.loginwindow"',
+      '    pid = 1641 !cgsConnection !signalled type="UIElement"',
+      "",
+      "[ NULL ]  ASN:0x0-0x39039: ",
+      "    bundleID=[ NULL ] ",
+      '    pid = 1687 !cgsConnection !signalled type="BackgroundOnly"',
+      "",
+      "[ NULL ]  ASN:0x0-0xcd0cd: ",
+      '    bundleID="com.openai.codex"',
+      '    pid = 2800 !cgsConnection !signalled type="Foreground"',
+      "",
+      "[ NULL ]  ASN:0x0-0x1c01c0: ",
+      '    bundleID="com.columbuslabs.halo.desktop"',
+      '    pid = 59939 !cgsConnection !signalled type="Foreground"',
+      "",
+      "[ NULL ]  ASN:0x0-0x1c01c1: ",
+      '    bundleID="com.columbuslabs.halo.desktop"',
+      '    pid = 60001 !cgsConnection !signalled type="Foreground"',
+    ].join("\n");
+
+    const parsed = parseLsappinfoPidsMap(sample, [
+      "com.openai.codex",
+      "com.google.antigravity",
+      "com.columbuslabs.halo.desktop",
+    ]);
+    expect(parsed?.get("com.openai.codex")).toEqual([2800]);
+    expect(parsed?.get("com.google.antigravity")).toEqual([]);
+    expect(parsed?.get("com.columbuslabs.halo.desktop")).toEqual([59939, 60001]);
+    expect(parseLsappinfoPidsMap("", ["com.openai.codex"])).toBeNull();
+  });
+
+  it("coalesces concurrent in-flight status samples in createMacMetricsSampler", async () => {
+    let serviceCalls = 0;
+    const gate = Promise.withResolvers<void>();
+    const sampler = createMacMetricsSampler({
+      services: async () => {
+        serviceCalls += 1;
+        await gate.promise;
+        return {
+          agentVersion: HALO_MAC_AGENT_VERSION,
+          pushWatcher: {
+            installed: true,
+            running: true,
+            pid: 123,
+            lastExitCode: 0,
+            lastSynchronizedAt: null,
+            lastLogLine: null,
+            lastLogAt: null,
+            bundleCommit: null,
+          },
+        };
+      },
+    });
+    const firstPromise = sampler("Mac A");
+    const secondPromise = sampler("Mac B");
+    gate.resolve();
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
+    expect(serviceCalls).toBe(1);
+    expect(first.hostname).toBe("Mac A");
+    expect(second.hostname).toBe("Mac B");
+    expect(first.sampledAt).toBe(second.sampledAt);
   });
 
   it("validates strict app allowlist and actions", () => {

@@ -146,6 +146,7 @@ const make = Effect.gen(function* () {
         yield* sql`CREATE TABLE IF NOT EXISTS halo_codex_cloud_items (
           sequence INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES halo_codex_cloud_sessions(id), item TEXT NOT NULL)`;
         yield* sql`CREATE INDEX IF NOT EXISTS halo_codex_cloud_items_session ON halo_codex_cloud_items(session_id, sequence)`;
+        yield* sql`CREATE INDEX IF NOT EXISTS halo_codex_cloud_sessions_updated ON halo_codex_cloud_sessions(updated_at DESC)`;
         yield* sql`UPDATE halo_codex_cloud_sessions SET summary =
           json_set(summary, '$.status', 'uncertain', '$.canStop', json('false'), '$.canSend', json('false'), '$.detail', ${INTERRUPTED})
           WHERE json_extract(summary, '$.status') IN ('running', 'submitting')`;
@@ -203,30 +204,44 @@ const make = Effect.gen(function* () {
         detail: "Codex Cloud cannot honor the required provider launch settings.",
       });
     }
-    const config = yield* settings.getSettings.pipe(
-      Effect.tapError((cause) =>
-        Effect.logWarning("Codex Cloud could not read settings", { cause }),
-      ),
-      Effect.mapError(
-        () => new CodexCloudError({ detail: "Could not verify project provider settings." }),
-      ),
+    const [configResult, capability, projectResult] = yield* Effect.all(
+      [
+        settings.getSettings.pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("Codex Cloud could not read settings", { cause }),
+          ),
+          Effect.mapError(
+            () => new CodexCloudError({ detail: "Could not verify project provider settings." }),
+          ),
+          Effect.result,
+        ),
+        cli.getCodexCloudCapability(instance),
+        projects.getShell(target.projectId).pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("Codex Cloud could not read the project", { cause }),
+          ),
+          Effect.mapError(() => new CodexCloudError({ detail: "Could not read this project." })),
+          Effect.result,
+        ),
+      ],
+      { concurrency: "unbounded" },
     );
+    if (configResult._tag === "Failure") return yield* configResult.failure;
     if (
       !isManagedDriverAllowed(policy.summary, instance.driverKind) ||
-      !resolveProjectProviderInstanceEnabled(config, target.projectId, target.providerInstanceId)
+      !resolveProjectProviderInstanceEnabled(
+        configResult.success,
+        target.projectId,
+        target.providerInstanceId,
+      )
     ) {
       return yield* new CodexCloudError({
         detail: "This Codex provider is disabled for the project.",
       });
     }
-    const capability = yield* cli.getCodexCloudCapability(instance);
     if (!capability.available) return yield* new CodexCloudError({ detail: capability.reason });
-    const project = yield* projects.getShell(target.projectId).pipe(
-      Effect.tapError((cause) =>
-        Effect.logWarning("Codex Cloud could not read the project", { cause }),
-      ),
-      Effect.mapError(() => new CodexCloudError({ detail: "Could not read this project." })),
-    );
+    if (projectResult._tag === "Failure") return yield* projectResult.failure;
+    const project = projectResult.success;
     if (Option.isNone(project) || project.value.archivedAt) {
       return yield* new CodexCloudError({ detail: "Select an active project." });
     }
@@ -250,6 +265,7 @@ const make = Effect.gen(function* () {
             Effect.map((result) => (result.stdoutTruncated ? null : githubOrigin(result.stdout))),
             Effect.orElseSucceed(() => null),
           ),
+      { concurrency: 2 },
     );
     const repository = origins[0];
     if (!repository || origins[1] !== repository)
@@ -402,7 +418,7 @@ const make = Effect.gen(function* () {
             return yield* invalid;
           return { bytes, extension: path.extname(src), pendingPath: src };
         }),
-      { concurrency: 1 },
+      { concurrency: 4 },
     ).pipe(Effect.mapError(() => invalid));
   });
 
@@ -442,14 +458,17 @@ const make = Effect.gen(function* () {
 
     yield* Effect.gen(function* () {
       const peers = yield* credentialPeers(target.instance);
-      const imagePaths: string[] = [];
+      let imagePaths: string[] = [];
       if (images.length) {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "halo-cloud-" });
-        for (const { bytes, extension } of images) {
-          const file = path.join(dir, `image-${imagePaths.length}${extension}`);
-          yield* fs.writeFile(file, bytes, { mode: 0o600 });
-          imagePaths.push(file);
-        }
+        imagePaths = yield* Effect.forEach(
+          images,
+          ({ bytes, extension }, index) => {
+            const file = path.join(dir, `image-${index}${extension}`);
+            return fs.writeFile(file, bytes, { mode: 0o600 }).pipe(Effect.as(file));
+          },
+          { concurrency: 4 },
+        );
       }
       let admitted: Effect.Effect<
         CodexCloudCli.CodexCloudCliResult,
@@ -640,8 +659,12 @@ const make = Effect.gen(function* () {
       active.set(summary.id, controller);
       yield* run(summary, resolved, text, controller, snapshots).pipe(Effect.forkIn(scope));
       // A lost receipt can prevent the client from releasing these uploads.
-      for (const { pendingPath } of snapshots) {
-        yield* fs.remove(pendingPath, { force: true }).pipe(Effect.ignore);
+      if (snapshots.length > 0) {
+        yield* Effect.forEach(
+          snapshots,
+          ({ pendingPath }) => fs.remove(pendingPath, { force: true }).pipe(Effect.ignore),
+          { concurrency: 4, discard: true },
+        );
       }
       yield* publish(summary.id);
       return summary;

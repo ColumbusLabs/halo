@@ -183,4 +183,40 @@ describe("computeRevealStops", () => {
     }
     expect(mismatches.slice(0, 3)).toEqual([]);
   });
+
+  it("resumes interleaved concurrent streams identically to fresh scans", () => {
+    const flushCache = () => {
+      for (let i = 0; i < 12; i++) computeRevealStops(`\u0000flush-${i}`);
+    };
+    const streams = [
+      "## Alpha\n\nHere is a long single-line paragraph with [a link](https://example.com/a) and `inline code` followed by more prose words to trigger intra-line checkpoints.\n\n```ts\nconst veryLongCodeLine = firstArgument + secondArgument + thirdArgument + fourthArgument;\n```\nDone A",
+      "- [ ] task one with `short` span and [docs](https://example.com/b) and unclosed [bracket then more words and still more words\nNext B",
+      "> quoted line with ![img](pic (1).png) and 日本語 words and `unclosed backtick followed by more than forty characters of prose text after it to clear the lookahead window` end C",
+    ];
+    const maxLen = Math.max(...streams.map((s) => s.length));
+    const latest: Array<ReturnType<typeof computeRevealStops>> = [];
+
+    flushCache();
+    for (let len = 5; len <= maxLen + 5; len += 5) {
+      for (let s = 0; s < streams.length; s++) {
+        const text = streams[s]!.slice(0, Math.min(len, streams[s]!.length));
+        latest[s] = computeRevealStops(text);
+      }
+    }
+
+    for (let s = 0; s < streams.length; s++) {
+      flushCache();
+      expect(latest[s]).toEqual(computeRevealStops(streams[s]!));
+    }
+  });
+
+  it("never returns stale stops on mid-string edits", () => {
+    const before = "alpha beta gamma delta epsilon [link](https://example.com/old) zeta eta theta";
+    const edited =
+      "alpha beta gamma DELTA epsilon [link](https://example.com/old) zeta eta theta more";
+    computeRevealStops(before);
+    const afterEdit = computeRevealStops(edited);
+    for (let i = 0; i < 12; i++) computeRevealStops(`\u0000edit-${i}`);
+    expect(afterEdit).toEqual(computeRevealStops(edited));
+  });
 });

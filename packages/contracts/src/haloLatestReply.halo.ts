@@ -23,8 +23,13 @@ export const HaloLatestReplyRpc = Rpc.make(HALO_LATEST_REPLY_METHOD, {
 export function haloLatestReplyExcerpt(text: string | undefined): string | null {
   const trimmed = text?.trim();
   if (!trimmed) return null;
-  const chars = Array.from(trimmed);
-  return chars.length <= HALO_LATEST_REPLY_MAX_CHARS
-    ? trimmed
-    : chars.slice(0, HALO_LATEST_REPLY_MAX_CHARS).join("");
+  if (trimmed.length <= HALO_LATEST_REPLY_MAX_CHARS) return trimmed;
+  let count = 0;
+  let index = 0;
+  while (index < trimmed.length && count < HALO_LATEST_REPLY_MAX_CHARS) {
+    const codePoint = trimmed.codePointAt(index)!;
+    index += codePoint > 0xffff ? 2 : 1;
+    count += 1;
+  }
+  return index >= trimmed.length ? trimmed : trimmed.slice(0, index);
 }

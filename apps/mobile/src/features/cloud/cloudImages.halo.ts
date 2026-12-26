@@ -59,13 +59,20 @@ export function createCloudImageDraft() {
       return Array.from(entries.keys());
     },
     async upload(host: EnvironmentId) {
+      const items = Array.from(entries.entries());
+      const settled = await Promise.allSettled(
+        items.map(async ([image, { uploads }]) => {
+          const existing = uploads.get(host);
+          const id = existing ?? (await Effect.runPromise(uploadComposerAttachment(host, image)));
+          uploads.set(host, id);
+          const { type, name, mimeType, sizeBytes } = image;
+          return { type, id, name, mimeType, sizeBytes } satisfies ChatImageAttachment;
+        }),
+      );
       const references: ChatImageAttachment[] = [];
-      for (const [image, { uploads }] of entries) {
-        const id =
-          uploads.get(host) ?? (await Effect.runPromise(uploadComposerAttachment(host, image)));
-        uploads.set(host, id);
-        const { type, name, mimeType, sizeBytes } = image;
-        references.push({ type, id, name, mimeType, sizeBytes });
+      for (const result of settled) {
+        if (result.status === "rejected") throw result.reason;
+        references.push(result.value);
       }
       return references;
     },

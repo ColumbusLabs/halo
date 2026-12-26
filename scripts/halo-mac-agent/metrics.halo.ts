@@ -125,13 +125,25 @@ export interface CreateMacMetricsSamplerOptions {
 }
 
 export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions) {
-  let previousCpu: CpuTotals | null = null;
+  // Prime CPU counters so an initial request shortly after startup needs no artificial delay.
+  let previousCpu: CpuTotals | null = readCpuTotals();
+  let inFlight: Promise<{
+    readonly base: Omit<HaloMacStatus, "hostname">;
+  }> | null = null;
 
-  return async function sampleMacStatus(labelOverride?: string): Promise<HaloMacStatus> {
+  async function sampleBase(): Promise<{ readonly base: Omit<HaloMacStatus, "hostname"> }> {
+    const ioPromise = Promise.all([
+      readDarwinAvailableMemory(),
+      readDarwinMemoryPressure(),
+      readRootDisk(),
+      inspectMacApps(),
+      options?.services ? options.services() : Promise.resolve(undefined),
+    ]);
+
     let cpuAfter = readCpuTotals();
     let cpuUtilization = computeCpuUtilization(previousCpu, cpuAfter);
 
-    // On a cold request (or after >60s idle), take a brief 180ms delta so the first load shows live CPU.
+    // On a cold request (or after >60s idle), overlap the 180ms CPU delta window with subprocess I/O.
     if (cpuUtilization === null) {
       const first = cpuAfter;
       await new Promise((resolve) => setTimeout(resolve, 180));
@@ -140,32 +152,45 @@ export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions
     }
     previousCpu = cpuAfter;
 
-    const [availableMemoryBytes, memoryPressure, disk, apps, services] = await Promise.all([
-      readDarwinAvailableMemory(),
-      readDarwinMemoryPressure(),
-      readRootDisk(),
-      inspectMacApps(),
-      options?.services ? options.services() : Promise.resolve(undefined),
-    ]);
+    const [availableMemoryBytes, memoryPressure, disk, apps, services] = await ioPromise;
 
     const totalMemoryBytes = NodeOS.totalmem();
     const clampedAvailable = Math.min(totalMemoryBytes, Math.max(0, availableMemoryBytes));
     const usedMemoryBytes = Math.max(0, totalMemoryBytes - clampedAvailable);
 
     return {
+      base: {
+        sampledAt: Date.now(),
+        uptimeSeconds: Math.floor(NodeOS.uptime()),
+        cpuUtilization,
+        cpuCount: cpuAfter.count,
+        totalMemoryBytes,
+        availableMemoryBytes: clampedAvailable,
+        usedMemoryBytes,
+        memoryPressure,
+        diskFreeBytes: disk.freeBytes,
+        diskTotalBytes: disk.totalBytes,
+        apps,
+        ...(services !== undefined ? { services } : {}),
+      },
+    };
+  }
+
+  return async function sampleMacStatus(labelOverride?: string): Promise<HaloMacStatus> {
+    let request = inFlight;
+    if (request === null) {
+      request = sampleBase();
+      inFlight = request;
+      request.finally(() => {
+        if (inFlight === request) {
+          inFlight = null;
+        }
+      });
+    }
+    const { base } = await request;
+    return {
       hostname: labelOverride || NodeOS.hostname(),
-      sampledAt: Date.now(),
-      uptimeSeconds: Math.floor(NodeOS.uptime()),
-      cpuUtilization,
-      cpuCount: cpuAfter.count,
-      totalMemoryBytes,
-      availableMemoryBytes: clampedAvailable,
-      usedMemoryBytes,
-      memoryPressure,
-      diskFreeBytes: disk.freeBytes,
-      diskTotalBytes: disk.totalBytes,
-      apps,
-      ...(services !== undefined ? { services } : {}),
+      ...base,
     };
   };
 }

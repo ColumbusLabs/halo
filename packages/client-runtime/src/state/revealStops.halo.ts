@@ -6,6 +6,10 @@ export interface RevealStop {
 const EMPTY_STOPS: ReadonlyArray<RevealStop> = [];
 const INLINE_CODE_MAX_LENGTH = 32;
 const CODE_CHUNK_LENGTH = 40;
+const MAX_SCAN_CACHE_ENTRIES = 8;
+// After 3 completed stops on a prose line, openingFence, isTableRow, and STRUCTURAL_PREFIX_PATTERN
+// can never change when more characters are appended to the line.
+const PROSE_CHECKPOINT_MIN_LINE_STOPS = 3;
 
 // Matches StreamingWords.hpp so each stop fades as the native words it holds.
 function isSpace(code: number): boolean {
@@ -36,19 +40,59 @@ interface Fence {
   readonly length: number;
 }
 
+interface RevealCheckpoint {
+  readonly start: number;
+  readonly stopCount: number;
+  readonly fence: Fence | null;
+  readonly mode: "line" | "prose" | "code";
+}
+
 interface RevealScan {
   readonly text: string;
   readonly stops: ReadonlyArray<RevealStop>;
-  /** The last line whose earlier stops no later text can change. */
-  readonly line: {
-    readonly start: number;
-    readonly stopCount: number;
-    readonly fence: Fence | null;
-  };
+  /** The furthest position whose earlier stops no appended text can change. */
+  readonly checkpoint: RevealCheckpoint;
 }
 
-// One reply streams at a time, so only its scan is kept.
-let lastScan: RevealScan | null = null;
+// Small LRU cache so concurrent streaming replies do not thrash a single slot.
+const scanCache: RevealScan[] = [];
+
+function promoteCacheEntry(index: number): void {
+  if (index <= 0) return;
+  const entry = scanCache[index]!;
+  for (let i = index; i > 0; i--) scanCache[i] = scanCache[i - 1]!;
+  scanCache[0] = entry;
+}
+
+function storeCacheEntry(scan: RevealScan, replaceIndex: number): void {
+  if (replaceIndex >= 0) {
+    scanCache[replaceIndex] = scan;
+    promoteCacheEntry(replaceIndex);
+    return;
+  }
+  scanCache.unshift(scan);
+  if (scanCache.length > MAX_SCAN_CACHE_ENTRIES) {
+    scanCache.length = MAX_SCAN_CACHE_ENTRIES;
+  }
+}
+
+function findPrefixCacheIndex(text: string): number {
+  let bestIndex = -1;
+  let bestLength = 0;
+  for (let i = 0; i < scanCache.length; i++) {
+    const candidate = scanCache[i]!.text;
+    const len = candidate.length;
+    if (len <= bestLength || len > text.length) continue;
+    // `slice(0, len) === candidate` hits O(1) pointer equality on appended ConsStrings without
+    // flattening the whole rope (unlike `startsWith` / `charCodeAt(len - 1)`), while still
+    // verifying exact full-prefix equality on arbitrary strings.
+    if (text.slice(0, len) === candidate) {
+      bestIndex = i;
+      bestLength = len;
+    }
+  }
+  return bestIndex;
+}
 
 function openingFence(line: string): Fence | null {
   const match = FENCE_PATTERN.exec(line);
@@ -63,6 +107,17 @@ function closesFence(line: string, fence: Fence): boolean {
   if (trimmed.length < fence.length) return false;
   for (const char of trimmed) if (char !== fence.marker) return false;
   return true;
+}
+
+function lineCanNeverCloseFence(line: string, fence: Fence): boolean {
+  const markerCode = fence.marker.charCodeAt(0);
+  for (let i = 0; i < line.length; i++) {
+    const code = line.charCodeAt(i);
+    if (code !== 0x20 && code !== 0x09 && code !== 0x0d && code !== markerCode) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isTableRow(line: string): boolean {
@@ -133,7 +188,12 @@ function trailingSpaceEnd(text: string, start: number): number {
   }
 }
 
-function proseWordEnd(text: string, start: number): number {
+interface ProseLineState {
+  unclosedLink: boolean;
+  codeBlockUntil: number;
+}
+
+function proseWordEnd(text: string, start: number, lineState: ProseLineState): number {
   const first = text.charCodeAt(start);
   if (isOwnWord(first)) {
     const pair = first >= 0xd800 && first <= 0xdbff && start + 1 < text.length;
@@ -150,6 +210,7 @@ function proseWordEnd(text: string, start: number): number {
         index = end;
         continue;
       }
+      lineState.unclosedLink = true;
     }
     if (char === "`") {
       const end = inlineCodeEnd(text, index);
@@ -157,7 +218,11 @@ function proseWordEnd(text: string, start: number): number {
         index = end;
         continue;
       }
-      while (text[index] === "`") index++;
+      let run = 0;
+      while (text[index + run] === "`") run++;
+      const blockUntil = index + run + INLINE_CODE_MAX_LENGTH + run;
+      if (blockUntil > lineState.codeBlockUntil) lineState.codeBlockUntil = blockUntil;
+      index += run;
       continue;
     }
     index++;
@@ -171,23 +236,81 @@ function proseWordEnd(text: string, start: number): number {
  */
 export function computeRevealStops(text: string): ReadonlyArray<RevealStop> {
   if (text.length === 0) return EMPTY_STOPS;
-  if (lastScan?.text === text) return lastScan.stops;
-  const resume = lastScan && text.startsWith(lastScan.text) ? lastScan : null;
-  const stops: RevealStop[] = resume ? resume.stops.slice(0, resume.line.stopCount) : [];
+  for (let i = 0; i < scanCache.length; i++) {
+    if (scanCache[i]!.text === text) {
+      promoteCacheEntry(i);
+      return scanCache[0]!.stops;
+    }
+  }
+  const resumeIndex = findPrefixCacheIndex(text);
+  const resume = resumeIndex >= 0 ? scanCache[resumeIndex]! : null;
+  const stops: RevealStop[] = resume ? resume.stops.slice(0, resume.checkpoint.stopCount) : [];
   const push = (end: number, inCode: boolean) => {
     const last = stops.at(-1)?.end ?? 0;
     if (end > last) stops.push({ end, inCode });
   };
-  let fence: Fence | null = resume?.line.fence ?? null;
-  let index = resume?.line.start ?? 0;
-  let resumeLine: RevealScan["line"] = resume?.line ?? { start: 0, stopCount: 0, fence: null };
+  let fence: Fence | null = resume?.checkpoint.fence ?? null;
+  let index = resume?.checkpoint.start ?? 0;
+  let resumeMode: RevealCheckpoint["mode"] = resume?.checkpoint.mode ?? "line";
+  let checkpoint: RevealCheckpoint = resume?.checkpoint ?? {
+    start: 0,
+    stopCount: 0,
+    fence: null,
+    mode: "line",
+  };
+  const proseLineState: ProseLineState = { unclosedLink: false, codeBlockUntil: -1 };
   while (index < text.length) {
     const lineEnd = lineEndOf(text, index);
     const nextLine = Math.min(lineEnd + 1, text.length);
+
+    if (resumeMode === "code" && fence) {
+      resumeMode = "line";
+      let chunkStart = index;
+      let cursor = index;
+      while (cursor < nextLine) {
+        if (chunkStart > index && chunkStart < lineEnd) {
+          checkpoint = { start: chunkStart, stopCount: stops.length, fence, mode: "code" };
+        }
+        while (cursor < nextLine && (text[cursor] === " " || text[cursor] === "\t")) cursor++;
+        while (cursor < nextLine && !isSpace(text.charCodeAt(cursor))) cursor++;
+        while (cursor < nextLine && isSpace(text.charCodeAt(cursor))) cursor++;
+        if (cursor - chunkStart >= CODE_CHUNK_LENGTH || cursor >= nextLine) {
+          push(cursor, true);
+          chunkStart = cursor;
+        }
+      }
+      index = nextLine;
+      continue;
+    }
+
+    if (resumeMode === "prose") {
+      resumeMode = "line";
+      proseLineState.unclosedLink = false;
+      proseLineState.codeBlockUntil = -1;
+      while (index < text.length) {
+        if (!proseLineState.unclosedLink && index > proseLineState.codeBlockUntil) {
+          checkpoint = { start: index, stopCount: stops.length, fence: null, mode: "prose" };
+        }
+        const wordEnd = isSpace(text.charCodeAt(index))
+          ? index
+          : proseWordEnd(text, index, proseLineState);
+        const end = trailingSpaceEnd(text, wordEnd);
+        if (end <= index) {
+          index = Math.max(end, index + 1);
+          continue;
+        }
+        push(end, false);
+        index = end;
+        if (text[end - 1] === "\n") break;
+      }
+      continue;
+    }
+
     const line = text.slice(index, lineEnd).replace(/\r$/, "");
     // Outside a fence, a blank line may still join the stop before it.
-    if (fence || /[^ \t\r]/.test(line))
-      resumeLine = { start: index, stopCount: stops.length, fence };
+    if (fence || /[^ \t\r]/.test(line)) {
+      checkpoint = { start: index, stopCount: stops.length, fence, mode: "line" };
+    }
     if (fence) {
       if (closesFence(line, fence)) {
         push(nextLine, true);
@@ -197,9 +320,13 @@ export function computeRevealStops(text: string): ReadonlyArray<RevealStop> {
       }
       // Blank code lines go with the line after them.
       if (line.trim().length > 0) {
+        const canCheckpointCode = lineCanNeverCloseFence(line, fence);
         let chunkStart = index;
         let cursor = index;
         while (cursor < nextLine) {
+          if (canCheckpointCode && chunkStart > index && chunkStart < lineEnd) {
+            checkpoint = { start: chunkStart, stopCount: stops.length, fence, mode: "code" };
+          }
           while (cursor < nextLine && (text[cursor] === " " || text[cursor] === "\t")) cursor++;
           while (cursor < nextLine && !isSpace(text.charCodeAt(cursor))) cursor++;
           while (cursor < nextLine && isSpace(text.charCodeAt(cursor))) cursor++;
@@ -225,19 +352,32 @@ export function computeRevealStops(text: string): ReadonlyArray<RevealStop> {
       continue;
     }
     index += STRUCTURAL_PREFIX_PATTERN.exec(line)?.[0].length ?? 0;
+    proseLineState.unclosedLink = false;
+    proseLineState.codeBlockUntil = -1;
+    let lineStops = 0;
     while (index < text.length) {
-      const wordEnd = isSpace(text.charCodeAt(index)) ? index : proseWordEnd(text, index);
+      if (
+        !proseLineState.unclosedLink &&
+        lineStops >= PROSE_CHECKPOINT_MIN_LINE_STOPS &&
+        index > proseLineState.codeBlockUntil
+      ) {
+        checkpoint = { start: index, stopCount: stops.length, fence: null, mode: "prose" };
+      }
+      const wordEnd = isSpace(text.charCodeAt(index))
+        ? index
+        : proseWordEnd(text, index, proseLineState);
       const end = trailingSpaceEnd(text, wordEnd);
       if (end <= index) {
         index = Math.max(end, index + 1);
         continue;
       }
       push(end, false);
+      lineStops++;
       index = end;
       if (text[end - 1] === "\n") break;
     }
   }
   push(text.length, fence !== null);
-  lastScan = { text, stops, line: resumeLine };
+  storeCacheEntry({ text, stops, checkpoint }, resumeIndex);
   return stops;
 }

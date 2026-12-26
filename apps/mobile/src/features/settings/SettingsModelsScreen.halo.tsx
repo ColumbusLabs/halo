@@ -7,7 +7,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { getProviderOptionCurrentValue, modelSelectionsEqual } from "@t3tools/shared/model";
 import { part, plural, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -207,7 +207,19 @@ function useModelSwitcher(environment: SettingsTarget) {
   const ready = saved.ready && (!saved.synced || canWriteSettings);
   const presets = saved.presets ?? [];
   const serverConfig = useEnvironmentServerConfig(environmentId);
-  const options = buildModelOptions(serverConfig, null, undefined, null);
+  const options = useMemo(
+    () => buildModelOptions(serverConfig, null, undefined, null),
+    [serverConfig],
+  );
+  const availableOptionByKey = useMemo(() => {
+    const map = new Map<string, ModelOption>();
+    for (const option of options) {
+      if (option.isUnavailable) continue;
+      const key = `${option.selection.instanceId}\0${option.slug}`;
+      if (!map.has(key)) map.set(key, option);
+    }
+    return map;
+  }, [options]);
   const selectedOption = draft?.selection
     ? options.find(
         (option) =>
@@ -259,12 +271,7 @@ function useModelSwitcher(environment: SettingsTarget) {
     draft.selection !== null &&
     isResolvable(draft.selection, draft.id);
   const optionFor = (model: ServerProviderModel, instanceId: ProviderInstanceId) =>
-    options.find(
-      (option) =>
-        !option.isUnavailable &&
-        option.selection.instanceId === instanceId &&
-        option.slug === model.slug,
-    );
+    availableOptionByKey.get(`${instanceId}\0${model.slug}`);
   const canAddPreset = ready && presets.length < MAX_MODEL_PRESETS;
   const addPresetFor = (option: ModelOption) => {
     if (!canAddPreset) return;
@@ -750,7 +757,10 @@ function AllModelsSection(props: {
   const environmentId = environment.environmentId;
   const serverConfig = useEnvironmentServerConfig(environmentId);
   const legacyFavorites = useLegacyModelFavorites();
-  const entries = buildEnvironmentProviderEntries(serverConfig, { legacyFavorites, resolve: m });
+  const entries = useMemo(
+    () => buildEnvironmentProviderEntries(serverConfig, { legacyFavorites, resolve: m }),
+    [serverConfig, legacyFavorites, m],
+  );
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const writes = useProviderModelWrites(environmentId);
@@ -761,9 +771,11 @@ function AllModelsSection(props: {
   const normalizedQuery = query.trim().toLowerCase();
 
   const providerSummary = (entry: ProviderModelsEntry) => {
-    const hidden = entry.modelsForDisplay.filter(
-      (model) => !model.isCustom && entry.hiddenModels.includes(model.slug),
-    ).length;
+    const hiddenSet = new Set(entry.hiddenModels);
+    let hidden = 0;
+    for (const model of entry.modelsForDisplay) {
+      if (!model.isCustom && hiddenSet.has(model.slug)) hidden += 1;
+    }
     return [
       gt`${plural(
         { count: entry.modelsForDisplay.length },
@@ -780,16 +792,20 @@ function AllModelsSection(props: {
       .filter(Boolean)
       .join(" · ");
   };
-  const matches = normalizedQuery
-    ? entries.flatMap((entry) => {
-        const models = entry.modelsForDisplay.filter(
-          (model) =>
-            model.name.toLowerCase().includes(normalizedQuery) ||
-            model.slug.toLowerCase().includes(normalizedQuery),
-        );
-        return models.length > 0 ? [{ entry, models }] : [];
-      })
-    : [];
+  const matches = useMemo(
+    () =>
+      normalizedQuery
+        ? entries.flatMap((entry) => {
+            const models = entry.modelsForDisplay.filter(
+              (model) =>
+                model.name.toLowerCase().includes(normalizedQuery) ||
+                model.slug.toLowerCase().includes(normalizedQuery),
+            );
+            return models.length > 0 ? [{ entry, models }] : [];
+          })
+        : [],
+    [entries, normalizedQuery],
+  );
   const addToSwitcher = (entry: ProviderModelsEntry) => ({
     onAddToSwitcher: (model: ServerProviderModel) => {
       const option = switcher.optionFor(model, entry.instanceId);
@@ -825,6 +841,8 @@ function AllModelsSection(props: {
         ) : (
           matches.map(({ entry, models }) => {
             const flagMissingReasoning = entry.modelsForDisplay.some(hasReasoningControl);
+            const hiddenSet = new Set(entry.hiddenModels);
+            const favoriteSet = new Set(entry.favoriteModels);
             return (
               <SettingsSection key={entry.instanceId} title={entry.displayName}>
                 {models.map((model, index) => (
@@ -832,8 +850,8 @@ function AllModelsSection(props: {
                     key={model.slug}
                     model={model}
                     separated={index > 0}
-                    isHidden={!model.isCustom && entry.hiddenModels.includes(model.slug)}
-                    isFavorite={entry.favoriteModels.includes(model.slug)}
+                    isHidden={!model.isCustom && hiddenSet.has(model.slug)}
+                    isFavorite={favoriteSet.has(model.slug)}
                     capabilityLabels={describeModelCapabilities(model, flagMissingReasoning, m)}
                     canWritePreferences={canWriteSettings && !entry.preferencesLocked}
                     canWriteFavorites={canWriteSettings && !entry.favoritesLocked}

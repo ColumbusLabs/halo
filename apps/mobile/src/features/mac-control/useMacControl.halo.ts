@@ -458,7 +458,9 @@ export function useMacControl() {
         scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
       }
 
-      void pollOnce();
+      if (!response.status) {
+        void pollOnce();
+      }
     },
     [
       connectedEnvironmentId,

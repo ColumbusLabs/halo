@@ -171,6 +171,19 @@ export function buildEnvironmentProviderEntries(
       .map((instanceId) => ({ instanceId, live: undefined })),
   ];
 
+  const favoritesByProvider = new Map<ProviderInstanceId, string[]>();
+  for (const favorite of preferences.favorites) {
+    const resolvedSlug = resolveModelFavoriteSlug(config.providers, favorite);
+    let list = favoritesByProvider.get(favorite.provider);
+    if (!list) {
+      list = [];
+      favoritesByProvider.set(favorite.provider, list);
+    }
+    if (!list.includes(resolvedSlug)) {
+      list.push(resolvedSlug);
+    }
+  }
+
   const entries = candidates.map(({ instanceId, live }): ProviderModelsEntry => {
     const explicitInstance = Object.hasOwn(instances, instanceId)
       ? instances[instanceId]
@@ -185,13 +198,7 @@ export function buildEnvironmentProviderEntries(
     const canManageCustomModels = driverKind !== null && driver !== "antigravity";
     const customModels = canManageCustomModels ? storedCustomModels(explicitInstance) : [];
     const providerPreferences = preferences.providerModelPreferences[instanceId];
-    const favoriteModels = [
-      ...new Set(
-        preferences.favorites
-          .filter((favorite) => favorite.provider === instanceId)
-          .map((favorite) => resolveModelFavoriteSlug(config.providers, favorite)),
-      ),
-    ];
+    const favoriteModels = favoritesByProvider.get(instanceId) ?? [];
     return {
       instanceId,
       driver,
@@ -307,17 +314,23 @@ export function groupModelsForDisplay(
     groupFavorites: true,
     modelOrder: options.modelOrder,
   });
-  const displayModels = [
-    ...ordered.filter((model) => groupOf(model) === "favorite"),
-    ...ordered.filter((model) => groupOf(model) === "visible"),
-    ...ordered.filter((model) => groupOf(model) === "hidden"),
-  ];
+  const favoriteModelsList: ServerProviderModel[] = [];
+  const visibleModelsList: ServerProviderModel[] = [];
+  const hiddenModelsList: ServerProviderModel[] = [];
+  let hiddenCount = 0;
+  for (const model of ordered) {
+    if (!model.isCustom && hiddenSet.has(model.slug)) hiddenCount += 1;
+    const group = groupOf(model);
+    if (group === "favorite") favoriteModelsList.push(model);
+    else if (group === "hidden") hiddenModelsList.push(model);
+    else visibleModelsList.push(model);
+  }
+  const displayModels = [...favoriteModelsList, ...visibleModelsList, ...hiddenModelsList];
   return {
     displayModels,
     groupOf,
-    favoriteCount: displayModels.filter((model) => favoriteSet.has(model.slug)).length,
-    hiddenCount: displayModels.filter((model) => !model.isCustom && hiddenSet.has(model.slug))
-      .length,
+    favoriteCount: favoriteModelsList.length,
+    hiddenCount,
   };
 }
 
