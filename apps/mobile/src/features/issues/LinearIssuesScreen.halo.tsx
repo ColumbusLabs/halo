@@ -1,4 +1,5 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { useStableCallback } from "../../lib/useStableCallback";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useIsFocused } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
@@ -42,6 +43,7 @@ import { LinearIssueSheet } from "./LinearIssueSheet.halo";
 
 const LINEAR_NAME = "Linear";
 const LIST_FRESH_MS = 30_000;
+const FULL_REFRESH_MS = 5 * 60_000;
 
 function firstPageMatchesExisting(
   incoming: readonly LinearIssue[],
@@ -219,51 +221,70 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
     api.peekWorkspace?.(),
   );
   const [workspaceError, setWorkspaceError] = useState("");
-  const workspaceLoading = useRef(false);
+  const workspaceLoading = useRef<object | null>(null);
   const [editing, setEditing] = useState<LinearIssue | "new" | null>(null);
-  const dirtyAfterSheet = useRef(false);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [loadState, setLoadState] = useState<{
+    key: string;
+    busy: boolean;
+    error: string;
+  } | null>(null);
   const request = useRef(0);
   const activeRequest = useRef(false);
   const filterKey = JSON.stringify([filters, query]);
   const [loadedKey, setLoadedKey] = useState("");
   const loadedPages = useRef(1);
-  const lastFetched = useRef<{ readonly key: string; readonly at: number } | null>(null);
+  const lastFetched = useRef<{
+    key: string;
+    at: number;
+    fullAt: number;
+    firstSize: number;
+    firstCursor: string | null;
+  } | null>(null);
   // Kept apart from the list's request, which is dropped when an issue opens or the tab blurs.
   const loadWorkspace = (force = false) => {
     if (workspaceLoading.current && !force) return;
-    workspaceLoading.current = true;
+    const token = {};
+    workspaceLoading.current = token;
     setWorkspaceError("");
     void api.workspace(force ? { force: true } : undefined).then(
       (next) => {
-        workspaceLoading.current = false;
+        if (workspaceLoading.current !== token) return;
+        workspaceLoading.current = null;
         setWorkspace(next);
       },
       (e) => {
-        workspaceLoading.current = false;
+        if (workspaceLoading.current !== token) return;
+        workspaceLoading.current = null;
         setWorkspaceError(describe(e));
       },
     );
   };
-  const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "sync" | "filter") => {
+  const fetchIssues = async (id: number, mode: "more" | "refresh" | "auto" | "filter") => {
     if (!workspace || mode === "refresh") loadWorkspace(mode === "refresh");
-    const page = await api.list(filters, query, mode === "more" ? cursor : null);
+    const append = mode === "more" && lastFetched.current?.key === filterKey;
+    const page = await api.list(filters, query, append ? cursor : null);
     if (id !== request.current) return;
     let last = page;
-    let count = mode === "more" ? loadedPages.current + 1 : 1;
+    let count = append ? loadedPages.current + 1 : 1;
     const pages = [page];
-    const targetPages = loadedKey === filterKey ? loadedPages.current : 1;
+    const targetPages =
+      loadedKey === filterKey ? loadedPages.current + (mode === "more" ? 1 : 0) : 1;
+    const prev = lastFetched.current;
     if (
       mode === "auto" &&
       filters.sort === "updatedAt" &&
       targetPages > 1 &&
-      loadedKey === filterKey &&
+      prev?.key === filterKey &&
+      Date.now() - prev.fullAt < FULL_REFRESH_MS &&
+      page.pageInfo.hasNextPage &&
+      page.pageInfo.endCursor &&
+      page.pageInfo.endCursor === prev.firstCursor &&
+      page.nodes.length === prev.firstSize &&
       firstPageMatchesExisting(page.nodes, items)
     ) {
-      lastFetched.current = { key: filterKey, at: Date.now() };
+      lastFetched.current = { ...prev, at: Date.now() };
       return;
     }
     while (count < targetPages && last.pageInfo.hasNextPage && last.pageInfo.endCursor) {
@@ -273,40 +294,42 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
       count++;
     }
     loadedPages.current = count;
-    const merged = new Map((mode === "more" ? items : []).map((item) => [item.id, item]));
+    const merged = new Map((append ? items : []).map((item) => [item.id, item]));
     for (const slice of pages) for (const item of slice.nodes) merged.set(item.id, item);
     setItems([...merged.values()]);
     setLoadedKey(filterKey);
     setCursor(last.pageInfo.hasNextPage ? last.pageInfo.endCursor : null);
-    lastFetched.current = { key: filterKey, at: Date.now() };
+    if (!append) {
+      const now = Date.now();
+      lastFetched.current = {
+        key: filterKey,
+        at: now,
+        fullAt: now,
+        firstSize: page.nodes.length,
+        firstCursor: page.pageInfo.endCursor,
+      };
+    }
   };
-  const load = async (mode: "more" | "refresh" | "auto" | "sync" | "filter") => {
+  const load = async (mode: "more" | "refresh" | "auto" | "filter") => {
     if (activeRequest.current && (mode === "more" || mode === "auto")) return;
     const id = ++request.current;
     activeRequest.current = true;
-    setBusy(true);
-    setError("");
+    setLoadState({ key: filterKey, busy: true, error: "" });
+    let error = "";
     try {
       await fetchIssues(id, mode);
     } catch (e) {
-      if (id === request.current) setError(describe(e));
+      error = describe(e);
     }
     if (id === request.current) {
-      setBusy(false);
+      setLoadState(error ? { key: filterKey, busy: false, error } : null);
       activeRequest.current = false;
     }
   };
-  const reload = useEffectEvent((mode: "auto" | "sync" | "filter") => {
+  const reload = useEffectEvent((mode: "auto" | "filter") => {
     if (mode === "filter") {
-      if (dirtyAfterSheet.current) {
-        dirtyAfterSheet.current = false;
-        void load("sync");
-        return;
-      }
       const prev = lastFetched.current;
-      if (prev && prev.key === filterKey && Date.now() - prev.at < LIST_FRESH_MS) {
-        return;
-      }
+      if (prev && prev.key === filterKey && Date.now() - prev.at < LIST_FRESH_MS) return;
     }
     void load(mode);
   });
@@ -328,9 +351,12 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
       clearInterval(interval);
       request.current++;
       activeRequest.current = false;
+      setLoadState(null);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Every server filter or search change invalidates the in-flight page.
   }, [active, focused, editing, filterKey]);
+  const busy = loadState?.key === filterKey && loadState.busy;
+  const error = loadState?.key === filterKey ? loadState.error : "";
   const visible = loadedKey === filterKey ? items : [];
   const all = gt`All`;
   const openLabel = gt`Open`;
@@ -380,13 +406,10 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
     [recentlyUpdatedLabel, recentlyCreatedLabel],
   );
 
-  const ensureWorkspace = useEffectEvent(() => {
+  const handlePressItem = useStableCallback((item: LinearIssue) => {
+    setEditing(item);
     if (!workspace) loadWorkspace();
   });
-  const handlePressItem = useCallback((item: LinearIssue) => {
-    setEditing(item);
-    ensureWorkspace();
-  }, []);
   const renderItem = useCallback(
     ({ item }: { readonly item: LinearIssue }) => (
       <LinearIssueRow item={item} priorities={priorities} onPress={handlePressItem} />
@@ -554,7 +577,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
           filters={filters}
           issue={editing}
           onMutated={() => {
-            dirtyAfterSheet.current = true;
+            lastFetched.current = null;
           }}
           onClose={() => setEditing(null)}
         />

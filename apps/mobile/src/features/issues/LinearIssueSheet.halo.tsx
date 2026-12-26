@@ -150,6 +150,7 @@ function IssueForm({
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   const lock = useRef(false);
+  const markMutated = () => onMutated?.();
   const run = async (work: () => Promise<unknown>, close = false, mutated = true) => {
     if (lock.current) return;
     lock.current = true;
@@ -157,7 +158,7 @@ function IssueForm({
     setError("");
     try {
       await work();
-      if (mutated) onMutated?.();
+      if (mutated) markMutated();
       if (close) onClose();
     } catch (e) {
       setError(describe(e));
@@ -361,20 +362,16 @@ function IssueForm({
                 disabled={busy || !comment.trim()}
                 label={gt`Post comment`}
                 onPress={() =>
-                  void run(async () => {
-                    const created = await api.comment(detail.id, comment.trim());
-                    setComment("");
-                    if (created && comments && !comments.pageInfo.hasNextPage) {
-                      setComments({
-                        ...comments,
-                        nodes: comments.nodes.some((item) => item.id === created.id)
-                          ? comments.nodes
-                          : [...comments.nodes, created],
-                      });
-                    } else {
+                  void run(
+                    async () => {
+                      await api.comment(detail.id, comment.trim());
+                      setComment("");
+                      markMutated();
                       setComments(await api.comments(detail.id));
-                    }
-                  })
+                    },
+                    false,
+                    false,
+                  )
                 }
               />
             </>

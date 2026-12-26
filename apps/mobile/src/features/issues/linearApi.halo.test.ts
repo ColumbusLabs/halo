@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { linearClient, initialFilters, issueFilter, operations } from "./linearApi.halo";
+import {
+  clearLinearWorkspaceCache,
+  linearClient,
+  initialFilters,
+  issueFilter,
+  operations,
+} from "./linearApi.halo";
 
 const team = { id: "t", name: "Mobile", key: "MOB" };
 const issue = {
@@ -110,6 +116,51 @@ describe("Halo Linear", () => {
     await expect(linearClient("test-key", send).comment("1", "Hi")).rejects.toMatchObject({
       reason: "access",
     });
+  });
+
+  it("publishes only the current workspace across clients sharing a token and retries failed reads", async () => {
+    const empty = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
+    const workspace = (id: string) =>
+      response({
+        viewer: { id, name: id },
+        organization: { id, name: id },
+        teams: empty,
+        projects: empty,
+        users: empty,
+        workflowStates: empty,
+        issueLabels: empty,
+      });
+    const stale = Promise.withResolvers<Response>();
+    const cleared = Promise.withResolvers<Response>();
+    using send = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected request"))
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce(workspace("fresh"))
+      .mockReturnValueOnce(cleared.promise)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(workspace("retry"));
+    const first = linearClient("saved");
+    const second = linearClient("saved");
+    const pending = first.workspace();
+    const forced = second.workspace({ force: true });
+    const joined = first.workspace();
+    expect((await joined).viewer.id).toBe("fresh");
+    expect(await forced).toEqual(await joined);
+    stale.resolve(workspace("stale"));
+    await pending;
+    expect(first.peekWorkspace()?.viewer.id).toBe("fresh");
+    expect(send).toHaveBeenCalledTimes(2);
+
+    const detached = first.workspace({ force: true });
+    clearLinearWorkspaceCache();
+    await expect(second.workspace()).rejects.toMatchObject({ reason: "request" });
+    cleared.resolve(workspace("detached"));
+    await detached;
+    expect(first.peekWorkspace()).toBeUndefined();
+    expect((await second.workspace()).viewer.id).toBe("retry");
+    first.clearCache();
+    expect(second.peekWorkspace()).toBeUndefined();
   });
 
   it("batches workspace into one query and loads issue detail with comments in one query", async () => {

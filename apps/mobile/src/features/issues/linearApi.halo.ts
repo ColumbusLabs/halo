@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { fingerprintLinearToken } from "./haloLinearSyncLogic.halo";
 
 const named = Schema.Struct({ id: Schema.String, name: Schema.String });
 const team = Schema.Struct({ ...named.fields, key: Schema.String });
@@ -211,26 +212,16 @@ const workspaceCache = new Map<
   { readonly value: CachedWorkspaceValue; readonly expiresAt: number }
 >();
 
-function tokenCacheKey(token: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < token.length; i += 1) {
-    const code = token.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 ^= code ^ (i & 0xff);
-    h2 = Math.imul(h2, 0x01000193);
-  }
-  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}:${token.length}`;
-}
+const pendingWorkspaces = new Map<string | symbol, Promise<CachedWorkspaceValue>>();
 
 export function clearLinearWorkspaceCache(): void {
   workspaceCache.clear();
+  pendingWorkspaces.clear();
 }
 
 export function linearClient(token: string, send: typeof fetch = fetch) {
-  const cacheKey = send === fetch ? tokenCacheKey(token) : null;
-  let inFlightWorkspace: Promise<CachedWorkspaceValue> | null = null;
+  const cacheKey = send === fetch ? fingerprintLinearToken(token) : null;
+  const requestKey = cacheKey ?? Symbol();
 
   const readCachedWorkspace = (): CachedWorkspaceValue | undefined => {
     if (!cacheKey) return undefined;
@@ -255,10 +246,21 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
   };
 
   const clearCache = () => {
+    pendingWorkspaces.delete(requestKey);
     if (cacheKey) workspaceCache.delete(cacheKey);
   };
 
   async function request<T>(query: string, variables: object, schema: Schema.Codec<T>) {
+    const cached = cacheKey ? workspaceCache.get(cacheKey) : undefined;
+    const pending = pendingWorkspaces.get(requestKey);
+    const invalidate = () => {
+      if (
+        cacheKey &&
+        workspaceCache.get(cacheKey) === cached &&
+        pendingWorkspaces.get(requestKey) === pending
+      )
+        clearCache();
+    };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     try {
@@ -270,7 +272,7 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
         redirect: "error",
       });
       if (response.status === 401 || response.status === 403) {
-        clearCache();
+        invalidate();
         throw new LinearFailure("access");
       }
       if (response.status === 429) throw new LinearFailure("rate");
@@ -278,7 +280,7 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
       const { data, errors } = decodeEnvelope(payload);
       if (!response.ok || errors?.length) {
         const code = errors?.[0]?.extensions?.code;
-        if (code === "AUTHENTICATION_ERROR" || code === "FORBIDDEN") clearCache();
+        if (code === "AUTHENTICATION_ERROR" || code === "FORBIDDEN") invalidate();
         throw new LinearFailure(
           code === "RATELIMITED"
             ? "rate"
@@ -332,7 +334,10 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
       if (!force) {
         const cached = readCachedWorkspace();
         if (cached) return cached;
-        if (inFlightWorkspace) return inFlightWorkspace;
+        const pending = pendingWorkspaces.get(requestKey);
+        if (pending) return pending;
+      } else {
+        clearCache();
       }
       const run = (async () => {
         const first = await request(operations.workspace, {}, workspacePageSchema);
@@ -352,15 +357,15 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
           states,
           labels,
         };
-        writeCachedWorkspace(value);
         return value;
       })();
-      if (!force) {
-        inFlightWorkspace = run;
-        void run.finally(() => {
-          if (inFlightWorkspace === run) inFlightWorkspace = null;
-        });
-      }
+      pendingWorkspaces.set(requestKey, run);
+      const clear = (value?: CachedWorkspaceValue) => {
+        if (pendingWorkspaces.get(requestKey) !== run) return;
+        pendingWorkspaces.delete(requestKey);
+        if (value) writeCachedWorkspace(value);
+      };
+      void run.then(clear, () => clear());
       return run;
     },
     async list(filters: LinearFilters, search: string, after: string | null) {

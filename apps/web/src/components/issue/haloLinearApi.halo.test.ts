@@ -13,10 +13,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import * as primaryTarget from "../../environments/primary/target";
 import {
   HALO_LINEAR_GRAPHQL_PATH,
   HALO_LINEAR_STATUS_PATH,
-  getHaloLinearClient,
   haloLinearClient,
   initialFilters,
   issueFilter,
@@ -713,12 +713,48 @@ describe("haloLinearClient", () => {
     expect(bodies).toHaveLength(4);
   });
 
-  it("returns a referentially stable client per environmentId via getHaloLinearClient", () => {
-    const otherEnv = EnvironmentId.make("env-halo-linear-other");
-    const a1 = getHaloLinearClient(ENV_ID);
-    const a2 = getHaloLinearClient(ENV_ID);
-    const b1 = getHaloLinearClient(otherEnv);
-    expect(a1).toBe(a2);
-    expect(a1).not.toBe(b1);
+  it("isolates workspace reads by visit and supersedes pending reads on refresh and disconnect", async () => {
+    const empty = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
+    const workspace = (id: string) =>
+      Response.json({
+        data: {
+          viewer: { id, name: id },
+          organization: { id, name: id },
+          teams: empty,
+          projects: empty,
+          users: empty,
+          workflowStates: empty,
+          issueLabels: empty,
+        },
+      });
+    const stale = Promise.withResolvers<Response>();
+    const fresh = Promise.withResolvers<Response>();
+    using _url = vi
+      .spyOn(primaryTarget, "resolvePrimaryEnvironmentHttpUrl")
+      .mockReturnValue("https://halo.local/graphql");
+    using send = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected request"))
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(fresh.promise)
+      .mockResolvedValueOnce(workspace("other"))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(workspace("retry"));
+    const options = { environmentId: ENV_ID, prepared: null };
+    const client = haloLinearClient(options);
+    const first = client.workspace();
+    const forced = client.workspace({ force: true });
+    stale.resolve(workspace("stale"));
+    await first;
+    const joined = client.workspace();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body)).bypassCache).toBe(true);
+    expect((await haloLinearClient(options).workspace()).viewer.id).toBe("other");
+    client.clearCache?.();
+    await expect(client.workspace()).rejects.toMatchObject({ reason: "request" });
+    fresh.resolve(workspace("fresh"));
+    expect((await joined).viewer.id).toBe("fresh");
+    expect(await forced).toEqual(await joined);
+    expect((await client.workspace()).viewer.id).toBe("retry");
   });
 });

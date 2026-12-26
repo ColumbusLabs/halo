@@ -196,6 +196,38 @@ describe("HaloLinearIssueSheet", () => {
     });
   });
 
+  it("reconciles a posted comment with concurrent replies and the server's new page boundary", async () => {
+    const detail = makeDetail();
+    const { api } = makeMockApi(detail);
+    const created = { id: "local", body: "Mine", createdAt: detail.updatedAt, user: null };
+    vi.mocked(api.comment).mockResolvedValueOnce(created);
+    await using screen = await render(
+      <HaloLinearIssueSheet
+        api={api}
+        workspace={WORKSPACE}
+        filters={initialFilters}
+        issue={makeSummary(detail)}
+        onClose={vi.fn()}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Add comment"), created.body);
+    vi.mocked(api.comments)
+      .mockResolvedValueOnce({
+        nodes: [{ ...created, id: "other", body: "Another reply" }, created],
+        pageInfo: { hasNextPage: true, endCursor: "next" },
+      })
+      .mockResolvedValueOnce({
+        nodes: [{ ...created, id: "older", body: "Earlier reply" }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      });
+    await userEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    await expect.element(screen.getByText("Another reply")).toBeVisible();
+    await expect.element(screen.getByText("Mine", { exact: true })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Load more comments" }));
+    expect(api.comments).toHaveBeenLastCalledWith(detail.id, "next");
+    await expect.element(screen.getByText("Earlier reply")).toBeVisible();
+  });
+
   it("preserves real conflicts and does not clobber concurrent remote edits observed after save", async () => {
     const initial = makeDetail();
     const mock = makeMockApi(initial);

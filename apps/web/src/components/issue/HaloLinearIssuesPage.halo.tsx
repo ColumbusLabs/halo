@@ -4,7 +4,11 @@ import {
   issueTrackerConnectFailure,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { IssueTrackerKind, type IssueTrackerConnectionList } from "@t3tools/contracts/issue";
+import {
+  IssueTrackerKind,
+  type IssueTrackerConnection,
+  type IssueTrackerConnectionList,
+} from "@t3tools/contracts/issue";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useSearch } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
@@ -26,6 +30,7 @@ import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { readLastUsedProjectKey, useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { ensureLocalApi } from "~/localApi";
@@ -33,7 +38,7 @@ import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { issueTrackerEnvironment } from "~/state/issueTrackers";
 import { useDebouncedValue } from "~/state/queries";
-import { useEnvironmentQuery } from "~/state/query";
+import { useEnvironmentQuery, type EnvironmentQueryView } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { LinearIcon } from "../Icons";
@@ -64,8 +69,7 @@ import { Spinner } from "../ui/spinner";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
 import {
-  clearHaloLinearWorkspaceCache,
-  getHaloLinearClient,
+  haloLinearClient,
   initialFilters,
   LinearFailure,
   type LinearChoice,
@@ -259,7 +263,6 @@ function HaloLinearIssuesWorkspace({
   readonly viewSwitcher: React.ReactNode;
   readonly onSwitchToTrackers: () => void;
 }) {
-  const gt = useGT();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
 
@@ -278,12 +281,6 @@ function HaloLinearIssuesWorkspace({
   const connectionsQuery = useEnvironmentQuery(
     environmentId ? issueTrackerEnvironment.connections({ environmentId, input: {} }) : null,
   );
-  const connectTracker = useAtomCommand(issueTrackerEnvironment.connect, {
-    reportFailure: false,
-  });
-
-  const api = environmentId ? getHaloLinearClient(environmentId) : null;
-
   const linearData = connectionsQuery.data;
   const linearPrimary = linearData?.trackers.find((t) => t.tracker === LINEAR_KIND);
   const linearConnection = linearPrimary?.connected
@@ -292,58 +289,86 @@ function HaloLinearIssuesWorkspace({
       linearPrimary ??
       null);
 
-  const [proxyStatus, setProxyStatus] = useState<{
-    readonly environmentId: EnvironmentId;
-    readonly connected: boolean;
-  } | null>(null);
+  // The proxy alone knows the credential. Never carry a workspace or a pending read
+  // across visits or a change to the account advertised by the server.
+  return (
+    <HaloLinearSession
+      key={JSON.stringify([
+        environmentId,
+        linearConnection?.connected === true,
+        linearConnection?.accountId,
+        linearConnection?.account,
+        linearConnection?.workspace,
+      ])}
+      environmentId={environmentId}
+      linearConnection={linearConnection}
+      connectionsQuery={connectionsQuery}
+      viewSwitcher={viewSwitcher}
+      onSwitchToTrackers={onSwitchToTrackers}
+    />
+  );
+}
+
+function HaloLinearSession({
+  environmentId,
+  linearConnection,
+  connectionsQuery,
+  viewSwitcher,
+  onSwitchToTrackers,
+}: {
+  readonly environmentId: EnvironmentId | null;
+  readonly linearConnection: IssueTrackerConnection | null;
+  readonly connectionsQuery: EnvironmentQueryView<IssueTrackerConnectionList>;
+  readonly viewSwitcher: React.ReactNode;
+  readonly onSwitchToTrackers: () => void;
+}) {
+  const gt = useGT();
+  const connectTracker = useAtomCommand(issueTrackerEnvironment.connect, {
+    reportFailure: false,
+  });
+  const [api] = useState(() =>
+    environmentId
+      ? haloLinearClient({ environmentId, accountId: linearConnection?.accountId ?? null })
+      : null,
+  );
+  const [proxyStatus, setProxyStatus] = useState<boolean | null>(null);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-
   const linearConnected = linearConnection?.connected === true;
+  const statusRequest = useRef(0);
 
-  // Probe the lightweight `/api/halo/linear/status` endpoint whenever the environment changes
-  // or connections refresh so an iPhone-synced key is picked up immediately.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Syncs connection status from the server secret store.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Probe the secret store for an iPhone-synced key when the tracker list refreshes.
   useEffect(() => {
-    if (!api || !environmentId || linearConnected) return;
-    let cancelled = false;
+    if (!api || linearConnected) return;
+    const id = ++statusRequest.current;
+    const publishStatus = (connected: boolean) => {
+      if (statusRequest.current !== id) return;
+      if (!connected) api.clearCache?.();
+      setProxyStatus(connected);
+    };
     void api.status().then(
-      (result) => {
-        if (!cancelled) {
-          setProxyStatus((current) =>
-            current?.environmentId === environmentId && current.connected === result.connected
-              ? current
-              : { environmentId, connected: result.connected },
-          );
-        }
-      },
-      () => {
-        if (!cancelled) {
-          setProxyStatus((current) =>
-            current?.environmentId === environmentId && current.connected === false
-              ? current
-              : { environmentId, connected: false },
-          );
-        }
-      },
+      (result) => publishStatus(result.connected),
+      () => publishStatus(false),
     );
     return () => {
-      cancelled = true;
+      statusRequest.current++;
     };
-  }, [api, environmentId, linearConnected]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A refreshed tracker list can signal a new iPhone key even if Linear is still absent.
+  }, [api, linearConnected, connectionsQuery.dataUpdatedAt]);
 
-  const proxyConnected =
-    environmentId === null
-      ? false
-      : linearConnected
-        ? true
-        : proxyStatus?.environmentId === environmentId
-          ? proxyStatus.connected
-          : null;
-
-  const isConnected = linearConnected || proxyConnected === true;
+  const isConnected = proxyStatus ?? linearConnected;
   const checkingConnection =
-    environmentId !== null && proxyConnected === null && connectionsQuery.isPending;
+    environmentId !== null &&
+    !linearConnected &&
+    proxyStatus === null &&
+    connectionsQuery.isPending;
+
+  const resetConnection = (connected: boolean) => {
+    statusRequest.current++;
+    api?.clearCache?.();
+    setProxyStatus(connected);
+    connectionsQuery.refresh();
+  };
 
   const handleConnect = async (token: string): Promise<string | null> => {
     if (!environmentId) return gt`Connect a server environment first.`;
@@ -352,8 +377,7 @@ function HaloLinearIssuesWorkspace({
       input: { tracker: LINEAR_KIND, token },
     });
     if (result._tag === "Success") {
-      setProxyStatus({ environmentId, connected: true });
-      connectionsQuery.refresh();
+      resetConnection(true);
       return null;
     }
     const failure = squashAtomCommandFailure(result);
@@ -374,9 +398,7 @@ function HaloLinearIssuesWorkspace({
     setDisconnecting(false);
     setDisconnectOpen(false);
     if (result._tag === "Success") {
-      clearHaloLinearWorkspaceCache(environmentId);
-      setProxyStatus({ environmentId, connected: false });
-      connectionsQuery.refresh();
+      resetConnection(false);
       return;
     }
     const failure = squashAtomCommandFailure(result);
@@ -417,11 +439,7 @@ function HaloLinearIssuesWorkspace({
               environmentId={environmentId}
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
-              onDisconnectedByServer={() => {
-                clearHaloLinearWorkspaceCache(environmentId);
-                setProxyStatus({ environmentId, connected: false });
-                connectionsQuery.refresh();
-              }}
+              onDisconnectedByServer={() => resetConnection(false)}
             />
           ) : (
             <HaloLinearConnectCard
@@ -657,9 +675,7 @@ export function HaloLinearConnectedList({
   const [searchInput, setSearchInput] = useState("");
   const query = useDebouncedValue(searchInput.trim(), 300);
   const [filters, setFilters] = useState<LinearFilters>(initialFilters);
-  const [workspace, setWorkspace] = useState<LinearWorkspace | null>(
-    () => api.peekWorkspace?.() ?? null,
-  );
+  const [workspace, setWorkspace] = useState<LinearWorkspace | null>(null);
   const [workspaceError, setWorkspaceError] = useState("");
   const workspaceLoadRef = useRef<object | null>(null);
   const [items, setItems] = useState<readonly LinearIssue[]>([]);
@@ -823,6 +839,10 @@ export function HaloLinearConnectedList({
       activeRequestRef.current = false;
     }
   };
+
+  const onCommented = useStableCallback(() => {
+    void load("sync");
+  });
 
   const syncIssues = useEffectEvent(
     async (
@@ -1148,17 +1168,7 @@ export function HaloLinearConnectedList({
             }
             void load("sync");
           }}
-          onCommented={(issueId, createdAt) => {
-            if (!createdAt) return;
-            setItems((current) =>
-              current.map((item) =>
-                item.id === issueId ? { ...item, updatedAt: createdAt } : item,
-              ),
-            );
-            setSelectedIssue((current) =>
-              current?.id === issueId ? { ...current, updatedAt: createdAt } : current,
-            );
-          }}
+          onCommented={onCommented}
           onClose={() => setSelectedIssue(null)}
         />
       ) : null}

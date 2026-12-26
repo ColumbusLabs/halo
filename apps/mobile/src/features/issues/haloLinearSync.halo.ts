@@ -147,6 +147,8 @@ export function useHaloLinearServerSync(): void {
         environmentIds,
         cachedTokenFingerprint: peekCachedLinearTokenFingerprint(),
         synced: syncedLinearEnvironments,
+        replaceEpoch: syncRequest.epoch,
+        replacedEpochs: replacedLinearEpochs,
       })
     ) {
       return;

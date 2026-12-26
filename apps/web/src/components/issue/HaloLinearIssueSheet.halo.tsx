@@ -507,21 +507,12 @@ function IssueForm({
       async () => {
         const created = await api.comment(detail.id, trimmed);
         setComment("");
-        if (created && comments && !comments.pageInfo.hasNextPage) {
-          setComments({
-            ...comments,
-            nodes: comments.nodes.some((item) => item.id === created.id)
-              ? comments.nodes
-              : [...comments.nodes, created],
-          });
-        } else {
-          setComments(await api.comments(detail.id));
-        }
         if (onCommented) {
           onCommented(detail.id, created?.createdAt);
         } else {
           onSaved?.();
         }
+        setComments(await api.comments(detail.id));
       },
       false,
       false,

@@ -474,85 +474,15 @@ async function sendProxyRequest(input: {
   return sendRaw(url, {}, "include");
 }
 
-const WORKSPACE_CACHE_TTL_MS = 5 * 60_000;
-const MAX_WORKSPACE_CACHE_ENTRIES = 16;
-
-interface CachedWorkspaceEntry {
-  readonly workspace: LinearWorkspace;
-  readonly expiresAt: number;
-}
-
-const workspaceCache = new Map<string, CachedWorkspaceEntry>();
-
-function workspaceCacheKey(options: HaloLinearClientOptions): string | null {
-  if (options.send || options.graphqlUrl || !options.environmentId) return null;
-  return `${options.environmentId}:${options.accountId ?? ""}`;
-}
-
-function readCachedWorkspace(key: string | null): LinearWorkspace | null {
-  if (!key) return null;
-  const entry = workspaceCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    workspaceCache.delete(key);
-    return null;
-  }
-  return entry.workspace;
-}
-
-function writeCachedWorkspace(key: string | null, value: LinearWorkspace): void {
-  if (!key) return;
-  if (workspaceCache.has(key)) {
-    workspaceCache.delete(key);
-  } else if (workspaceCache.size >= MAX_WORKSPACE_CACHE_ENTRIES) {
-    const oldest = workspaceCache.keys().next().value;
-    if (oldest !== undefined) workspaceCache.delete(oldest);
-  }
-  workspaceCache.set(key, {
-    workspace: value,
-    expiresAt: Date.now() + WORKSPACE_CACHE_TTL_MS,
-  });
-}
-
-const clientPool = new Map<EnvironmentId, LinearClient>();
-
-/** Returns a stable client instance per environment so React effects and sheets never churn. */
-export function getHaloLinearClient(environmentId: EnvironmentId): LinearClient {
-  let existing = clientPool.get(environmentId);
-  if (!existing) {
-    if (clientPool.size >= MAX_WORKSPACE_CACHE_ENTRIES) {
-      const oldest = clientPool.keys().next().value;
-      if (oldest !== undefined) clientPool.delete(oldest);
-    }
-    existing = haloLinearClient({ environmentId });
-    clientPool.set(environmentId, existing);
-  }
-  return existing;
-}
-
-export function clearHaloLinearWorkspaceCache(environmentId?: EnvironmentId | null): void {
-  if (!environmentId) {
-    workspaceCache.clear();
-    return;
-  }
-  const prefix = `${environmentId}:`;
-  for (const key of workspaceCache.keys()) {
-    if (key.startsWith(prefix)) {
-      workspaceCache.delete(key);
-    }
-  }
-}
-
 /**
  * Browser/desktop Linear client routed exclusively through the server's authenticated
  * `/api/halo/linear/graphql` proxy so Linear API keys stay in `ServerSecretStore`.
  */
 export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearClient {
-  const cacheKey = workspaceCacheKey(options);
   let inFlightWorkspace: Promise<LinearWorkspace> | null = null;
 
   const clearCache = () => {
-    if (cacheKey) workspaceCache.delete(cacheKey);
+    inFlightWorkspace = null;
   };
 
   async function status(): Promise<{ readonly connected: boolean }> {
@@ -565,14 +495,11 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
         timeoutMs: 15_000,
       });
       if (response.status === 401 || response.status === 403) {
-        clearCache();
         throw new LinearFailure("access");
       }
       if (!response.ok) throw new LinearFailure("request");
       const payload: unknown = JSON.parse(response.text);
-      const decoded = Schema.decodeUnknownSync(statusPayload)(payload);
-      if (!decoded.connected) clearCache();
-      return decoded;
+      return Schema.decodeUnknownSync(statusPayload)(payload);
     } catch (error) {
       throw error instanceof LinearFailure ? error : new LinearFailure("request");
     }
@@ -599,11 +526,9 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
         timeoutMs: 25_000,
       });
       if (response.status === 404) {
-        clearCache();
         throw new LinearFailure("disconnected");
       }
       if (response.status === 401 || response.status === 403) {
-        clearCache();
         throw new LinearFailure("access");
       }
       if (response.status === 429) throw new LinearFailure("rate");
@@ -611,9 +536,6 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
       const { data, errors } = decodeEnvelope(payload);
       if (!response.ok || errors?.length) {
         const code = errors?.[0]?.extensions?.code;
-        if (code === "AUTHENTICATION_ERROR" || code === "FORBIDDEN") {
-          clearCache();
-        }
         throw new LinearFailure(
           code === "RATELIMITED"
             ? "rate"
@@ -669,15 +591,10 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
   return {
     status,
     verify: () => request(operations.viewer, {}, viewer),
-    peekWorkspace: () => readCachedWorkspace(cacheKey),
     clearCache,
     async workspace(workspaceOptions?: { readonly force?: boolean }) {
       const force = workspaceOptions?.force === true;
-      if (!force) {
-        const cached = readCachedWorkspace(cacheKey);
-        if (cached) return cached;
-        if (inFlightWorkspace) return inFlightWorkspace;
-      }
+      if (!force && inFlightWorkspace) return inFlightWorkspace;
       const reqOpts = force ? { bypassCache: true } : undefined;
       const run = (async () => {
         const first = await request(operations.workspace, {}, workspacePageSchema, reqOpts);
@@ -697,17 +614,13 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
           states,
           labels,
         };
-        writeCachedWorkspace(cacheKey, result);
         return result;
       })();
-      if (!force) {
-        inFlightWorkspace = run;
-        void run.finally(() => {
-          if (inFlightWorkspace === run) {
-            inFlightWorkspace = null;
-          }
-        });
-      }
+      inFlightWorkspace = run;
+      const clear = () => {
+        if (inFlightWorkspace === run) inFlightWorkspace = null;
+      };
+      void run.then(clear, clear);
       return run;
     },
     async list(

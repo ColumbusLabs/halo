@@ -273,6 +273,29 @@ describe("HaloLinearConnectedList", () => {
     expect(api.workspace).toHaveBeenCalledTimes(1);
   });
 
+  it("refreshes issue order after a confirmed comment even when its payload is absent and comments cannot reload", async () => {
+    const { screen, api, workspace } = await renderList();
+    await using _ = screen;
+    await act(async () => workspace.resolve(WORKSPACE));
+    await userEvent.click(screen.getByRole("button", { name: /Fix the composer/ }));
+    const input = screen.getByLabelText("Add comment");
+    await userEvent.type(input, "Posted once");
+    vi.mocked(api.comments).mockRejectedValueOnce(new LinearFailure("request"));
+    vi.mocked(api.list).mockResolvedValueOnce({
+      nodes: [{ ...SUMMARY, title: "Latest from Linear" }],
+      pageInfo: NO_MORE_PAGES,
+    });
+    const post = screen.getByRole("button", { name: "Post comment" });
+    await userEvent.click(post);
+    await expect.element(screen.getByRole("button", { name: /Latest from Linear/ })).toBeVisible();
+    await expect
+      .element(screen.getByText("Couldn’t reach Linear right now. Try again."))
+      .toBeVisible();
+    await expect.element(input).toHaveValue("");
+    await expect.element(post).toBeDisabled();
+    expect(api.comment).toHaveBeenCalledOnce();
+  });
+
   it("keeps the issues and shows the error when the filter lists fail", async () => {
     const { screen, workspace, onDisconnectedByServer } = await renderList();
     await using _ = screen;

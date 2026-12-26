@@ -438,7 +438,24 @@ describe("haloLinearSync", () => {
         }),
       ).toBe(false);
 
-      // Replace mode (user just saved a new key): never skip.
+      const replace = {
+        mode: "replace" as const,
+        environmentIds: [envA, envB],
+        cachedTokenFingerprint: fp,
+        synced,
+        replaceEpoch: 2,
+        replacedEpochs: new Map([
+          [envA, 2],
+          [envB, 1],
+        ]),
+      };
+      expect(shouldSkipLinearTokenRead(replace)).toBe(false);
+      replace.replacedEpochs.set(envB, 2);
+      expect(shouldSkipLinearTokenRead(replace)).toBe(true);
+      expect(shouldSkipLinearTokenRead({ ...replace, environmentIds: [envC] })).toBe(false);
+      expect(shouldSkipLinearTokenRead({ ...replace, cachedTokenFingerprint: null })).toBe(true);
+
+      // Without a known replacement epoch we cannot assume a saved key was sent.
       expect(
         shouldSkipLinearTokenRead({
           mode: "replace",
