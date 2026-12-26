@@ -22,6 +22,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { useConnectedEnvironmentIds } from "~/state/environments";
+import { textDirection } from "~/textDirection";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { haloModelAccentColor } from "../chat/modelPresets.halo";
@@ -31,7 +32,7 @@ import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/ol
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import {
   NO_HALO_AGENTS,
@@ -507,10 +508,18 @@ function AgentRow(props: {
     id: agent.key,
     disabled: !threadPopoutsSupported || !popoutsEnabled || !connected,
   });
-  const [titleCutOff, setTitleCutOff] = useState(false);
-  const observeTitle = (title: HTMLSpanElement | null) => {
-    if (title === null) return;
-    return observeResize(title, () => setTitleCutOff(title.scrollWidth > title.clientWidth));
+  const direction = textDirection(agent.title);
+  const [tooltip, setTooltip] = useState<"idle" | "measuring" | "visible">("idle");
+  const observeTitle = (measure: HTMLSpanElement | null) => {
+    const title = measure?.parentElement;
+    if (!measure || !title) return;
+    return observeResize([title, measure], () =>
+      setTooltip(
+        measure.getBoundingClientRect().width > title.getBoundingClientRect().width
+          ? "visible"
+          : "measuring",
+      ),
+    );
   };
   const busy = BUSY_STATUSES.has(agent.status);
   const status = busy
@@ -555,14 +564,17 @@ function AgentRow(props: {
           />
         )}
       </span>
-      {/* A new title can change scrollWidth without resizing the span. */}
-      <span
-        key={props.byPriority ? agent.title : undefined}
-        ref={props.byPriority ? observeTitle : undefined}
-        className="min-w-0 flex-1 truncate"
-        dir="auto"
-      >
+      <span className="relative min-w-0 flex-1 truncate" dir={direction}>
         {agent.title}
+        {/* A font change can resize the text without resizing its available space. */}
+        {props.byPriority && tooltip !== "idle" ? (
+          <span
+            aria-hidden
+            ref={observeTitle}
+            data-title={agent.title}
+            className="invisible absolute start-0 top-0 w-max after:content-[attr(data-title)]"
+          />
+        ) : null}
       </span>
       {busy ? (
         <HaloWorkingStatusIcon
@@ -582,12 +594,14 @@ function AgentRow(props: {
   return (
     <li className="list-none" data-thread-selection-safe data-testid="halo-sidebar-agent">
       {props.byPriority ? (
-        <SharedTooltipTrigger
-          render={button}
-          label={agent.title}
-          side="right"
-          disabled={!titleCutOff}
-        />
+        <Tooltip onOpenChange={(open) => setTooltip(open ? "measuring" : "idle")}>
+          <TooltipTrigger render={button} />
+          {tooltip === "visible" ? (
+            <TooltipPopup side="right" dir={direction}>
+              {agent.title}
+            </TooltipPopup>
+          ) : null}
+        </Tooltip>
       ) : (
         button
       )}
