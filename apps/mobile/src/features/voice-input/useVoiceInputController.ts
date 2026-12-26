@@ -169,7 +169,7 @@ export function useVoiceInputController(input: {
       session.getSnapshot().pendingSendOwnerKey !== input.ownerKey,
     blocksSubmission: isBusy,
     start,
-    retry,
+    retry: global.isAvailable && !global.rawAudio ? retry : undefined,
     stop: global.stop,
     cancel: global.cancel,
     discard: useCallback(() => session.cancel(input.ownerKey), [session, input.ownerKey]),

@@ -234,7 +234,7 @@ export function ComposerDictationError(props: {
   readonly code?: VoiceInputErrorCode | undefined;
   readonly floating?: boolean;
   readonly errorAction?: VoiceInputState["errorAction"];
-  readonly onRetry?: () => void;
+  readonly onRetry?: (() => void) | undefined;
   readonly onDismiss: () => void;
 }) {
   const gt = useGT();

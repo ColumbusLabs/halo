@@ -77,6 +77,7 @@ it.each(["connected", "offline"] as const)(
     const registry = AtomRegistry.make();
     const grant = Atom.make({ id: "grant" });
     const probe = Promise.withResolvers<null>();
+    void probe.promise.catch(() => {});
     const stale = vi.fn(async () => "stale");
     const upload = vi.fn(async () => "speech");
     const live = Atom.make<{ transcriber: VoiceTranscriber | null }>({
@@ -95,7 +96,7 @@ it.each(["connected", "offline"] as const)(
       await run.controller.start();
       await run.controller.appMovedToBackground();
       registry.set(live, { transcriber: null });
-      probe.reject(new Error("old connection closed"));
+      if (when === "offline") probe.reject(new Error("old connection closed"));
       if (when === "connected") reconnect();
       expect(run.controller.currentState.phase).toBe("recording");
       await Promise.all([run.controller.stop(), run.controller.stop()]);
@@ -147,6 +148,41 @@ it("cancels on a new grant and never rebinds the old recording to it", async () 
     expect(upload).not.toHaveBeenCalled();
   } finally {
     unsubscribe();
+    registry.dispose();
+  }
+});
+
+it("keeps audio when a probe fails before the connection changes and refreshes it on retry", async () => {
+  const registry = AtomRegistry.make();
+  const probe = Promise.withResolvers<null>();
+  const upload = vi.fn(async () => "speech");
+  const prepare = vi
+    .fn()
+    .mockResolvedValueOnce({
+      locale: "en",
+      start: () => probe.promise,
+      transcribe: () => probe.promise,
+    })
+    .mockResolvedValue({ locale: "en", transcribe: upload });
+  const route = makeBackgroundVoiceRouteAtom(
+    Atom.make({ id: "grant" }),
+    Atom.make({ transcriber: { prepare } }),
+  );
+  const run = recording({ getTranscriber: () => registry.get(route)?.transcriber ?? null });
+  try {
+    await run.controller.start();
+    await run.controller.appMovedToBackground();
+    probe.reject(new Error("network lost"));
+    await probe.promise.catch(() => {});
+    expect(run.controller.currentState.phase).toBe("recording");
+    await run.controller.stop();
+    expect(run.controller.currentState.errorAction).toBe("retry");
+    expect(run.deleteRecording).not.toHaveBeenCalled();
+    await run.controller.start();
+    expect(run.recorder.record).toHaveBeenCalledOnce();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(run.commitDraft).toHaveBeenCalledOnce();
+  } finally {
     registry.dispose();
   }
 });

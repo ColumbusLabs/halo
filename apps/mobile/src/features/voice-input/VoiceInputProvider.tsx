@@ -228,6 +228,9 @@ export const voiceInputAtom = Atom.make((get) => {
     publishAudioLevels: (levels) => audioLevels.set(levels),
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
+  if (allowBackgroundDictation) {
+    get.addFinalizer(subscribeAppActive(() => void session.reconcileBackgroundRecording()));
+  }
   get.subscribe(sessionRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });

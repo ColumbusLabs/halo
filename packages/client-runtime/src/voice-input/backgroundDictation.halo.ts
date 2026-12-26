@@ -25,29 +25,26 @@ export function makeBackgroundVoiceRouteAtom(
       registry.get(grantAtom) === grant ? registry.get(routeAtom)?.transcriber : null;
 
     const transcriber: VoiceTranscriber = {
-      async prepare(options) {
+      async prepare(initial) {
         const source = current();
         if (!source) throw unavailable();
-        const prepared = await source.prepare(options);
+        const prepared = await source.prepare(initial);
         let active = prepared;
         return {
           get locale() {
             return active.locale;
           },
-          async start(uri, options) {
-            try {
-              return (await prepared.start?.(uri, options)) ?? null;
-            } catch (error) {
-              // A stale model/key probe must not discard an in-progress file recording.
-              if (options.signal.aborted || current() === source) throw error;
-              return null;
-            }
-          },
+          // Both environment adapters start their probe in prepare and await it
+          // in transcribe. Exposing it as live speech would discard audio on a
+          // failed probe and block Stop on a connection we no longer use.
           async transcribe(uri, options) {
             throwIfVoiceTranscriptionAborted(options.signal);
             const route = current();
             if (!route) throw unavailable();
-            active = route === source ? prepared : await route.prepare(options);
+            active =
+              route === source && initial.signal === options.signal
+                ? prepared
+                : await route.prepare(options);
             return active.transcribe(uri, options);
           },
         };

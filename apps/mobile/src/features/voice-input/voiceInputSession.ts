@@ -237,6 +237,18 @@ export class VoiceInputSession {
     return true;
   }
 
+  reconcileBackgroundRecording() {
+    if (
+      this.dependencies.allowBackgroundDictation &&
+      this.controller.currentState.phase === "recording" &&
+      !this.snapshot.rawAudio &&
+      !this.dependencies.sampleRecording()
+    ) {
+      // Expo may leave the recorder paused after another app takes the mic.
+      return this.controller.stop();
+    }
+  }
+
   retry(target?: VoiceInputTarget): Promise<void> {
     // A fresh recording needs the composer's current model and attachment limits.
     const next = target ?? this.target;

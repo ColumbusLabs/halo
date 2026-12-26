@@ -110,3 +110,45 @@ it("retries failed transcription at the composer's current selection instead of 
     session.dispose();
   }
 });
+
+it("finishes the captured portion only if the microphone stayed paused on return", async () => {
+  let paused = false;
+  const stop = vi.fn(async () => {});
+  const commitDraft = vi.fn();
+  const session = new VoiceInputSession({
+    allowBackgroundDictation: true,
+    canStart: () => true,
+    recorder: {
+      uri: "file:///voice.m4a",
+      prepareToRecordAsync: async () => {},
+      record: () => {},
+      stop,
+    },
+    getTranscriber: () => ({
+      prepare: async () => ({ locale: "en-US", transcribe: async () => "captured" }),
+    }),
+    requestPermission: async () => ({ granted: true, canAskAgain: true }),
+    configureRecording: async () => {},
+    releaseRecording: async () => {},
+    deleteRecording: () => {},
+    sampleRecording: () => (paused ? null : { durationMillis: 5000, metering: undefined }),
+    publishAudioLevels: () => {},
+    keepAwake: () => () => {},
+  });
+  try {
+    await session.start({
+      ownerKey: "thread",
+      readDraft: () => ({ ownerKey: "thread", text: "", selection: { start: 0, end: 0 } }),
+      commitDraft,
+    });
+    await session.controller.appMovedToBackground();
+    await session.reconcileBackgroundRecording();
+    expect(stop).not.toHaveBeenCalled();
+    paused = true;
+    await session.reconcileBackgroundRecording();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(commitDraft.mock.calls[0]?.[0]).toBe("captured");
+  } finally {
+    session.dispose();
+  }
+});
