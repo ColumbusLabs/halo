@@ -361,6 +361,41 @@ function statusTargets(env, devices) {
   return [];
 }
 
+const statusKey = (environmentId, token) =>
+  hashKey(["halo-status-mute", environmentId, token.toLowerCase()]);
+
+// Match only an existing phone on a configured Mac. The phone sends neither its
+// APNs token nor the Mac's ID, and this credential cannot publish notifications.
+async function setStatusMute(request, env) {
+  const header = request.headers.get("authorization");
+  if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(header ?? "")) return json(401, { error: "unauthorized" });
+  for (const id of [env.HALO_ENVIRONMENT_ID, env.SECONDARY_ENVIRONMENT_ID]) {
+    if (!id) continue;
+    const row = await env.DB.prepare(
+      "SELECT devices_json FROM watcher_heartbeats WHERE environment_id = ?",
+    )
+      .bind(id)
+      .first();
+    const targets = statusTargets(
+      id === env.HALO_ENVIRONMENT_ID ? env : {},
+      parseStoredDevices(row?.devices_json),
+    );
+    for (const { token } of targets) {
+      const proof = await hashKey(["halo-status-preference", id, token.toLowerCase()]);
+      if (!(await authorized(header, proof))) continue;
+      const sql =
+        request.method === "PUT"
+          ? "INSERT OR IGNORE INTO status_mutes (target_key) VALUES (?)"
+          : "DELETE FROM status_mutes WHERE target_key = ?";
+      await env.DB.prepare(sql)
+        .bind(await statusKey(id, token))
+        .run();
+      return json(200, { ok: true });
+    }
+  }
+  return json(403, { error: "unregistered" });
+}
+
 async function sendStatusAlert(env, environmentId, kind, devices, now) {
   const targets = statusTargets(environmentId === env.HALO_ENVIRONMENT_ID ? env : {}, devices);
   if (targets.length === 0) return { hasRetry: false, invalidTokens: [] };
@@ -378,6 +413,10 @@ async function sendStatusAlert(env, environmentId, kind, devices, now) {
   let hasRetry = false;
   const invalidTokens = [];
   for (const target of targets) {
+    const muted = await env.DB.prepare("SELECT 1 FROM status_mutes WHERE target_key = ?")
+      .bind(await statusKey(environmentId, target.token))
+      .first();
+    if (muted) continue;
     const result = await sendApns(env, target, payload, { collapseId, expiration });
     if (result.outcome === "retry") hasRetry = true;
     if (!target.legacy && result.reason && INVALID_TOKEN_REASONS.has(result.reason)) {
@@ -601,6 +640,12 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (
+      url.pathname === "/v1/status-mute" &&
+      (request.method === "PUT" || request.method === "DELETE")
+    ) {
+      return setStatusMute(request, env);
+    }
     if (url.pathname === "/health" && request.method === "GET") return json(200, { ok: true });
     if (url.pathname !== "/v1/events" && url.pathname !== "/v1/heartbeat")
       return json(404, { error: "not_found" });

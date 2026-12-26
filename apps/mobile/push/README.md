@@ -79,6 +79,16 @@ sleep, crashes, Halo exiting, or network loss do. Set `"offlineAlerts": false`
 in the watcher configuration to pause heartbeats and disable offline/online
 alerts.
 
+The iPhone Environments switch controls offline and recovery alerts for that
+phone and Mac. The phone sends a token-derived credential to the push Worker
+directly, so a sleeping Mac can be muted. A failed sync retries on foreground
+or network changes. Turning the switch back on removes the phone mute. A
+watcher-wide pause still takes precedence. Chat alerts are independent.
+
+Apply migration `0004_status_mutes.sql` before deploying the updated Worker,
+then update the iOS app. The Worker validates preferences against the latest
+heartbeat devices, including the primary Mac's legacy fallback.
+
 ## Deploy the Worker
 
 Copy `wrangler.example.jsonc` to a local `wrangler.jsonc` and set the D1 ID.

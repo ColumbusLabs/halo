@@ -1,4 +1,4 @@
-import { isDuoDevice } from "../../../lib/device-type";
+import { HALO_PHONE_TABS } from "./halo-phone-tabs-platform";
 import { Platform } from "react-native";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../../native/native-glass";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
@@ -29,14 +29,7 @@ export function useSidebarWorkspaceTabs(): "picker" | "toolbar" | null {
 
 export function useCompactWorkspaceTabs() {
   const { layout } = useAdaptiveWorkspaceLayout();
-  const deviceType = useDeviceType();
-  // The compact glass picker reserves the trailing edge for a separate compose button.
-  return (
-    Platform.OS === "ios" &&
-    deviceType !== "pad" &&
-    !layout.usesSplitView &&
-    !isDuoDevice(deviceType)
-  );
+  return HALO_PHONE_TABS && !layout.usesSplitView;
 }
 
 /** The workspace tab bar floats with compose beside it. Before iOS 26 UITabBar is opaque and

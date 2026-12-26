@@ -225,6 +225,7 @@ export function WorkspaceNativeTabs(props: {
           tabBarHidden={props.hidden || !systemTabBar}
           ios={{
             tabBarControllerMode: "tabBar",
+            tabBarHiddenAnimationEnabled: !HALO_PHONE_TABS,
             tabBarMinimizeBehavior: "never",
             tabBarTintColor: colors["--color-primary"],
           }}

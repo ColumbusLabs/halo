@@ -1047,3 +1047,73 @@ test("attaches HALO_APPROVAL category and request metadata only for actionable a
     assert.equal((await worker.fetch(req(invalid), env)).status, 400);
   }
 });
+
+test("an iPhone can mute one sleeping Mac, keep other phones and chats live, and opt back in", async () => {
+  const { env } = setup();
+  env.SECONDARY_ENVIRONMENT_ID = "air";
+  env.SECONDARY_PUBLISH_TOKEN = "air-secret";
+  const phone = {
+    token: env.HALO_DEVICE_TOKEN,
+    environment: "production",
+    topic: "com.columbuslabs.halo",
+  };
+  const other = { ...phone, token: "cd".repeat(32) };
+  const beat = (sentAt) =>
+    worker.fetch(
+      heartbeatReq(
+        {
+          environmentId: "air",
+          sentAt,
+          devices: [phone, other],
+        },
+        "Bearer air-secret",
+      ),
+      env,
+    );
+  await beat(fixedNow);
+  await worker.fetch(heartbeatReq({ environmentId: "env/1", sentAt: fixedNow }), env);
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push([url.split("/").pop(), JSON.parse(options.body).aps.alert.title]);
+    return new Response(null, { status: 200 });
+  };
+  const mute = (method, token) => {
+    const proof = NodeCrypto.createHash("sha256")
+      .update(JSON.stringify(["halo-status-preference", "air", token]))
+      .digest("base64url");
+    return worker.fetch(
+      new Request("https://example.test/v1/status-mute", {
+        method,
+        headers: { Authorization: `Bearer ${proof}` },
+      }),
+      env,
+    );
+  };
+  assert.equal((await mute("PUT", "ff".repeat(32))).status, 403);
+  assert.equal((await mute("PUT", phone.token)).status, 200);
+  vi.setSystemTime(fixedNow + 660000);
+  await worker.scheduled({}, env);
+  assert.deepEqual(sent.sort(), [
+    [phone.token, "Halo is offline"],
+    [other.token, "Halo is offline"],
+  ]);
+  sent.length = 0;
+  await beat(fixedNow + 660000);
+  assert.deepEqual(sent, [[other.token, "Halo is back online"]]);
+  await worker.fetch(
+    req(
+      { ...event, environmentId: "air", devices: [phone], occurredAt: fixedNow + 660000 },
+      "Bearer air-secret",
+    ),
+    env,
+  );
+  assert.equal(sent[1][0], phone.token);
+  sent.length = 0;
+  assert.equal((await mute("DELETE", phone.token)).status, 200);
+  vi.setSystemTime(fixedNow + 1320000);
+  await worker.scheduled({}, env);
+  assert.deepEqual(sent, [
+    [phone.token, "Halo is offline"],
+    [other.token, "Halo is offline"],
+  ]);
+});

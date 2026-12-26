@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS status_mutes (
+  target_key TEXT PRIMARY KEY NOT NULL
+);

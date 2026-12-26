@@ -1,13 +1,14 @@
+import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
+import { environmentCatalog } from "../../connection/catalog";
 import { runtime } from "../../lib/runtime";
 import * as MobileStorage from "../../persistence/mobile-storage";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -15,6 +16,7 @@ import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { buildHaloPushRegistration } from "./haloPushRegistration.halo";
+import { syncHaloStatusMute } from "./haloStatusMute.halo";
 
 const registeredEnvironmentTokens = new Set<string>();
 
@@ -37,16 +39,8 @@ function hasAllowedIosNotificationPermission(
  * so the Mac push watcher can deliver alerts to all paired phones.
  */
 export function useHaloPushDeviceSync(): void {
-  const connections = useRemoteConnections();
-  const connectedKey = useMemo(
-    () =>
-      connections.connectedEnvironments
-        .filter((env) => env.isEnabled && env.connectionState === "connected")
-        .map((env) => env.environmentId)
-        .sort()
-        .join(","),
-    [connections.connectedEnvironments],
-  );
+  const { connectedEnvironments: environments } = useRemoteConnections();
+  const network = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const [syncTrigger, setSyncTrigger] = useState<SyncTrigger>({ epoch: 0 });
   const lastObservedTokenRef = useRef<string | null>(null);
 
@@ -79,13 +73,7 @@ export function useHaloPushDeviceSync(): void {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Registers this iPhone's APNs token with connected Halo servers when permissions allow.
   useEffect(() => {
-    if (Platform.OS !== "ios" || !connectedKey) return;
-
-    const connectedIds = connectedKey.split(",") as EnvironmentId[];
-    const eligibleIds = connectedIds.filter((environmentId) =>
-      readEnvironmentScope(environmentId, AuthOrchestrationReadScope),
-    );
-    if (eligibleIds.length === 0) return;
+    if (Platform.OS !== "ios" || environments.length === 0 || network === "offline") return;
 
     let cancelled = false;
 
@@ -112,6 +100,17 @@ export function useHaloPushDeviceSync(): void {
       if (cancelled || !rawToken) return;
 
       const normalizedToken = rawToken.toLowerCase();
+      for (const { environmentId, isEnabled } of environments) {
+        void syncHaloStatusMute(environmentId, normalizedToken, isEnabled);
+      }
+      const eligibleIds = environments
+        .filter(
+          ({ environmentId, isEnabled, connectionState }) =>
+            isEnabled &&
+            connectionState === "connected" &&
+            readEnvironmentScope(environmentId, AuthOrchestrationReadScope),
+        )
+        .map(({ environmentId }) => environmentId);
       const pendingIds = eligibleIds.filter(
         (environmentId) => !registeredEnvironmentTokens.has(`${environmentId}:${normalizedToken}`),
       );
@@ -157,5 +156,5 @@ export function useHaloPushDeviceSync(): void {
     return () => {
       cancelled = true;
     };
-  }, [connectedKey, syncTrigger]);
+  }, [environments, network, syncTrigger]);
 }
