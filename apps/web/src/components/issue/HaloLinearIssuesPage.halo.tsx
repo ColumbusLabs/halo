@@ -363,11 +363,10 @@ function HaloLinearSession({
     proxyStatus === null &&
     connectionsQuery.isPending;
 
-  const resetConnection = (connected: boolean) => {
+  const resetConnection = () => {
     statusRequest.current++;
     api?.clearCache?.();
-    setProxyStatus(connected);
-    connectionsQuery.refresh();
+    setProxyStatus(false);
   };
 
   const handleConnect = async (token: string): Promise<string | null> => {
@@ -377,7 +376,10 @@ function HaloLinearSession({
       input: { tracker: LINEAR_KIND, token },
     });
     if (result._tag === "Success") {
-      resetConnection(true);
+      // The command refreshes connections. Mounting before it returns the account would
+      // load the default account first, then repeat both queries for the selected account.
+      api?.clearCache?.();
+      if (linearConnected) setProxyStatus(null);
       return null;
     }
     const failure = squashAtomCommandFailure(result);
@@ -398,7 +400,7 @@ function HaloLinearSession({
     setDisconnecting(false);
     setDisconnectOpen(false);
     if (result._tag === "Success") {
-      resetConnection(false);
+      resetConnection();
       return;
     }
     const failure = squashAtomCommandFailure(result);
@@ -439,7 +441,10 @@ function HaloLinearSession({
               environmentId={environmentId}
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
-              onDisconnectedByServer={() => resetConnection(false)}
+              onDisconnectedByServer={() => {
+                resetConnection();
+                connectionsQuery.refresh();
+              }}
             />
           ) : (
             <HaloLinearConnectCard
