@@ -104,13 +104,16 @@ it("shows moving dots on the thinking row while the model works", async () => {
   const dotElements = [...dots.querySelectorAll<HTMLElement>("[data-halo-dot]")];
   expect(dotElements).toHaveLength(4);
   expect(screen.brain()).toBeNull();
-  // The dots run only on screen in a focused window, and a test frame may not hold focus.
-  window.dispatchEvent(new Event("focus"));
   await vi.waitFor(() => {
     const style = getComputedStyle(dotElements[0]!);
     expect(style.animationName).toBe("halo-working-dot-0");
     expect(style.animationPlayState).toBe("running");
   });
+
+  window.dispatchEvent(new Event("blur"));
+  const blurredStyle = getComputedStyle(dotElements[0]!);
+  expect(blurredStyle.animationName).toBe("halo-working-dot-0");
+  expect(blurredStyle.animationPlayState).toBe("running");
 });
 
 it("moves the dots while a thought is streaming and shows an ellipsis once it is done", async () => {

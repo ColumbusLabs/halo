@@ -16,13 +16,19 @@ function createPopoutIframe() {
 }
 
 describe("observeVisibleAnimation popout owner document tracking", () => {
-  it("tracks focus and visibility per owner document so main window blur does not pause popouts", async () => {
+  it("keeps visible windows running without focus or after blur while tracking visibility per owner document", async () => {
+    const mainHasFocusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    onTestFinished(() => mainHasFocusSpy.mockRestore());
+
     const mainEl = document.createElement("div");
     mainEl.style.cssText = "width: 24px; height: 24px;";
     document.body.append(mainEl);
     onTestFinished(() => mainEl.remove());
 
     const { doc: popoutDoc, win: popoutWin } = createPopoutIframe();
+    const popoutHasFocusSpy = vi.spyOn(popoutDoc, "hasFocus").mockReturnValue(false);
+    onTestFinished(() => popoutHasFocusSpy.mockRestore());
+
     const popoutEl = popoutDoc.createElement("div");
     popoutEl.style.cssText = "width: 24px; height: 24px;";
     popoutDoc.body.append(popoutEl);
@@ -32,32 +38,45 @@ describe("observeVisibleAnimation popout owner document tracking", () => {
     onTestFinished(() => stopMain?.());
     onTestFinished(() => stopPopout?.());
 
-    // Focus both windows so intersecting elements begin running.
-    window.dispatchEvent(new Event("focus"));
-    popoutWin.dispatchEvent(new Event("focus"));
-
+    // Intersecting elements in visible windows run immediately even when neither document has focus.
     await vi.waitFor(() => {
       expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
       expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
     });
 
-    // Blurring the main window must pause only the main window element, keeping the popout running.
+    // Blurring either window keeps animations running while the windows remain visible.
     window.dispatchEvent(new Event("blur"));
+    expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
+    expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
+
+    popoutWin.dispatchEvent(new Event("blur"));
+    expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
+    expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
+
+    // Hiding the main document pauses only the main element, and showing it resumes without focus.
+    const originalMainVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+    onTestFinished(() => {
+      if (originalMainVisibility) {
+        Object.defineProperty(document, "visibilityState", originalMainVisibility);
+      } else {
+        delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState;
+      }
+    });
+    let mainVisibility: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => mainVisibility,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
     expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("paused");
     expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
 
-    // Blurring the popout pauses only the popout; re-focusing resumes it.
-    window.dispatchEvent(new Event("focus"));
+    mainVisibility = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
     expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
-
-    popoutWin.dispatchEvent(new Event("blur"));
-    expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("paused");
-    expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
-
-    popoutWin.dispatchEvent(new Event("focus"));
     expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
 
-    // Hiding the popout document pauses only the popout element, and showing it resumes it.
+    // Hiding the popout document pauses only the popout element, and showing it resumes without focus.
     let popoutVisibility: DocumentVisibilityState = "hidden";
     Object.defineProperty(popoutDoc, "visibilityState", {
       configurable: true,
@@ -70,5 +89,6 @@ describe("observeVisibleAnimation popout owner document tracking", () => {
     popoutVisibility = "visible";
     popoutDoc.dispatchEvent(new Event("visibilitychange"));
     expect(popoutEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
+    expect(mainEl.style.getPropertyValue("--visible-animation-state")).toBe("running");
   });
 });

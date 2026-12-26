@@ -65,7 +65,6 @@ import {
   loadPersistedHaloWindowTheme,
   resolveHaloWindowBackgroundColor,
 } from "./haloWindowTheme.halo.ts";
-import { HALO_WINDOW_FOCUS_CHANGE_CHANNEL } from "../ipc/methods/haloMacNotifications.halo.ts";
 import { renderHtml } from "../DesktopHtml.ts";
 import connectingTemplate from "./connecting.html?raw";
 
@@ -1123,15 +1122,6 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    const sendWindowFocusState = (focused: boolean) => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(HALO_WINDOW_FOCUS_CHANGE_CHANNEL, focused);
-      }
-    };
-    window.on("focus", () => sendWindowFocusState(true));
-    window.on("blur", () => sendWindowFocusState(false));
-    window.on("hide", () => sendWindowFocusState(false));
-    window.on("minimize", () => sendWindowFocusState(false));
     const shouldHideOnClose = Effect.gen(function* () {
       if (yield* Ref.get(desktopState.quitting)) return false;
       return yield* Ref.get(desktopState.closeToTray);

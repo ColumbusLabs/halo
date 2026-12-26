@@ -1,36 +1,24 @@
+import { isDocumentVisible, subscribeDocumentVisibility } from "./windowVisibility.halo";
+
 interface ObservedAnimation {
   element: HTMLElement | SVGElement;
   intersecting: boolean;
 }
 
-interface HaloFocusBridge {
-  readonly onWindowFocusChange?: (listener: (focused: boolean) => void) => () => void;
-}
-
 interface DocumentAnimationObserver {
-  readonly doc: Document;
-  readonly view: Window | null;
   readonly animations: Map<Element, ObservedAnimation>;
   readonly observer: IntersectionObserver;
-  readonly reducedMotion: MediaQueryList | null;
-  windowFocused: boolean;
-  readonly updateAnimation: (animation: ObservedAnimation) => void;
   readonly dispose: () => void;
 }
 
 const documentObservers = new Map<Document, DocumentAnimationObserver>();
-
-function readInitialWindowFocused(doc: Document): boolean {
-  if (typeof doc.hasFocus !== "function") return true;
-  return doc.hasFocus();
-}
 
 function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver | null {
   const existing = documentObservers.get(doc);
   if (existing) return existing;
 
   const view =
-    doc.defaultView ?? (typeof window !== "undefined" && doc === document ? window : null);
+    doc.defaultView ?? (typeof window !== "undefined" && doc === window.document ? window : null);
   const IntersectionObserverCtor =
     view?.IntersectionObserver ??
     (typeof IntersectionObserver !== "undefined" ? IntersectionObserver : undefined);
@@ -42,14 +30,8 @@ function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver |
       ? view.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
-  let windowFocused = readInitialWindowFocused(doc);
-
   const updateAnimation = (animation: ObservedAnimation) => {
-    const running =
-      animation.intersecting &&
-      doc.visibilityState === "visible" &&
-      windowFocused &&
-      !reducedMotion?.matches;
+    const running = animation.intersecting && isDocumentVisible(doc) && !reducedMotion?.matches;
     animation.element.style.setProperty(
       "--visible-animation-state",
       running ? "running" : "paused",
@@ -64,23 +46,6 @@ function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver |
     for (const animation of animations.values()) updateAnimation(animation);
   };
 
-  const handleVisibilityChange = () => {
-    if (doc.visibilityState === "visible" && typeof doc.hasFocus === "function" && doc.hasFocus()) {
-      windowFocused = true;
-    }
-    updateAnimations();
-  };
-
-  const handleWindowFocus = () => {
-    windowFocused = true;
-    updateAnimations();
-  };
-
-  const handleWindowBlur = () => {
-    windowFocused = false;
-    updateAnimations();
-  };
-
   const observer = new IntersectionObserverCtor((entries, source) => {
     if (source !== observer) return;
     for (const entry of entries) {
@@ -92,37 +57,15 @@ function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver |
   });
 
   reducedMotion?.addEventListener("change", updateAnimations);
-  doc.addEventListener("visibilitychange", handleVisibilityChange);
-  view?.addEventListener("focus", handleWindowFocus);
-  view?.addEventListener("blur", handleWindowBlur);
-  const haloBridge = (view as (Window & { haloDesktopBridge?: HaloFocusBridge }) | null)
-    ?.haloDesktopBridge;
-  const unsubscribeDesktopFocus =
-    haloBridge?.onWindowFocusChange?.((focused) => {
-      windowFocused = focused;
-      updateAnimations();
-    }) ?? null;
+  const unsubscribeVisibility = subscribeDocumentVisibility(doc, updateAnimations);
 
   const state: DocumentAnimationObserver = {
-    doc,
-    view,
     animations,
     observer,
-    reducedMotion,
-    get windowFocused() {
-      return windowFocused;
-    },
-    set windowFocused(value: boolean) {
-      windowFocused = value;
-    },
-    updateAnimation,
     dispose() {
       observer.disconnect();
       reducedMotion?.removeEventListener("change", updateAnimations);
-      doc.removeEventListener("visibilitychange", handleVisibilityChange);
-      view?.removeEventListener("focus", handleWindowFocus);
-      view?.removeEventListener("blur", handleWindowBlur);
-      unsubscribeDesktopFocus?.();
+      unsubscribeVisibility();
       documentObservers.delete(doc);
     },
   };

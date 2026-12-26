@@ -299,7 +299,6 @@ it("exposes Mac notification bridge methods in preload only on Darwin", async ()
     expect(typeof darwinBridge?.closeMacNotification).toBe("function");
     expect(typeof darwinBridge?.onMacNotificationEvent).toBe("function");
     expect(typeof darwinBridge?.setWindowTheme).toBe("function");
-    expect(typeof darwinBridge?.onWindowFocusChange).toBe("function");
 
     for (const platform of ["win32", "linux"] as const) {
       const nonDarwinBridge = await loadPreloadFor(platform);
@@ -307,7 +306,6 @@ it("exposes Mac notification bridge methods in preload only on Darwin", async ()
       expect(nonDarwinBridge?.closeMacNotification).toBeUndefined();
       expect(nonDarwinBridge?.onMacNotificationEvent).toBeUndefined();
       expect(typeof nonDarwinBridge?.setWindowTheme).toBe("function");
-      expect(typeof nonDarwinBridge?.onWindowFocusChange).toBe("function");
     }
   } finally {
     if (originalPlatform) Object.defineProperty(process, "platform", originalPlatform);

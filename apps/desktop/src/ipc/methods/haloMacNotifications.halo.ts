@@ -11,7 +11,6 @@ import * as DesktopIpc from "../DesktopIpc.ts";
 const HALO_MAC_NOTIFICATION_SHOW_CHANNEL = "desktop:halo-mac-notification-show";
 const HALO_MAC_NOTIFICATION_CLOSE_CHANNEL = "desktop:halo-mac-notification-close";
 const HALO_MAC_NOTIFICATION_EVENT_CHANNEL = "desktop:halo-mac-notification-event";
-export const HALO_WINDOW_FOCUS_CHANGE_CHANNEL = "desktop:halo-window-focus-change";
 
 const ShowMacNotificationPayload = Schema.Struct({
   tag: Schema.String,

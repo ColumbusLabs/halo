@@ -663,14 +663,4 @@ contextBridge.exposeInMainWorld("haloDesktopBridge", {
         },
       }
     : {}),
-  onWindowFocusChange: (listener: (focused: boolean) => void) => {
-    const wrappedListener = (_event: Electron.IpcRendererEvent, focused: unknown) => {
-      if (typeof focused !== "boolean") return;
-      listener(focused);
-    };
-    ipcRenderer.on("desktop:halo-window-focus-change", wrappedListener);
-    return () => {
-      ipcRenderer.removeListener("desktop:halo-window-focus-change", wrappedListener);
-    };
-  },
 });
