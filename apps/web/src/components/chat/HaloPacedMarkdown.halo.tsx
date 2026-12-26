@@ -3,8 +3,8 @@ import {
   use,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   type ComponentProps,
@@ -266,10 +266,12 @@ export function HaloPacedMarkdown({
   const [entry, setEntry] = useState<{
     readonly key: string;
     readonly visitId: number | undefined;
+    readonly reduceMotion: boolean;
     readonly state: RevealState;
   }>(() => ({
     key: revealKey,
     visitId: revealVisitId,
+    reduceMotion: prefersReducedMotion,
     state: initialRevealState({
       revealKey,
       revealVisitId,
@@ -280,12 +282,11 @@ export function HaloPacedMarkdown({
     }),
   }));
 
-  // Only reset synchronously during render when the virtualized row switches to another message
-  // or thread visit. Incoming streaming chunks reconcile lazily on the 30Hz rAF tick so each
-  // chunk renders once instead of triggering a discarded synchronous double-render.
+  // Appends can wait for the next tick. Rewrites (including resolved link labels) can move
+  // the cursor, so reconcile before slicing. Reduced motion needs no cursor until it turns off.
   let activeState = entry.state;
   if (entry.key !== revealKey || entry.visitId !== revealVisitId) {
-    const nextState = initialRevealState({
+    activeState = initialRevealState({
       revealKey,
       revealVisitId,
       text,
@@ -293,51 +294,27 @@ export function HaloPacedMarkdown({
       animateInitial,
       reduceMotion: prefersReducedMotion,
     });
-    activeState = nextState;
-    setEntry({ key: revealKey, visitId: revealVisitId, state: nextState });
+    setEntry({
+      key: revealKey,
+      visitId: revealVisitId,
+      reduceMotion: prefersReducedMotion,
+      state: activeState,
+    });
+  } else if (
+    entry.reduceMotion !== prefersReducedMotion ||
+    (!prefersReducedMotion && text !== entry.state.target && !text.startsWith(entry.state.target))
+  ) {
+    activeState = syncRevealTarget(entry.state, {
+      target: text,
+      streaming,
+      reduceMotion: entry.reduceMotion || prefersReducedMotion,
+    });
+    setEntry({ ...entry, reduceMotion: prefersReducedMotion, state: activeState });
   }
 
-  const revealedOffset = prefersReducedMotion
-    ? text.length
-    : Math.min(activeState.revealedOffset, text.length);
-  const isRevealing = !prefersReducedMotion && revealedOffset < text.length;
+  const revealedOffset = prefersReducedMotion ? text.length : activeState.revealedOffset;
+  const isRevealing = revealedOffset < text.length;
   const isActive = !prefersReducedMotion && (streaming || isRevealing);
-
-  const latestInputRef = useRef({
-    text,
-    streaming,
-    reduceMotion: prefersReducedMotion,
-    revealedOffset,
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps latest props visible to the 30Hz rAF tick without re-running effects per chunk
-  useLayoutEffect(() => {
-    latestInputRef.current = {
-      text,
-      streaming,
-      reduceMotion: prefersReducedMotion,
-      revealedOffset,
-    };
-  }, [text, streaming, prefersReducedMotion, revealedOffset]);
-
-  // If reduced motion is turned on or text shrinks below the reveal cursor, catch up stored
-  // state outside render so toggling reduced motion off later never replays already-shown text.
-  const needsImmediateStateSync =
-    (prefersReducedMotion && activeState.revealedOffset < text.length) ||
-    activeState.revealedOffset > text.length;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reconciles reveal state on rare reduced-motion toggle or text truncation
-  useEffect(() => {
-    if (!needsImmediateStateSync) return;
-    setEntry((current) => {
-      if (current.key !== revealKey || current.visitId !== revealVisitId) return current;
-      const latest = latestInputRef.current;
-      const next = syncRevealTarget(current.state, {
-        target: latest.text,
-        streaming: latest.streaming,
-        reduceMotion: latest.reduceMotion,
-      });
-      return next === current.state ? current : { ...current, state: next };
-    });
-  }, [needsImmediateStateSync, revealKey, revealVisitId]);
 
   // Register synchronously before paint so reply actions stay hidden and feed glide arms on frame 1.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers active reveal leaf in per-feed store
@@ -346,27 +323,31 @@ export function HaloPacedMarkdown({
     return revealActivity.start(revealKey);
   }, [isActive, revealActivity, revealKey]);
 
-  // Persist progress on stream/reveal lifecycle transitions and unmount (plus directly inside the
-  // 30Hz tick) so virtualized row remounts resume without tearing down an effect every 33ms.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists reveal cursor in LRU cache for row recycling
-  useEffect(() => {
-    if (prefersReducedMotion) return;
-    const persistCurrent = (activeStreaming: boolean, activeRevealing: boolean) => {
-      const latest = latestInputRef.current;
-      if (activeStreaming || activeRevealing || haloRevealProgressCache.has(revealKey)) {
-        haloRevealProgressCache.set(revealKey, {
-          revealedOffset: latest.revealedOffset,
-          completed: !latest.streaming && latest.revealedOffset >= latest.text.length,
-          visitId: revealVisitId,
-        });
-      }
-    };
-    persistCurrent(streaming, isRevealing);
-    return () => {
-      const latest = latestInputRef.current;
-      persistCurrent(latest.streaming, latest.revealedOffset < latest.text.length);
-    };
-  }, [isRevealing, prefersReducedMotion, revealKey, revealVisitId, streaming]);
+  // Persist only committed cursors. A recycled row's cleanup would see the next message's props.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists reveal progress for virtualized rows
+  useLayoutEffect(() => {
+    const saved = haloRevealProgressCache.get(revealKey);
+    if (!streaming && !isRevealing && !saved) return;
+    if (
+      saved?.visitId !== undefined &&
+      revealVisitId !== undefined &&
+      saved.visitId > revealVisitId
+    ) {
+      return;
+    }
+    haloRevealProgressCache.set(revealKey, {
+      revealedOffset,
+      completed: !streaming && !isRevealing,
+      visitId: revealVisitId,
+    });
+  }, [isRevealing, revealKey, revealVisitId, revealedOffset, streaming]);
+
+  const advance = useEffectEvent((key: string, visitId: number | undefined, dt: number) => {
+    if (!isRevealing || entry.key !== key || entry.visitId !== visitId) return;
+    const synced = syncRevealTarget(entry.state, { target: text, streaming, reduceMotion: false });
+    const next = advanceRevealState(synced, dt);
+    setEntry((current) => (current === entry ? { ...entry, state: next } : current));
+  });
 
   // 30Hz rAF strictly while text remains unrevealed; reconciles latest streamed target and
   // advances words at reading pace, tearing down immediately when caught up.
@@ -382,29 +363,7 @@ export function HaloPacedMarkdown({
       if (pendingMs >= REVEAL_TICK_MS) {
         const dt = pendingMs;
         pendingMs = 0;
-        setEntry((current) => {
-          if (current.key !== revealKey || current.visitId !== revealVisitId) return current;
-          const latest = latestInputRef.current;
-          const synced =
-            current.state.target === latest.text &&
-            current.state.streaming === latest.streaming &&
-            !latest.reduceMotion
-              ? current.state
-              : syncRevealTarget(current.state, {
-                  target: latest.text,
-                  streaming: latest.streaming,
-                  reduceMotion: latest.reduceMotion,
-                });
-          const next = advanceRevealState(synced, dt);
-          if (!latest.reduceMotion) {
-            haloRevealProgressCache.set(revealKey, {
-              revealedOffset: next.revealedOffset,
-              completed: !latest.streaming && next.revealedOffset >= next.target.length,
-              visitId: revealVisitId,
-            });
-          }
-          return next === current.state ? current : { ...current, state: next };
-        });
+        advance(revealKey, revealVisitId, dt);
       }
       rafId = requestAnimationFrame(tick);
     };

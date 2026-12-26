@@ -207,6 +207,7 @@ describe("HaloPacedMarkdown visit baselines, virtualization, and per-feed scopin
       visitId: visit1,
     });
 
+    using _frame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
     // Remounting during the SAME visit resumes from offset 19 (paces the rest, does not snap to end).
     await using sameVisit = await render(
       <HaloTimelineRevealContext value={{ visitId: visit1, baseline }}>
@@ -223,6 +224,32 @@ describe("HaloPacedMarkdown visit baselines, virtualization, and per-feed scopin
 
     expect(sameVisit.container.textContent).toContain("First second third");
     expect(sameVisit.container.textContent).not.toContain("seventeenth");
+
+    // A resolved link before the cursor must stay whole even before the next reveal frame.
+    const linked = text.replace("second", "[resolved title](https://example.com)");
+    await sameVisit.rerender(
+      <HaloTimelineRevealContext value={{ visitId: visit1, baseline }}>
+        <HaloPacedMarkdown revealKey={revealKey} cwd={undefined} text={linked} isStreaming />
+      </HaloTimelineRevealContext>,
+    );
+    expect(sameVisit.container.textContent).toContain("third");
+    expect(sameVisit.container.textContent).not.toContain("fourth");
+
+    await sameVisit.rerender(
+      <HaloTimelineRevealContext value={{ visitId: visit1, baseline }}>
+        <HaloPacedMarkdown
+          revealKey={`${revealKey}-other`}
+          cwd={undefined}
+          text="New"
+          isStreaming
+        />
+      </HaloTimelineRevealContext>,
+    );
+    expect(haloRevealProgressCache.get(revealKey)).toEqual({
+      revealedOffset: linked.indexOf("fourth"),
+      completed: false,
+      visitId: visit1,
+    });
 
     // Mounting in a NEW visit ignores visit1's stale cursor and shows all already-loaded text immediately.
     await using nextVisit = await render(

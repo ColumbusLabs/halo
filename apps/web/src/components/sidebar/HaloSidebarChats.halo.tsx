@@ -87,14 +87,18 @@ function sameArrayElements<T>(left: ReadonlyArray<T>, right: ReadonlyArray<T>): 
   return true;
 }
 
-/** Keeps the prior array reference when upstream Sidebar constructs a fresh wrapper with identical items. */
-function useStableArray<T>(items: ReadonlyArray<T>): ReadonlyArray<T> {
-  const [stable, setStable] = useState(items);
-  if (!sameArrayElements(stable, items)) {
-    setStable(items);
+function createArraySelector<T>() {
+  let previous: ReadonlyArray<T> | undefined;
+  return (items: ReadonlyArray<T>) => {
+    if (previous !== undefined && sameArrayElements(previous, items)) return previous;
+    previous = items;
     return items;
-  }
-  return stable;
+  };
+}
+
+function useStableArray<T>(items: ReadonlyArray<T>): ReadonlyArray<T> {
+  const [select] = useState(createArraySelector<T>);
+  return select(items);
 }
 
 const CALENDAR_LABEL_FORMATTERS = new Map<string, Intl.DateTimeFormat>();

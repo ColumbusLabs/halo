@@ -6,8 +6,8 @@ import {
   resolveThreadListStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
+import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import {
-  isListedThreadLineage,
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
@@ -115,34 +115,25 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
   return children;
 }
 
-/** O(depth) equivalent of `resolveListedAncestorThreadRef` using an already-built `shellsByKey` map. */
-function resolveListedAncestorFromMap(
+// Restrict the shared resolver's linear searches to reachable shells. Follow both kinds of
+// parent reference here so only client-runtime decides which one counts for listing.
+function ancestorCandidates(
   ref: ScopedThreadRef,
   shellsByKey: ReadonlyMap<string, EnvironmentThreadShell>,
-): ScopedThreadRef {
-  const visited = new Set<string>();
-  let current = ref;
-  let currentKey = keyOf(current.environmentId, current.threadId);
-  let thread = shellsByKey.get(currentKey);
-  while (thread !== undefined) {
-    let parent: ScopedThreadRef;
-    if (!isListedThreadLineage(thread.lineage)) {
-      if (thread.lineage.parentThreadId === null) return ref;
-      parent = scopeThreadRef(thread.environmentId, thread.lineage.parentThreadId);
-    } else if (thread.delegatedFrom != null) {
-      parent = scopeThreadRef(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId);
-      const parentThread = shellsByKey.get(keyOf(parent.environmentId, parent.threadId));
-      if (parentThread?.archivedAt !== null) return current;
-    } else {
-      return current;
+) {
+  const candidates = new Set<EnvironmentThreadShell>();
+  const add = (target: ScopedThreadRef) => {
+    const shell = shellsByKey.get(scopedThreadKey(target));
+    if (shell !== undefined) candidates.add(shell);
+  };
+  add(ref);
+  for (const shell of candidates) {
+    if (shell.lineage.parentThreadId !== null) {
+      add(scopeThreadRef(shell.environmentId, shell.lineage.parentThreadId));
     }
-    if (visited.has(currentKey)) return ref;
-    visited.add(currentKey);
-    current = parent;
-    currentKey = keyOf(current.environmentId, current.threadId);
-    thread = shellsByKey.get(currentKey);
+    if (shell.delegatedFrom != null) add(shell.delegatedFrom);
   }
-  return ref;
+  return [...candidates];
 }
 
 function chatsNeedingAgentDetailFromChildren(
@@ -235,12 +226,11 @@ function buildAgentRowsByParent(
     const title = shell?.title ?? child.title;
     if (title === undefined) continue;
     // An agent without a shell yet sits under its chat's listed row.
-    const parent = resolveListedAncestorFromMap(
+    const ref =
       shell === undefined
         ? scopeThreadRef(child.parentEnvironmentId, child.parentThreadId)
-        : scopeThreadRef(child.environmentId, child.threadId),
-      shellsByKey,
-    );
+        : scopeThreadRef(child.environmentId, child.threadId);
+    const parent = resolveListedAncestorThreadRef(ref, ancestorCandidates(ref, shellsByKey));
     // A broken chain resolves to the agent itself, which no row matches.
     const parentKey = keyOf(parent.environmentId, parent.threadId);
     if (parentKey === childKey) continue;
