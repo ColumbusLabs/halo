@@ -498,6 +498,9 @@ function HaloLinearSession({
               environmentId={environmentId}
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
+              onProxyReady={() => {
+                retriedProxyDisconnect.current = false;
+              }}
               onDisconnectedByServer={handleProxyDisconnect}
             />
           ) : (
@@ -722,12 +725,14 @@ export function HaloLinearConnectedList({
   connectionsData,
   onRequestDisconnect,
   onDisconnectedByServer,
+  onProxyReady,
 }: {
   readonly api: LinearClient;
   readonly environmentId: EnvironmentId;
   readonly connectionsData: IssueTrackerConnectionList | null;
   readonly onRequestDisconnect: () => void;
   readonly onDisconnectedByServer: () => void;
+  readonly onProxyReady?: () => void;
 }) {
   const gt = useGT();
   const describe = useHaloLinearError();
@@ -757,6 +762,12 @@ export function HaloLinearConnectedList({
   const loadedPagesRef = useRef(1);
   const filterKey = JSON.stringify([environmentId, filters, query]);
   const [loadedKey, setLoadedKey] = useState("");
+
+  const ready = workspace !== null && loadedKey !== "";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Re-arm connection recovery only after both proxy reads succeed, so a persistent 404 on either cannot loop.
+  useEffect(() => {
+    if (ready) onProxyReady?.();
+  }, [ready, onProxyReady]);
 
   const envProjects = projects.filter((project) => project.environmentId === environmentId);
   const allProjects = envProjects.length > 0 ? envProjects : projects;

@@ -361,7 +361,7 @@ describe("Linear account discovery", () => {
     await publish(connections(CONNECTED, 3));
     await expect.element(token).toBeVisible();
     expect(list).toHaveBeenCalledTimes(5);
-    expect(refresh.mock.calls.filter(([atom]) => atom === query)).toHaveLength(1);
+    expect(refresh.mock.calls.filter(([atom]) => atom === query)).toHaveLength(2);
   });
 
   it("stays busy until the connect command's list refresh settles and supports retry", async () => {
