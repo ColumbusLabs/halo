@@ -140,7 +140,7 @@ On web and desktop, subagents, side chats, and [threads on linked machines](./re
 
 ## Pop a thread out into its own window (beta)
 
-In the desktop app, drag a single thread from the sidebar or search results past any edge of the main window and release it. The thread opens in its own window on the screen where you drop it. Drag back inside before releasing to keep it in the main window.
+In the desktop app, drag a chat, an indented task, or a search result past any edge of the main window and release it. The thread opens in its own window on the screen where you drop it. Drag back inside before releasing to keep it in the main window.
 
 You can also choose **Pop out into window** from the thread's title menu, its right-click menu in the sidebar, or the command palette. For a keyboard shortcut, bind a key to `thread.popout`.
 

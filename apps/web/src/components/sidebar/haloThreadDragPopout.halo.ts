@@ -2,7 +2,6 @@ import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { M } from "gt-react";
 
 import { getClientSettings } from "../../hooks/useSettings";
-import { readThreadShell } from "../../state/entities";
 import { popOutThread } from "../../threadPopoutActions";
 import { threadPopoutsSupported } from "../../threadPopoutStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -18,8 +17,8 @@ function draggedThread(key: string | null) {
   ) {
     return null;
   }
-  const ref = parseScopedThreadKey(key);
-  return ref && readThreadShell(ref) ? ref : null;
+  // Search results and running agents can precede their shell. The pop-out loads their detail.
+  return parseScopedThreadKey(key);
 }
 
 export function captureHaloThreadDrag(key: string, doc: Document, pointerId: number) {

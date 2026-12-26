@@ -10,12 +10,15 @@ import {
 import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { useDraggable } from "@dnd-kit/core";
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useLocale, plural, part } from "gt-react";
 import { BellIcon, ChevronDownIcon, ListFilterIcon, FolderIcon, HistoryIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
+import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
@@ -491,6 +494,11 @@ function AgentRow(props: {
 }) {
   const gt = useGT();
   const { agent, parentKey, parentTitle, indented, last } = props.row;
+  const popoutsEnabled = useClientSettings((settings) => settings.threadPopoutWindowsEnabled);
+  const { setNodeRef, listeners } = useDraggable({
+    id: agent.key,
+    disabled: !threadPopoutsSupported || !popoutsEnabled,
+  });
   const busy = BUSY_STATUSES.has(agent.status);
   const statusText =
     agent.status === "approval"
@@ -504,6 +512,8 @@ function AgentRow(props: {
     <li className="list-none" data-thread-selection-safe data-testid="halo-sidebar-agent">
       <button
         type="button"
+        ref={setNodeRef}
+        {...listeners}
         data-sidebar-row={`agent:${agent.key}`}
         data-sidebar-parent={parentKey}
         aria-current={props.isActive ? "page" : undefined}
