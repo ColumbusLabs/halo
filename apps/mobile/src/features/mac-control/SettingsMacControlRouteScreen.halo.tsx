@@ -6,7 +6,7 @@ import type {
 } from "@t3tools/contracts/haloMacAgent.halo";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -17,12 +17,15 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { cn } from "../../lib/cn";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { SettingsSelectRow } from "../settings/components/SettingsSelectRow";
 import { MacBackgroundServicesSection } from "./MacBackgroundServicesSection.halo";
 import { formatUptime, parseMacAgentPairingInput } from "./macAgentApi.halo";
+import type { SavedMacAgentCredentials } from "./macAgentStorage.halo";
 import {
   useMacControl,
   type MacConnectionSource,
@@ -130,19 +133,226 @@ function connectionDotState(source: MacConnectionSource) {
   }
 }
 
-export function SettingsMacControlRouteScreen() {
-  const gt = useGT();
-  const insets = useSafeAreaInsets();
-  const mac = useMacControl();
+type PairingFormMode = "closed" | "edit" | "add";
 
-  const [pairingExpanded, setPairingExpanded] = useState(false);
+function MacPairingSection(props: {
+  readonly credentials: SavedMacAgentCredentials | null;
+  readonly credentialsLoaded: boolean;
+  readonly haloConnected: boolean;
+  readonly suggestedTailscaleUrl: string | null;
+  readonly savePairing: (
+    next: SavedMacAgentCredentials,
+  ) => Promise<{ readonly ok: boolean; readonly error?: string }>;
+  readonly forgetPairing: () => Promise<void>;
+}) {
+  const gt = useGT();
+  const [pairingMode, setPairingMode] = useState<PairingFormMode>("closed");
   const [urlOrJson, setUrlOrJson] = useState("");
   const [tokenInput, setTokenInput] = useState("");
   const [pairingBusy, setPairingBusy] = useState(false);
   const [pairingError, setPairingError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Guards async pairing submission state updates after target switch or unmount.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const isAddingAnother = pairingMode === "add";
   const showPairingForm =
-    pairingExpanded || (!mac.credentials && !mac.haloConnected && mac.credentialsLoaded);
+    pairingMode !== "closed" ||
+    (!props.credentials && !props.haloConnected && props.credentialsLoaded);
+
+  const toggleEditForm = () => {
+    setPairingError(null);
+    if (pairingMode === "edit") {
+      setPairingMode("closed");
+      return;
+    }
+    setUrlOrJson(props.credentials?.baseUrl ?? props.suggestedTailscaleUrl ?? "");
+    setTokenInput("");
+    setPairingMode("edit");
+  };
+
+  const toggleAddForm = () => {
+    setPairingError(null);
+    if (pairingMode === "add") {
+      setPairingMode("closed");
+      return;
+    }
+    setUrlOrJson("");
+    setTokenInput("");
+    setPairingMode("add");
+  };
+
+  const submitPairing = async () => {
+    const fallbackUrl = isAddingAnother ? "" : (props.suggestedTailscaleUrl ?? "");
+    const parsed = parseMacAgentPairingInput(urlOrJson || fallbackUrl, tokenInput);
+    if (!parsed) {
+      setPairingError(
+        gt`Enter your Mac’s Tailscale URL and token (or paste the Pair JSON printed on your Mac).`,
+      );
+      return;
+    }
+    setPairingBusy(true);
+    setPairingError(null);
+    const result = await props.savePairing(parsed);
+    if (!mountedRef.current) return;
+    setPairingBusy(false);
+    if (result.ok) {
+      setUrlOrJson("");
+      setTokenInput("");
+      setPairingMode("closed");
+    } else {
+      setPairingError(result.error ?? gt`Could not connect to Mac agent.`);
+    }
+  };
+
+  const confirmForget = () => {
+    Dialog.confirm({
+      title: gt`Remove Tailscale Mac agent?`,
+      message: gt`Removes the saved Mac agent URL and token from this device’s Keychain.`,
+      confirmText: gt`Remove`,
+      destructive: true,
+      onConfirm: () => {
+        void props.forgetPairing();
+      },
+    });
+  };
+
+  return (
+    <SettingsSection
+      title={gt`Tailscale background agent`}
+      footer={gt`Install on your Mac with “vp run halo:mac-agent:install” so this screen works over Tailscale even when Halo is closed.`}
+    >
+      <View className="gap-3 px-4 py-3.5">
+        {props.credentials ? (
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 flex-1">
+              <Text textRole="footnote" className="text-foreground-muted">
+                {gt`Paired endpoint`}
+              </Text>
+              <Text className="text-sm text-foreground" numberOfLines={1}>
+                {props.credentials.baseUrl}
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-3">
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={toggleAddForm}
+                className="active:opacity-70"
+              >
+                <Text textRole="footnote" className="font-t3-medium text-primary-text">
+                  {pairingMode === "add" ? gt`Done` : gt`Add Mac`}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={toggleEditForm}
+                className="active:opacity-70"
+              >
+                <Text textRole="footnote" className="font-t3-medium text-primary-text">
+                  {pairingMode === "edit" ? gt`Done` : gt`Edit`}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View className="flex-row items-center justify-between gap-3">
+            <Text textRole="footnote" className="flex-1 text-foreground-muted">
+              {props.haloConnected
+                ? gt`Auto-pairs once the Mac agent is installed on your Mac.`
+                : gt`Pair directly with your Mac’s Tailscale agent to check CPU/RAM and open Halo while it’s closed.`}
+            </Text>
+            {!showPairingForm ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={toggleEditForm}
+                className="active:opacity-70"
+              >
+                <Text textRole="footnote" className="font-t3-medium text-primary-text">
+                  {gt`Pair`}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+
+        {showPairingForm ? (
+          <View className="gap-3 border-t border-border-subtle pt-3">
+            <TextInput
+              value={urlOrJson}
+              onChangeText={setUrlOrJson}
+              autoCorrect={false}
+              autoCapitalize="none"
+              autoComplete="off"
+              textContentType="none"
+              editable={!pairingBusy}
+              accessibilityLabel={gt`Tailscale URL or Pair JSON`}
+              placeholder={
+                isAddingAnother
+                  ? "https://your-mac.ts.net/_halo-mac"
+                  : (props.suggestedTailscaleUrl ?? "https://your-mac.ts.net/_halo-mac")
+              }
+              placeholderTextColorClassName="accent-foreground-muted"
+              className="min-h-11 rounded-xl bg-subtle px-3.5 text-sm text-foreground"
+            />
+            {!urlOrJson.trim().startsWith("{") ? (
+              <TextInput
+                value={tokenInput}
+                onChangeText={setTokenInput}
+                autoCorrect={false}
+                autoCapitalize="none"
+                autoComplete="off"
+                textContentType="none"
+                secureTextEntry
+                editable={!pairingBusy}
+                accessibilityLabel={gt`Agent token`}
+                placeholder={gt`Agent token (from halo:mac-agent:status --show-token)`}
+                placeholderTextColorClassName="accent-foreground-muted"
+                className="min-h-11 rounded-xl bg-subtle px-3.5 text-sm text-foreground"
+              />
+            ) : null}
+            {pairingError ? (
+              <Text textRole="footnote" className="text-danger-foreground">
+                {pairingError}
+              </Text>
+            ) : null}
+            <View className="flex-row items-center gap-2">
+              <Button
+                size="compact"
+                tone="contrast"
+                label={gt`Test & Save`}
+                loading={pairingBusy}
+                onPress={() => void submitPairing()}
+              />
+              {props.credentials && !isAddingAnother ? (
+                <Button
+                  size="compact"
+                  tone="text"
+                  label={gt`Forget`}
+                  disabled={pairingBusy}
+                  onPress={confirmForget}
+                />
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </SettingsSection>
+  );
+}
+
+export function SettingsMacControlRouteScreen() {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const mac = useMacControl();
 
   const cpuRatio = mac.status?.cpuUtilization ?? null;
   const cpuPctText = cpuRatio === null ? "--" : `${Math.round(cpuRatio * 100)}%`;
@@ -183,51 +393,10 @@ export function SettingsMacControlRouteScreen() {
           ? gt`Tailscale agent unreachable`
           : gt`Not paired`;
 
-  const openPairingEditor = () => {
-    setPairingError(null);
-    if (!urlOrJson && (mac.credentials?.baseUrl || mac.suggestedTailscaleUrl)) {
-      setUrlOrJson(mac.credentials?.baseUrl ?? mac.suggestedTailscaleUrl ?? "");
-    }
-    setPairingExpanded((current) => !current);
-  };
-
-  const submitPairing = async () => {
-    const parsed = parseMacAgentPairingInput(
-      urlOrJson || mac.suggestedTailscaleUrl || "",
-      tokenInput,
-    );
-    if (!parsed) {
-      setPairingError(
-        gt`Enter your Mac’s Tailscale URL and token (or paste the Pair JSON printed on your Mac).`,
-      );
-      return;
-    }
-    setPairingBusy(true);
-    setPairingError(null);
-    const result = await mac.savePairing(parsed);
-    setPairingBusy(false);
-    if (result.ok) {
-      setTokenInput("");
-      setPairingExpanded(false);
-    } else {
-      setPairingError(result.error ?? gt`Could not connect to Mac agent.`);
-    }
-  };
-
-  const confirmForget = () => {
-    Dialog.confirm({
-      title: gt`Remove Tailscale Mac agent?`,
-      message: gt`Removes the saved Mac agent URL and token from this device’s Keychain.`,
-      confirmText: gt`Remove`,
-      destructive: true,
-      onConfirm: () => {
-        void mac.forgetPairing();
-      },
-    });
-  };
-
   const controlsDisabled =
     mac.status === null || (mac.source !== "tailscale-agent" && mac.source !== "halo-server");
+
+  const activeTargetKey = mac.selectedTarget?.key ?? "empty";
 
   return (
     <SettingsScreen
@@ -250,6 +419,39 @@ export function SettingsMacControlRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 24 }}
         refreshControl={<RefreshControl refreshing={mac.refreshing} onRefresh={mac.refresh} />}
       >
+        {/* Mac selector when multiple Macs are paired or connected */}
+        {mac.targets.length > 1 && mac.selectedTarget ? (
+          mac.targets.length <= 3 ? (
+            <SegmentedControl
+              options={mac.targets.map((target) => ({
+                value: target.key,
+                label: target.label,
+                accessibilityLabel: target.label,
+              }))}
+              selected={mac.selectedTarget.key}
+              onSelect={mac.selectTarget}
+              role="tab"
+            />
+          ) : (
+            <SettingsSection>
+              <SettingsSelectRow
+                label={gt`Mac`}
+                value={mac.selectedTarget.label}
+                actions={mac.targets.map((target) => ({
+                  id: target.key,
+                  title: target.label,
+                  state:
+                    target.key === mac.selectedTarget?.key ? ("on" as const) : ("off" as const),
+                }))}
+                onSelect={(id) => {
+                  const match = mac.targets.find((target) => target.key === id);
+                  if (match) mac.selectTarget(match.key);
+                }}
+              />
+            </SettingsSection>
+          )
+        ) : null}
+
         {/* Host connection card */}
         <SettingsSection>
           <View className="gap-2 px-4 py-3.5">
@@ -262,7 +464,10 @@ export function SettingsMacControlRouteScreen() {
                 />
                 <View className="min-w-0 flex-1">
                   <Text className="font-t3-medium text-base text-foreground" numberOfLines={1}>
-                    {mac.status?.hostname ?? mac.credentials?.label ?? gt`Your Mac`}
+                    {mac.status?.hostname ??
+                      mac.selectedTarget?.label ??
+                      mac.credentials?.label ??
+                      gt`Your Mac`}
                   </Text>
                   <View className="mt-0.5 flex-row items-center gap-1.5">
                     <ConnectionStatusDot
@@ -399,113 +604,16 @@ export function SettingsMacControlRouteScreen() {
           <MacBackgroundServicesSection services={mac.status.services} />
         ) : null}
 
-        {/* Tailscale Agent Setup & Offline Pairing */}
-        <SettingsSection
-          title={gt`Tailscale background agent`}
-          footer={gt`Install on your Mac with “vp run halo:mac-agent:install” so this screen works over Tailscale even when Halo is closed.`}
-        >
-          <View className="gap-3 px-4 py-3.5">
-            {mac.credentials ? (
-              <View className="flex-row items-center justify-between gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text textRole="footnote" className="text-foreground-muted">
-                    {gt`Paired endpoint`}
-                  </Text>
-                  <Text className="text-sm text-foreground" numberOfLines={1}>
-                    {mac.credentials.baseUrl}
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={openPairingEditor}
-                  className="active:opacity-70"
-                >
-                  <Text textRole="footnote" className="font-t3-medium text-primary-text">
-                    {pairingExpanded ? gt`Done` : gt`Edit`}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View className="flex-row items-center justify-between gap-3">
-                <Text textRole="footnote" className="flex-1 text-foreground-muted">
-                  {mac.haloConnected
-                    ? gt`Auto-pairs once the Mac agent is installed on your Mac.`
-                    : gt`Pair directly with your Mac’s Tailscale agent to check CPU/RAM and open Halo while it’s closed.`}
-                </Text>
-                {!showPairingForm ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    hitSlop={10}
-                    onPress={openPairingEditor}
-                    className="active:opacity-70"
-                  >
-                    <Text textRole="footnote" className="font-t3-medium text-primary-text">
-                      {gt`Pair`}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            )}
-
-            {showPairingForm ? (
-              <View className="gap-3 border-t border-border-subtle pt-3">
-                <TextInput
-                  value={urlOrJson}
-                  onChangeText={setUrlOrJson}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  textContentType="none"
-                  editable={!pairingBusy}
-                  accessibilityLabel={gt`Tailscale URL or Pair JSON`}
-                  placeholder={mac.suggestedTailscaleUrl ?? "https://your-mac.ts.net/_halo-mac"}
-                  placeholderTextColorClassName="accent-foreground-muted"
-                  className="min-h-11 rounded-xl bg-subtle px-3.5 text-sm text-foreground"
-                />
-                {!urlOrJson.trim().startsWith("{") ? (
-                  <TextInput
-                    value={tokenInput}
-                    onChangeText={setTokenInput}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    textContentType="none"
-                    secureTextEntry
-                    editable={!pairingBusy}
-                    accessibilityLabel={gt`Agent token`}
-                    placeholder={gt`Agent token (from halo:mac-agent:status --show-token)`}
-                    placeholderTextColorClassName="accent-foreground-muted"
-                    className="min-h-11 rounded-xl bg-subtle px-3.5 text-sm text-foreground"
-                  />
-                ) : null}
-                {pairingError ? (
-                  <Text textRole="footnote" className="text-danger-foreground">
-                    {pairingError}
-                  </Text>
-                ) : null}
-                <View className="flex-row items-center gap-2">
-                  <Button
-                    size="compact"
-                    tone="contrast"
-                    label={gt`Test & Save`}
-                    loading={pairingBusy}
-                    onPress={() => void submitPairing()}
-                  />
-                  {mac.credentials ? (
-                    <Button
-                      size="compact"
-                      tone="text"
-                      label={gt`Forget`}
-                      disabled={pairingBusy}
-                      onPress={confirmForget}
-                    />
-                  ) : null}
-                </View>
-              </View>
-            ) : null}
-          </View>
-        </SettingsSection>
+        {/* Tailscale Agent Setup & Offline Pairing (keyed per Mac so forms/errors reset on switch) */}
+        <MacPairingSection
+          key={activeTargetKey}
+          credentials={mac.credentials}
+          credentialsLoaded={mac.credentialsLoaded}
+          haloConnected={mac.haloConnected}
+          suggestedTailscaleUrl={mac.suggestedTailscaleUrl}
+          savePairing={mac.savePairing}
+          forgetPairing={mac.forgetPairing}
+        />
       </ScrollView>
     </SettingsScreen>
   );

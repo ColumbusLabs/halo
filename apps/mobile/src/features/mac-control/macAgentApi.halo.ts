@@ -1,3 +1,8 @@
+import {
+  DEFAULT_MAC_AGENT_MOUNT_PATH,
+  deriveTailscaleMacAgentUrl,
+  normalizeMacAgentBaseUrl,
+} from "@t3tools/client-runtime/halo-mac-control";
 import * as Schema from "effect/Schema";
 import {
   HALO_MAC_APP_IDS,
@@ -10,7 +15,8 @@ import {
 
 import type { SavedMacAgentCredentials } from "./macAgentStorage.halo";
 
-export const DEFAULT_MAC_AGENT_MOUNT_PATH = "/_halo-mac";
+export { DEFAULT_MAC_AGENT_MOUNT_PATH, deriveTailscaleMacAgentUrl, normalizeMacAgentBaseUrl };
+
 const STATUS_TIMEOUT_MS = 4_500;
 const ACTION_TIMEOUT_MS = 12_000;
 
@@ -22,50 +28,6 @@ export class MacAgentRequestError extends Schema.TaggedError<
   message: Schema.String,
   statusCode: Schema.optionalKey(Schema.Number),
 }) {}
-
-function isLoopbackHost(hostname: string): boolean {
-  const clean = hostname.toLowerCase();
-  return clean === "127.0.0.1" || clean === "localhost" || clean === "::1" || clean === "[::1]";
-}
-
-export function normalizeMacAgentBaseUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(withScheme);
-  } catch {
-    return null;
-  }
-  if (!parsed.hostname || parsed.username || parsed.password) {
-    return null;
-  }
-  // Require HTTPS so the bearer token is never sent in cleartext (allow loopback only for local tests).
-  if (
-    parsed.protocol !== "https:" &&
-    !(parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))
-  ) {
-    return null;
-  }
-  const cleanPath = parsed.pathname.replace(/\/+$/u, "");
-  const path = cleanPath === "" ? DEFAULT_MAC_AGENT_MOUNT_PATH : cleanPath;
-  return `${parsed.origin}${path}`;
-}
-
-export function deriveTailscaleMacAgentUrl(urls: readonly string[]): string | null {
-  for (const candidate of urls) {
-    try {
-      const parsed = new URL(candidate);
-      if (parsed.protocol === "https:" && parsed.hostname.endsWith(".ts.net")) {
-        return `${parsed.origin}${DEFAULT_MAC_AGENT_MOUNT_PATH}`;
-      }
-    } catch {
-      // Ignore malformed route URLs.
-    }
-  }
-  return null;
-}
 
 export function parseMacAgentPairingInput(
   rawUrlOrJson: string,

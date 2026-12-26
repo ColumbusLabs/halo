@@ -6148,6 +6148,7 @@
   "1912874e47bb74ec": "Tailscale 백그라운드 에이전트",
   "a47a658a8a1787ae": "Halo가 닫혀 있을 때도 Tailscale로 사용하려면 Mac에서 “vp run halo:mac-agent:install”을 실행하세요.",
   "f1b1d4cd17690cf0": "페어링된 엔드포인트",
+  "1f116195ffb65f59": "Mac 추가",
   "928420f61e7f997c": "Mac에 에이전트를 설치하면 자동으로 페어링됩니다.",
   "c21b633c871ca504": "Mac의 Tailscale 에이전트와 직접 페어링해 Halo가 닫혀 있을 때도 CPU/RAM을 확인하고 Halo를 열 수 있습니다.",
   "23a96c11e07eb8af": "페어링",

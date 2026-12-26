@@ -2,8 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { environmentCatalog } from "../../connection/catalog";
 import { m } from "../../i18n/messages";
 import { useAppForeground } from "../../lib/appState";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -11,13 +12,17 @@ import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { fetchMacAgentStatus, runMacAgentAppAction } from "./macAgentApi.halo";
 import { loadMacAgentRecord, macAgentCredentialsAtom } from "./macAgentStorage.halo";
 import {
+  resolveOpenHaloOnMacCredentials,
   scheduleHaloReconnect,
-  shouldOfferOpenHaloOnMac,
   watchHaloClosedOnMac,
 } from "./openHaloOnMacLogic.halo";
-import { describeMacAgentError } from "./useMacControl.halo";
+import { collectUrlsForEnvironment, describeMacAgentError } from "./useMacControl.halo";
 
-export { scheduleHaloReconnect, shouldOfferOpenHaloOnMac } from "./openHaloOnMacLogic.halo";
+export {
+  resolveOpenHaloOnMacCredentials,
+  scheduleHaloReconnect,
+  shouldOfferOpenHaloOnMac,
+} from "./openHaloOnMacLogic.halo";
 
 export function useOpenHaloOnMac(
   environmentId: EnvironmentId | null,
@@ -30,6 +35,7 @@ export function useOpenHaloOnMac(
   readonly open: () => Promise<void>;
 } {
   const credentialsState = useAtomValue(macAgentCredentialsAtom);
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const connections = useRemoteConnections();
   const retryEnvironment = useRetryEnvironment();
 
@@ -37,27 +43,59 @@ export function useOpenHaloOnMac(
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const credentials = credentialsState.status === "ready" ? credentialsState.credentials : null;
+  const environmentUrls = useMemo(
+    () => (environmentId ? collectUrlsForEnvironment(catalog, environmentId) : []),
+    [catalog, environmentId],
+  );
+  const knownEnvironmentCount = Math.max(
+    catalog.entries.size,
+    connections.connectedEnvironments.length,
+  );
+  const credentials = useMemo(
+    () =>
+      resolveOpenHaloOnMacCredentials({
+        credentialsState,
+        environmentId,
+        phase,
+        environmentUrls,
+        knownEnvironmentCount,
+      }),
+    [credentialsState, environmentId, environmentUrls, knownEnvironmentCount, phase],
+  );
+
   const agentBaseUrl = credentials?.baseUrl;
   const agentToken = credentials?.token;
-  const eligible = shouldOfferOpenHaloOnMac({ credentialsState, environmentId, phase });
+  const eligible = credentials !== null;
   // Control Center or a system prompt leaves the app inactive; only the background pauses checks.
   const appForeground = useAppForeground();
   const [closed, setClosed] = useState(false);
   const available = eligible && closed;
 
-  const resetKey = `${environmentId ?? ""}:${available}`;
+  const targetKey = `${environmentId ?? ""}:${agentBaseUrl ?? ""}`;
+  const resetKey = `${targetKey}:${available}`;
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   if (prevResetKey !== resetKey) {
     setPrevResetKey(resetKey);
     if (notice !== null) setNotice(null);
     if (error !== null) setError(null);
   }
+  const [prevTargetKey, setPrevTargetKey] = useState(targetKey);
+  if (prevTargetKey !== targetKey) {
+    setPrevTargetKey(targetKey);
+    if (busy) setBusy(false);
+  }
 
   const initialCredentialsStatusRef = useRef(credentialsState.status);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
+  const targetKeyRef = useRef(targetKey);
   const reconnectTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks the active environment/agent key so late open actions ignore stale completions.
+  useEffect(() => {
+    targetKeyRef.current = targetKey;
+    busyRef.current = false;
+  }, [targetKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hydrates saved Mac agent credentials from Keychain once on mount when still loading.
   useEffect(() => {
@@ -95,6 +133,7 @@ export function useOpenHaloOnMac(
 
   const open = useCallback(async () => {
     if (busyRef.current || !available || !credentials) return;
+    const startedTargetKey = targetKeyRef.current;
     busyRef.current = true;
     setBusy(true);
     setNotice(null);
@@ -106,7 +145,10 @@ export function useOpenHaloOnMac(
       describeMacAgentError,
     );
     busyRef.current = false;
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || targetKeyRef.current !== startedTargetKey) {
+      if (mountedRef.current) setBusy(false);
+      return;
+    }
     setBusy(false);
     if (failure !== null) {
       setError(failure);
@@ -115,7 +157,9 @@ export function useOpenHaloOnMac(
     setNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
     const targetEnvIds = environmentId
       ? [environmentId]
-      : connections.connectedEnvironments.map((env) => env.environmentId);
+      : connections.connectedEnvironments.length === 1
+        ? [connections.connectedEnvironments[0]!.environmentId]
+        : [];
     scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
   }, [available, connections.connectedEnvironments, credentials, environmentId, retryEnvironment]);
 

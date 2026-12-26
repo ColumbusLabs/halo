@@ -7321,6 +7321,7 @@
   "1912874e47bb74ec": "Agent w tle Tailscale",
   "a47a658a8a1787ae": "Zainstaluj na Macu poleceniem „vp run halo:mac-agent:install”, aby ten ekran działał przez Tailscale nawet po zamknięciu Halo.",
   "f1b1d4cd17690cf0": "Sparowany adres",
+  "1f116195ffb65f59": "Dodaj Maca",
   "928420f61e7f997c": "Paruje się automatycznie po zainstalowaniu agenta na Macu.",
   "c21b633c871ca504": "Sparuj bezpośrednio z agentem Tailscale Maca, aby sprawdzać CPU/RAM i otwierać Halo, gdy jest zamknięte.",
   "23a96c11e07eb8af": "Sparuj",

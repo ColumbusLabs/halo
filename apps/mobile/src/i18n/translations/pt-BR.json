@@ -6822,6 +6822,7 @@
   "1912874e47bb74ec": "Agente em segundo plano do Tailscale",
   "a47a658a8a1787ae": "Instale no seu Mac com “vp run halo:mac-agent:install” para que esta tela funcione via Tailscale mesmo com o Halo fechado.",
   "f1b1d4cd17690cf0": "Endpoint pareado",
+  "1f116195ffb65f59": "Adicionar Mac",
   "928420f61e7f997c": "Pareia automaticamente assim que o agente for instalado no seu Mac.",
   "c21b633c871ca504": "Pareie diretamente com o agente Tailscale do seu Mac para ver CPU/RAM e abrir o Halo enquanto estiver fechado.",
   "23a96c11e07eb8af": "Parear",

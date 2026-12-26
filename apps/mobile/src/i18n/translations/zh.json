@@ -5927,6 +5927,7 @@
   "1912874e47bb74ec": "Tailscale 后台代理",
   "a47a658a8a1787ae": "在 Mac 上运行“vp run halo:mac-agent:install”安装代理，即使 Halo 关闭也能通过 Tailscale 使用此页面。",
   "f1b1d4cd17690cf0": "已配对端点",
+  "1f116195ffb65f59": "添加 Mac",
   "928420f61e7f997c": "在 Mac 上安装代理后将自动配对。",
   "c21b633c871ca504": "直接与 Mac 的 Tailscale 代理配对，即使 Halo 关闭也能查看 CPU/内存并打开 Halo。",
   "23a96c11e07eb8af": "配对",

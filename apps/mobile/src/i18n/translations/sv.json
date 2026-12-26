@@ -6628,6 +6628,7 @@
   "1912874e47bb74ec": "Tailscale bakgrundsagent",
   "a47a658a8a1787ae": "Installera på din Mac med ”vp run halo:mac-agent:install” så att den här skärmen fungerar över Tailscale även när Halo är stängt.",
   "f1b1d4cd17690cf0": "Parad slutpunkt",
+  "1f116195ffb65f59": "Lägg till Mac",
   "928420f61e7f997c": "Paras automatiskt när Mac-agenten har installerats på din Mac.",
   "c21b633c871ca504": "Para direkt med din Macs Tailscale-agent för att se CPU/RAM och öppna Halo när den är stängd.",
   "23a96c11e07eb8af": "Para",

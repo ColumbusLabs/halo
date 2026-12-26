@@ -6376,6 +6376,7 @@
   "1912874e47bb74ec": "Tailscale background agent",
   "a47a658a8a1787ae": "Install on your Mac with “vp run halo:mac-agent:install” so this screen works over Tailscale even when Halo is closed.",
   "f1b1d4cd17690cf0": "Paired endpoint",
+  "1f116195ffb65f59": "Add Mac",
   "928420f61e7f997c": "Auto-pairs once the Mac agent is installed on your Mac.",
   "c21b633c871ca504": "Pair directly with your Mac’s Tailscale agent to check CPU/RAM and open Halo while it’s closed.",
   "23a96c11e07eb8af": "Pair",

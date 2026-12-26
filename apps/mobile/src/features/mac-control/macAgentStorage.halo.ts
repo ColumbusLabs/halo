@@ -1,3 +1,20 @@
+import {
+  dedupeMacAgentEntries,
+  findMacAgentEntryToForget,
+  isMacTargetKey,
+  macCredentialKey,
+  MAX_DISMISSED_MAC_AGENT_TOKENS,
+  normalizeSavedMacAgentCredentials,
+  removeMacAgentEntry,
+  selectMacTargetInRecord,
+  syncAutoMacAgentEntry,
+  upsertManualMacAgentEntry,
+  type MacAgentCredentialsState,
+  type MacAgentPairingSource,
+  type MacTargetKey,
+  type SavedMacAgentCredentials,
+  type StoredMacAgentRecord,
+} from "@t3tools/client-runtime/halo-mac-control";
 import * as Atom from "effect/reactivity/Atom";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -7,41 +24,26 @@ import { whenProtectedDataAvailable } from "../../lib/protectedData";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 
+export type {
+  MacAgentCredentialsState,
+  MacAgentPairingSource,
+  MacTargetKey,
+  SavedMacAgentCredentials,
+  StoredMacAgentRecord,
+};
+
 const STORAGE_KEY = "halo.macAgent.v1";
 const STORE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 // The Keychain outlives an uninstall and the documents folder does not, so a reinstall starts clean.
 const markerFile = () => new File(Paths.document, "halo-mac-agent-install");
-const MAX_DISMISSED_TOKENS = 10;
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
-export type MacAgentPairingSource = "auto" | "manual";
-
-export interface SavedMacAgentCredentials {
-  readonly baseUrl: string;
-  readonly token: string;
-  readonly label?: string;
-  readonly environmentId?: string;
-  readonly source?: MacAgentPairingSource;
-}
-
-export interface StoredMacAgentRecord {
-  readonly credentials: SavedMacAgentCredentials | null;
-  readonly dismissedTokenHashes: readonly string[];
-}
-
-interface PersistedMacAgentPayload extends StoredMacAgentRecord {
+interface PersistedMacAgentPayloadV2 extends StoredMacAgentRecord {
+  readonly version: 2;
   readonly installId: string;
 }
-
-export type MacAgentCredentialsState =
-  | { readonly status: "loading" }
-  | {
-      readonly status: "ready";
-      readonly credentials: SavedMacAgentCredentials | null;
-      readonly dismissedTokenHashes: readonly string[];
-    };
 
 export const macAgentCredentialsAtom = Atom.make<MacAgentCredentialsState>({
   status: "loading",
@@ -62,54 +64,60 @@ export async function isMacAgentTokenDismissed(
   return record.dismissedTokenHashes.includes(hash);
 }
 
-function normalizeCredentials(value: unknown): SavedMacAgentCredentials | null {
-  if (typeof value !== "object" || value === null) return null;
-  const parsed = value as Record<string, unknown>;
-  if (
-    typeof parsed.baseUrl !== "string" ||
-    parsed.baseUrl.trim().length === 0 ||
-    typeof parsed.token !== "string" ||
-    parsed.token.trim().length < 16
-  ) {
-    return null;
-  }
-  const label =
-    typeof parsed.label === "string" && parsed.label.trim().length > 0
-      ? parsed.label.trim()
-      : undefined;
-  const environmentId =
-    typeof parsed.environmentId === "string" && parsed.environmentId.trim().length > 0
-      ? parsed.environmentId.trim()
-      : undefined;
-  const source: MacAgentPairingSource | undefined =
-    parsed.source === "manual" || parsed.source === "auto" ? parsed.source : undefined;
-  return {
-    baseUrl: parsed.baseUrl.trim().replace(/\/+$/u, ""),
-    token: parsed.token.trim(),
-    ...(label ? { label } : {}),
-    ...(environmentId ? { environmentId } : {}),
-    ...(source ? { source } : {}),
-  };
+function parseDismissedTokenHashes(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (entry): entry is string =>
+        typeof entry === "string" && SHA256_HEX_PATTERN.test(entry.trim()),
+    )
+    .map((entry) => entry.trim().toLowerCase())
+    .slice(-MAX_DISMISSED_MAC_AGENT_TOKENS);
 }
 
-function parsePersistedPayload(raw: string | null): PersistedMacAgentPayload | null {
+function parsePersistedPayload(
+  raw: string | null,
+): { readonly payload: PersistedMacAgentPayloadV2; readonly migrated: boolean } | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (typeof parsed !== "object" || parsed === null) return null;
     const installId = typeof parsed.installId === "string" ? parsed.installId.trim() : "";
     if (!installId) return null;
-    const credentials = normalizeCredentials(parsed.credentials);
-    const dismissedTokenHashes = Array.isArray(parsed.dismissedTokenHashes)
-      ? parsed.dismissedTokenHashes
-          .filter(
-            (entry): entry is string =>
-              typeof entry === "string" && SHA256_HEX_PATTERN.test(entry.trim()),
-          )
-          .map((entry) => entry.trim().toLowerCase())
-          .slice(-MAX_DISMISSED_TOKENS)
-      : [];
-    return { installId, credentials, dismissedTokenHashes };
+    const dismissedTokenHashes = parseDismissedTokenHashes(parsed.dismissedTokenHashes);
+
+    if (Array.isArray(parsed.entries)) {
+      const entries = dedupeMacAgentEntries(parsed.entries as SavedMacAgentCredentials[]);
+      const selectedKey = isMacTargetKey(parsed.selectedKey) ? parsed.selectedKey : null;
+      return {
+        payload: {
+          version: 2,
+          installId,
+          entries,
+          selectedKey,
+          dismissedTokenHashes,
+        },
+        migrated: parsed.version !== 2,
+      };
+    }
+
+    if ("credentials" in parsed) {
+      const legacy = normalizeSavedMacAgentCredentials(parsed.credentials);
+      const entries = legacy ? [legacy] : [];
+      const selectedKey = legacy ? macCredentialKey(legacy) : null;
+      return {
+        payload: {
+          version: 2,
+          installId,
+          entries,
+          selectedKey,
+          dismissedTokenHashes,
+        },
+        migrated: true,
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -134,12 +142,49 @@ function readInstallId(): string | null {
 }
 
 let loadPromise: Promise<StoredMacAgentRecord | null> | null = null;
+let mutationQueue: Promise<void> = Promise.resolve();
+
+function enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(task, task);
+  mutationQueue = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+
+async function persistRecord(record: StoredMacAgentRecord): Promise<void> {
+  if (
+    record.entries.length === 0 &&
+    record.dismissedTokenHashes.length === 0 &&
+    record.selectedKey === null
+  ) {
+    await SecureStore.deleteItemAsync(STORAGE_KEY, STORE_OPTIONS);
+  } else {
+    const installId = ensureInstallId();
+    const nextPayload: PersistedMacAgentPayloadV2 = {
+      version: 2,
+      installId,
+      entries: record.entries,
+      selectedKey: record.selectedKey,
+      dismissedTokenHashes: record.dismissedTokenHashes,
+    };
+    await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(nextPayload), STORE_OPTIONS);
+  }
+  appAtomRegistry.set(macAgentCredentialsAtom, {
+    status: "ready",
+    entries: record.entries,
+    selectedKey: record.selectedKey,
+    dismissedTokenHashes: record.dismissedTokenHashes,
+  });
+}
 
 export function loadMacAgentRecord(): Promise<StoredMacAgentRecord | null> {
   const current = appAtomRegistry.get(macAgentCredentialsAtom);
   if (current.status === "ready") {
     return Promise.resolve({
-      credentials: current.credentials,
+      entries: current.entries,
+      selectedKey: current.selectedKey,
       dismissedTokenHashes: current.dismissedTokenHashes,
     });
   }
@@ -147,23 +192,32 @@ export function loadMacAgentRecord(): Promise<StoredMacAgentRecord | null> {
     loadPromise = whenProtectedDataAvailable()
       .then(() => SecureStore.getItemAsync(STORAGE_KEY, STORE_OPTIONS))
       .then(async (raw) => {
-        const payload = parsePersistedPayload(raw);
+        const parsed = parsePersistedPayload(raw);
         const installId = readInstallId();
         let record: StoredMacAgentRecord;
-        if (payload && installId && payload.installId === installId) {
+        if (parsed && installId && parsed.payload.installId === installId) {
           record = {
-            credentials: payload.credentials,
-            dismissedTokenHashes: payload.dismissedTokenHashes,
+            entries: parsed.payload.entries,
+            selectedKey: parsed.payload.selectedKey,
+            dismissedTokenHashes: parsed.payload.dismissedTokenHashes,
           };
+          if (parsed.migrated) {
+            await SecureStore.setItemAsync(
+              STORAGE_KEY,
+              JSON.stringify(parsed.payload),
+              STORE_OPTIONS,
+            ).catch(() => {});
+          }
         } else {
           if (raw) {
             await SecureStore.deleteItemAsync(STORAGE_KEY, STORE_OPTIONS).catch(() => {});
           }
-          record = { credentials: null, dismissedTokenHashes: [] };
+          record = { entries: [], selectedKey: null, dismissedTokenHashes: [] };
         }
         appAtomRegistry.set(macAgentCredentialsAtom, {
           status: "ready",
-          credentials: record.credentials,
+          entries: record.entries,
+          selectedKey: record.selectedKey,
           dismissedTokenHashes: record.dismissedTokenHashes,
         });
         return record;
@@ -180,57 +234,78 @@ export function loadMacAgentRecord(): Promise<StoredMacAgentRecord | null> {
   return loadPromise;
 }
 
-export async function saveMacAgentCredentials(
+export function saveMacAgentCredentials(
   credentials: SavedMacAgentCredentials,
+  options?: { readonly select?: boolean },
 ): Promise<SavedMacAgentCredentials> {
-  const normalized = normalizeCredentials(credentials);
-  if (!normalized) {
-    throw new Error("Invalid Mac agent credentials.");
-  }
-  const tokenHash = await hashMacAgentToken(normalized.token);
-  const current = appAtomRegistry.get(macAgentCredentialsAtom);
-  const dismissedTokenHashes =
-    current.status === "ready"
-      ? current.dismissedTokenHashes.filter((hash) => hash !== tokenHash)
-      : [];
-  const installId = ensureInstallId();
-  const nextPayload: PersistedMacAgentPayload = {
-    installId,
-    credentials: normalized,
-    dismissedTokenHashes,
-  };
-  await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(nextPayload), STORE_OPTIONS);
-  appAtomRegistry.set(macAgentCredentialsAtom, {
-    status: "ready",
-    credentials: normalized,
-    dismissedTokenHashes,
+  return enqueueMutation(async () => {
+    const normalized = normalizeSavedMacAgentCredentials(credentials);
+    if (!normalized) {
+      throw new Error("Invalid Mac agent credentials.");
+    }
+    const base = await loadMacAgentRecord();
+    if (!base) {
+      throw new Error("Mac agent storage is unavailable.");
+    }
+    const tokenHash = await hashMacAgentToken(normalized.token);
+    const select = options?.select ?? normalized.source !== "auto";
+    const result = upsertManualMacAgentEntry(base, normalized, tokenHash, { select });
+    if (result.changed) {
+      await persistRecord(result.record);
+    }
+    return result.entry;
   });
-  return normalized;
 }
 
-export async function forgetMacAgentCredentials(): Promise<void> {
-  const current = appAtomRegistry.get(macAgentCredentialsAtom);
-  const forgottenToken = current.status === "ready" ? current.credentials?.token : undefined;
-  const previousDismissed = current.status === "ready" ? current.dismissedTokenHashes : [];
-  const forgottenHash = forgottenToken ? await hashMacAgentToken(forgottenToken) : undefined;
-  const dismissedTokenHashes = forgottenHash
-    ? [...new Set([...previousDismissed, forgottenHash])].slice(-MAX_DISMISSED_TOKENS)
-    : previousDismissed;
+export function syncMacAgentCredentials(credentials: SavedMacAgentCredentials): Promise<boolean> {
+  return enqueueMutation(async () => {
+    const normalized = normalizeSavedMacAgentCredentials({ ...credentials, source: "auto" });
+    if (!normalized || !normalized.environmentId) {
+      return false;
+    }
+    const base = await loadMacAgentRecord();
+    if (!base) {
+      return false;
+    }
+    const tokenHash = await hashMacAgentToken(normalized.token);
+    const result = syncAutoMacAgentEntry(base, normalized, tokenHash);
+    if (!result.changed) {
+      return false;
+    }
+    await persistRecord(result.record);
+    return true;
+  });
+}
 
-  if (dismissedTokenHashes.length > 0) {
-    const installId = ensureInstallId();
-    const nextPayload: PersistedMacAgentPayload = {
-      installId,
-      credentials: null,
-      dismissedTokenHashes,
-    };
-    await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(nextPayload), STORE_OPTIONS);
-  } else {
-    await SecureStore.deleteItemAsync(STORAGE_KEY, STORE_OPTIONS);
-  }
-  appAtomRegistry.set(macAgentCredentialsAtom, {
-    status: "ready",
-    credentials: null,
-    dismissedTokenHashes,
+export function selectMacTargetKey(selectedKey: MacTargetKey | null): Promise<void> {
+  return enqueueMutation(async () => {
+    const base = await loadMacAgentRecord();
+    if (!base) return;
+    const result = selectMacTargetInRecord(base, selectedKey);
+    if (!result.changed) return;
+    await persistRecord(result.record);
+  });
+}
+
+export function forgetMacAgentCredentials(
+  targetKey?: MacTargetKey,
+  options?: { readonly keepSelectedKey?: boolean },
+): Promise<void> {
+  return enqueueMutation(async () => {
+    const base = await loadMacAgentRecord();
+    if (!base) {
+      throw new Error("Mac agent storage is unavailable.");
+    }
+    const target = findMacAgentEntryToForget(base, targetKey);
+    if (!target) {
+      return;
+    }
+    const resolvedKey = macCredentialKey(target);
+    const forgottenHash = await hashMacAgentToken(target.token);
+    const result = removeMacAgentEntry(base, resolvedKey, forgottenHash, {
+      keepSelectedKey: options?.keepSelectedKey,
+    });
+    if (!result.changed) return;
+    await persistRecord(result.record);
   });
 }

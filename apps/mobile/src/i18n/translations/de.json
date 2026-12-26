@@ -7012,6 +7012,7 @@
   "1912874e47bb74ec": "Tailscale-Hintergrundagent",
   "a47a658a8a1787ae": "Installiere ihn auf deinem Mac mit „vp run halo:mac-agent:install“, damit dieser Bereich über Tailscale auch bei geschlossenem Halo funktioniert.",
   "f1b1d4cd17690cf0": "Gekoppelter Endpunkt",
+  "1f116195ffb65f59": "Mac hinzufügen",
   "928420f61e7f997c": "Koppelt sich automatisch, sobald der Mac-Agent auf deinem Mac installiert ist.",
   "c21b633c871ca504": "Kopple dich direkt mit dem Tailscale-Agent deines Mac, um CPU/RAM zu prüfen und Halo bei geschlossenem Zustand zu öffnen.",
   "23a96c11e07eb8af": "Koppeln",

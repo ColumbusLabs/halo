@@ -6886,6 +6886,7 @@
   "1912874e47bb74ec": "Agent d’arrière-plan Tailscale",
   "a47a658a8a1787ae": "Installez-le sur votre Mac avec « vp run halo:mac-agent:install » pour que cet écran fonctionne via Tailscale même quand Halo est fermé.",
   "f1b1d4cd17690cf0": "Point de terminaison jumelé",
+  "1f116195ffb65f59": "Ajouter un Mac",
   "928420f61e7f997c": "Se jumelle automatiquement une fois l’agent installé sur votre Mac.",
   "c21b633c871ca504": "Jumelez directement avec l’agent Tailscale de votre Mac pour vérifier CPU/RAM et ouvrir Halo lorsqu’il est fermé.",
   "23a96c11e07eb8af": "Jumeler",

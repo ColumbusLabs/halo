@@ -6868,6 +6868,7 @@
   "1912874e47bb74ec": "Tailscaleバックグラウンドエージェント",
   "a47a658a8a1787ae": "Haloが閉じていてもTailscale経由で使えるように、Macで「vp run halo:mac-agent:install」を実行してください。",
   "f1b1d4cd17690cf0": "ペアリング済みエンドポイント",
+  "1f116195ffb65f59": "Macを追加",
   "928420f61e7f997c": "Macにエージェントをインストールすると自動でペアリングされます。",
   "c21b633c871ca504": "MacのTailscaleエージェントと直接ペアリングすると、Halo終了中でもCPU/RAM確認やHalo起動ができます。",
   "23a96c11e07eb8af": "ペアリング",

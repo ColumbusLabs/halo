@@ -1,4 +1,5 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { macCredentialKey } from "@t3tools/client-runtime/halo-mac-control";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HaloMacStatus } from "@t3tools/contracts/haloMacAgent.halo";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -6,18 +7,24 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { MacAgentCredentialsState, SavedMacAgentCredentials } from "./macAgentStorage.halo";
 import {
   haloClosedOnMac,
+  resolveOpenHaloOnMacCredentials,
   scheduleHaloReconnect,
   shouldOfferOpenHaloOnMac,
   watchHaloClosedOnMac,
 } from "./openHaloOnMacLogic.halo";
 
 const MAC_ENV_ID = EnvironmentId.make("env-mac");
+const STUDIO_ENV_ID = EnvironmentId.make("env-studio");
 const OTHER_ENV_ID = EnvironmentId.make("env-other");
 
-function readyState(credentials: SavedMacAgentCredentials | null): MacAgentCredentialsState {
+function readyState(
+  entries: readonly SavedMacAgentCredentials[] | SavedMacAgentCredentials | null,
+): MacAgentCredentialsState {
+  const list = entries === null ? [] : Array.isArray(entries) ? entries : [entries];
   return {
     status: "ready",
-    credentials,
+    entries: list,
+    selectedKey: list[0] ? macCredentialKey(list[0]) : null,
     dismissedTokenHashes: [],
   };
 }
@@ -26,6 +33,13 @@ const AUTO_CREDENTIALS: SavedMacAgentCredentials = {
   baseUrl: "https://workstation.tail1234.ts.net/_halo-mac",
   token: "0123456789abcdef0123456789abcdef",
   environmentId: MAC_ENV_ID,
+  source: "auto",
+};
+
+const STUDIO_CREDENTIALS: SavedMacAgentCredentials = {
+  baseUrl: "https://studio.tail1234.ts.net/_halo-mac",
+  token: "fedcba9876543210fedcba9876543210",
+  environmentId: STUDIO_ENV_ID,
   source: "auto",
 };
 
@@ -92,7 +106,73 @@ describe("shouldOfferOpenHaloOnMac", () => {
     ).toBe(false);
   });
 
-  it("offers the button for manual pairings with no environmentId bound", () => {
+  it("resolves per environment when multiple Macs are paired and never targets the wrong Mac", () => {
+    const multiState = readyState([AUTO_CREDENTIALS, STUDIO_CREDENTIALS]);
+    expect(
+      resolveOpenHaloOnMacCredentials({
+        credentialsState: multiState,
+        environmentId: MAC_ENV_ID,
+        phase: "error",
+        knownEnvironmentCount: 2,
+      })?.baseUrl,
+    ).toBe(AUTO_CREDENTIALS.baseUrl);
+    expect(
+      resolveOpenHaloOnMacCredentials({
+        credentialsState: multiState,
+        environmentId: STUDIO_ENV_ID,
+        phase: "available",
+        knownEnvironmentCount: 2,
+      })?.baseUrl,
+    ).toBe(STUDIO_CREDENTIALS.baseUrl);
+    expect(
+      resolveOpenHaloOnMacCredentials({
+        credentialsState: multiState,
+        environmentId: OTHER_ENV_ID,
+        phase: "error",
+        knownEnvironmentCount: 3,
+      }),
+    ).toBeNull();
+  });
+
+  it("matches an unbound manual Mac by Tailscale route URL and blocks ambiguous unbound targets", () => {
+    const mixedState = readyState([MANUAL_CREDENTIALS, STUDIO_CREDENTIALS]);
+
+    // Matching Tailscale route URL uniquely resolves the unbound manual Mac.
+    expect(
+      resolveOpenHaloOnMacCredentials({
+        credentialsState: mixedState,
+        environmentId: MAC_ENV_ID,
+        phase: "error",
+        environmentUrls: ["https://workstation.tail1234.ts.net"],
+        knownEnvironmentCount: 2,
+      }),
+    ).toEqual(MANUAL_CREDENTIALS);
+
+    // Unrelated environment with no matching Tailscale URL must not target the unbound manual Mac.
+    expect(
+      resolveOpenHaloOnMacCredentials({
+        credentialsState: mixedState,
+        environmentId: OTHER_ENV_ID,
+        phase: "error",
+        environmentUrls: ["http://192.168.1.99:3773"],
+        knownEnvironmentCount: 3,
+      }),
+    ).toBeNull();
+
+    // Single unbound manual Mac with multiple known environments and no matching Tailscale URL
+    // is ambiguous and must be blocked.
+    expect(
+      shouldOfferOpenHaloOnMac({
+        credentialsState: readyState(MANUAL_CREDENTIALS),
+        environmentId: STUDIO_ENV_ID,
+        phase: "error",
+        environmentUrls: ["https://studio.tail1234.ts.net"],
+        knownEnvironmentCount: 2,
+      }),
+    ).toBe(false);
+  });
+
+  it("offers the button for a sole manual pairing with no environmentId bound when unambiguous", () => {
     expect(
       shouldOfferOpenHaloOnMac({
         credentialsState: readyState(MANUAL_CREDENTIALS),
@@ -109,7 +189,7 @@ describe("shouldOfferOpenHaloOnMac", () => {
     ).toBe(true);
   });
 
-  it("hides the button when credentials are null or still loading", () => {
+  it("hides the button when credentials are empty or still loading", () => {
     expect(
       shouldOfferOpenHaloOnMac({
         credentialsState: readyState(null),

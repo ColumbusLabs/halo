@@ -51,12 +51,15 @@ describe("haloQuietPhase", () => {
 describe("haloChatPromptPhase", () => {
   const macCredentialsState: MacAgentCredentialsState = {
     status: "ready",
-    credentials: {
-      baseUrl: "https://workstation.tail1234.ts.net/_halo-mac",
-      token: "0123456789abcdef0123456789abcdef",
-      environmentId: ID,
-      source: "auto",
-    },
+    entries: [
+      {
+        baseUrl: "https://workstation.tail1234.ts.net/_halo-mac",
+        token: "0123456789abcdef0123456789abcdef",
+        environmentId: ID,
+        source: "auto",
+      },
+    ],
+    selectedKey: `env:${ID}`,
     dismissedTokenHashes: [],
   };
 
