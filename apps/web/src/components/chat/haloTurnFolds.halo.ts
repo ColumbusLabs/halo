@@ -340,7 +340,7 @@ interface CachedFoldSplit {
   readonly anchorEntryId: string;
   readonly createdAt: string;
   readonly label: string;
-  readonly entries: ReadonlyArray<TimelineEntry>;
+  readonly entries: ReadonlyArray<WeakRef<TimelineEntry>>;
   readonly hiddenFlags: ReadonlyArray<boolean>;
   readonly parts: ReadonlyArray<TurnFold>;
 }
@@ -373,7 +373,7 @@ function matchesCachedFoldSplit(
   }
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!;
-    if (cached.entries[index] !== entry) return false;
+    if (cached.entries[index]!.deref() !== entry) return false;
     if (cached.hiddenFlags[index] !== fold.hiddenEntryIds.has(entry.id)) return false;
   }
   return true;
@@ -414,7 +414,7 @@ export function haloSplitTurnFoldsAtReplies(
         anchorEntryId: fold.anchorEntryId,
         createdAt: fold.createdAt,
         label: fold.label,
-        entries,
+        entries: entries.map((entry) => new WeakRef(entry)),
         hiddenFlags,
         parts,
       });

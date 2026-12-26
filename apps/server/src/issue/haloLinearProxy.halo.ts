@@ -44,6 +44,7 @@ const LINEAR_UPSTREAM_TIMEOUT_MS = 25_000;
 const WORKSPACE_CACHE_TTL_MS = 60_000;
 const QUERY_CACHE_TTL_MS = 5_000;
 const MAX_CACHE_ENTRIES = 128;
+const MAX_CACHE_CHARS = 4 * 1024 * 1024;
 const MAX_CACHED_RESPONSE_CHARS = 512 * 1024;
 
 interface UpstreamResponse {
@@ -201,16 +202,30 @@ function getCachedRead(state: ProxyCacheState, key: string, now: number): string
   return entry.text;
 }
 
-function setCachedRead(state: ProxyCacheState, key: string, entry: CachedReadEntry): void {
-  if (state.readCache.has(key)) {
-    state.readCache.delete(key);
-  } else if (state.readCache.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = state.readCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      state.readCache.delete(oldestKey);
+function setCachedRead(
+  { readCache }: ProxyCacheState,
+  key: string,
+  entry: CachedReadEntry,
+  now: number,
+): void {
+  readCache.delete(key);
+  let chars = key.length + entry.text.length;
+  if (chars > MAX_CACHE_CHARS) return;
+
+  // Workspace metadata can outlive newer issue reads, so expiry order differs from LRU order.
+  for (const [otherKey, other] of readCache) {
+    if (other.expiresAt <= now) {
+      readCache.delete(otherKey);
+    } else {
+      chars += otherKey.length + other.text.length;
     }
   }
-  state.readCache.set(key, entry);
+  for (const [oldestKey, oldest] of readCache) {
+    if (readCache.size < MAX_CACHE_ENTRIES && chars <= MAX_CACHE_CHARS) break;
+    readCache.delete(oldestKey);
+    chars -= oldestKey.length + oldest.text.length;
+  }
+  readCache.set(key, entry);
 }
 
 const NO_STORE_HEADERS = {
@@ -473,11 +488,17 @@ const makeGraphqlRoute = (
                   const ttlMs = isWorkspaceMetadataQuery(query, operationName)
                     ? WORKSPACE_CACHE_TTL_MS
                     : QUERY_CACHE_TTL_MS;
-                  setCachedRead(cacheState, cacheKey, {
-                    tokenFp,
-                    text: outcome.value.text,
-                    expiresAt: clock.currentTimeMillisUnsafe() + ttlMs,
-                  });
+                  const now = clock.currentTimeMillisUnsafe();
+                  setCachedRead(
+                    cacheState,
+                    cacheKey,
+                    {
+                      tokenFp,
+                      text: outcome.value.text,
+                      expiresAt: now + ttlMs,
+                    },
+                    now,
+                  );
                 },
               },
             );

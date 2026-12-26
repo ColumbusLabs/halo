@@ -18,6 +18,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeDpopKey } from "../auth/dpop.testkit.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -884,6 +885,30 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
         nextPayload = { status: 200, body: updated };
         const afterCancellation = yield* invoke(issueQuery, mockClient);
         expect(yield* Effect.promise(() => afterCancellation.json())).toEqual(updated);
+
+        // Seven maximum-size responses fit in 4 Mi characters. Eight would leave no room for keys.
+        yield* TestClock.adjust(60_000);
+        const beforeFill = upstreamCalls;
+        nextPayload = { status: 200, body: JSON.stringify(updated).padEnd(512 * 1024) };
+        const workspace = (page: number) => ({
+          query: "query HaloWorkspace { viewer { id } }",
+          variables: { page },
+        });
+        yield* invoke(workspace(0), mockClient);
+        yield* invoke(issueQuery, mockClient);
+        for (let page = 1; page <= 5; page++) {
+          yield* invoke(workspace(page), mockClient);
+        }
+        yield* TestClock.adjust(5_000);
+        yield* invoke(workspace(6), mockClient);
+        yield* invoke(workspace(0), mockClient);
+        expect(upstreamCalls - beforeFill).toBe(8); // Expired issues freed space before page 0.
+
+        yield* invoke(workspace(7), mockClient);
+        yield* invoke(workspace(0), mockClient);
+        expect(upstreamCalls - beforeFill).toBe(9);
+        yield* invoke(workspace(1), mockClient);
+        expect(upstreamCalls - beforeFill).toBe(10); // The hit on page 0 made page 1 oldest.
       }),
   );
 });
