@@ -32,7 +32,7 @@ export function useHaloDelegatedTaskRow(
   const subagent = useAtomValue(
     taskId === null
       ? NO_THREAD
-      : environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, item.threadId)),
+      : environmentThreadDetails.threadOutlineAtom(scopeThreadRef(environmentId, item.threadId)),
     (thread) => thread?.projection.subagents.find((entry) => entry.id === taskId) ?? null,
   );
   const provider = useAtomValue(

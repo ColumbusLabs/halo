@@ -60,31 +60,33 @@ function notificationEntry(): TimelineProps["timelineEntries"][number] {
 
 describe("Halo delegated task row", () => {
   it("keeps the task card, named for the model, with its result and a click to open it", async () => {
-    using _threadAtom = vi.spyOn(environmentThreadDetails, "threadAtom").mockReturnValue(
-      Atom.make({
-        projection: {
-          subagents: [
-            {
-              id: NodeId.make("task-1"),
-              driver: ProviderDriverKind.make("claudeAgent"),
-              providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-              model: "claude-opus-5-5",
-              title: "Review",
-              status: "completed",
-              result: "Final review report",
-              childThreadId,
-              origin: "provider_native",
-              prompt: "Review the change",
-              startedAt: DateTime.makeUnsafe(CREATED_AT),
-              completedAt: DateTime.makeUnsafe(CREATED_AT),
-              updatedAt: DateTime.makeUnsafe(CREATED_AT),
-            },
-          ],
-          turnItems: [],
-          visibleTurnItems: [],
-        },
-      }) as never,
-    );
+    using _threadOutlineAtom = vi
+      .spyOn(environmentThreadDetails, "threadOutlineAtom")
+      .mockReturnValue(
+        Atom.make({
+          projection: {
+            subagents: [
+              {
+                id: NodeId.make("task-1"),
+                driver: ProviderDriverKind.make("claudeAgent"),
+                providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+                model: "claude-opus-5-5",
+                title: "Review",
+                status: "completed",
+                result: "Final review report",
+                childThreadId,
+                origin: "provider_native",
+                prompt: "Review the change",
+                startedAt: DateTime.makeUnsafe(CREATED_AT),
+                completedAt: DateTime.makeUnsafe(CREATED_AT),
+                updatedAt: DateTime.makeUnsafe(CREATED_AT),
+              },
+            ],
+            turnItems: [],
+            visibleTurnItems: [],
+          },
+        }) as never,
+      );
     const onOpenThread = vi.fn();
     const container = document.createElement("div");
     container.style.cssText = "height: 600px; width: 900px; display: flex; flex-direction: column;";

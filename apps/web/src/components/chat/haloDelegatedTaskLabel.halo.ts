@@ -100,7 +100,7 @@ export function useHaloDelegatedTaskLabel(
   const task = useAtomValue(
     taskId === null
       ? NO_THREAD
-      : environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, item.threadId)),
+      : environmentThreadDetails.threadOutlineAtom(scopeThreadRef(environmentId, item.threadId)),
     (thread) => thread?.projection.subagents.find((subagent) => subagent.id === taskId) ?? null,
   );
   // A task in a linked environment runs a provider instance of that environment. Provider health
