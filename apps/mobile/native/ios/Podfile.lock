@@ -2515,7 +2515,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNScreens (5.0.0-t3.63):
+  - RNScreens (5.0.0-t3.64):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2538,9 +2538,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNScreens/common (= 5.0.0-t3.63)
+    - RNScreens/common (= 5.0.0-t3.64)
     - Yoga
-  - RNScreens/common (5.0.0-t3.63):
+  - RNScreens/common (5.0.0-t3.64):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2922,7 +2922,7 @@ DEPENDENCIES:
   - RecaptchaInterop
   - "RNGestureHandler (from `../../../node_modules/.pnpm/react-native-gesture-handler@3.5.0_patch_hash=171379dd378f8f11e9187876dec2116e5cbf5f21c_ab5a4400fe4b445365d01bc051cd3044/node_modules/react-native-gesture-handler`)"
   - "RNReanimated (from `../../../node_modules/.pnpm/react-native-reanimated@4.8.0_patch_hash=db905565fb5bd6f0fa7196d5bc417466556aba0abcd814_adf8d602f1b993934ca3af94e9e1eddc/node_modules/react-native-reanimated`)"
-  - "RNScreens (from `../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.63.tgz_react-n_61778c942cfebca89dae2d46238ce6a1/node_modules/react-native-screens`)"
+  - "RNScreens (from `../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.64.tgz_react-n_09045d8b6255544516719e8ec4ff821d/node_modules/react-native-screens`)"
   - "RNSVG (from `../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7c_402273ec34d94e588275c4125f55b206/node_modules/react-native-svg`)"
   - "RNWorklets (from `../../../node_modules/.pnpm/react-native-worklets@0.14.0_patch_hash=7ba92ea3ea1b302528c1e9a552f14d29525b62983eff8ed_1b4f5b9f08f3145b7e5a598e8422a3fc/node_modules/react-native-worklets`)"
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
@@ -3254,7 +3254,7 @@ EXTERNAL SOURCES:
   RNReanimated:
     :path: "../../../node_modules/.pnpm/react-native-reanimated@4.8.0_patch_hash=db905565fb5bd6f0fa7196d5bc417466556aba0abcd814_adf8d602f1b993934ca3af94e9e1eddc/node_modules/react-native-reanimated"
   RNScreens:
-    :path: "../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.63.tgz_react-n_61778c942cfebca89dae2d46238ce6a1/node_modules/react-native-screens"
+    :path: "../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.64.tgz_react-n_09045d8b6255544516719e8ec4ff821d/node_modules/react-native-screens"
   RNSVG:
     :path: "../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7c_402273ec34d94e588275c4125f55b206/node_modules/react-native-svg"
   RNWorklets:
@@ -3439,7 +3439,7 @@ SPEC CHECKSUMS:
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
   RNGestureHandler: 3eb406a87932ac20e2909d36728129821fafbcdb
   RNReanimated: 12e37ad39a010e8462cd25e49e3252e0009e98e2
-  RNScreens: ea5cec880298c9ca0072cde976b2afbaf66bba30
+  RNScreens: 8f6572d7e4a3ad6c33bcf06ea05081861e78fb02
   RNSVG: 0851af4352d2e692b44aada9dd7a1d361c18fcfc
   RNWorklets: 34e544f114805bcc1e44c20f671b7dbb012a057b
   SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf
