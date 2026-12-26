@@ -24,6 +24,7 @@ import { useReduceMotionEnabled } from "../lib/appState";
 import { PacedEnrichedMarkdown } from "./PacedEnrichedMarkdown.halo";
 import { useHaloStreamingLinkUrls } from "./streamingMarkdownFastPath.halo";
 import { Menu } from "../components/ui/Menu";
+import { markdownWithWholeDisplayMath } from "@t3tools/shared/markdownDisplayMath";
 import { inlineCodeFileLinkRegexFor } from "@t3tools/shared/markdownLinks";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
@@ -202,7 +203,10 @@ function codeBlockElement(
     return block.isComplete ? (
       <EnrichedMarkdownText
         // A blank line would end the paragraph, and so the math, early.
-        markdown={`$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`}
+        markdown={markdownWithWholeDisplayMath(
+          `$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`,
+          true,
+        )}
         markdownStyle={markdownStyle}
         md4cFlags={{ latexMath: true }}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
