@@ -1,4 +1,5 @@
 import { ClientSettingsSchema } from "@t3tools/contracts/settings";
+import { HALO_DESKTOP_CLIENT_SETTINGS } from "@t3tools/shared/clientSettingsFile";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -16,7 +17,7 @@ export const getClientSettings = DesktopIpc.makeIpcMethod({
   result: Schema.NullOr(ClientSettingsSchema),
   handler: Effect.fn("desktop.ipc.clientSettings.get")(function* () {
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
-    return Option.getOrNull(yield* clientSettings.get);
+    return Option.getOrElse(yield* clientSettings.get, () => HALO_DESKTOP_CLIENT_SETTINGS);
   }),
 });
 

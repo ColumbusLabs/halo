@@ -61,6 +61,7 @@ import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
+import { haloThreadDragBounds } from "./haloThreadPopout.halo.ts";
 import {
   loadPersistedHaloWindowTheme,
   resolveHaloWindowBackgroundColor,
@@ -917,6 +918,7 @@ export const make = Effect.gen(function* () {
           height: Math.min(THREAD_POPOUT_SIZE.height, workAreaSize.height),
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
           minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
+          ...haloThreadDragBounds(details.frameName, THREAD_POPOUT_SIZE),
           autoHideMenuBar: true,
           backgroundColor: window.getBackgroundColor(),
           ...iconOption,

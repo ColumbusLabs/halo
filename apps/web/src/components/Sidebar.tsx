@@ -144,6 +144,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { haloNewChatProject } from "./sidebar/haloNewChat.halo";
+import { captureHaloThreadDrag, dropHaloThreadPopout } from "./sidebar/haloThreadDragPopout.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { isHaloProject } from "./sidebar/HaloProjectIcon.halo";
 import { HaloSidebarIconPicker } from "./sidebar/HaloSidebarIconPicker.halo";
@@ -2318,7 +2319,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     moveThreadContextDragGhost(point, { title, count: threads.length });
     return true;
   };
+  const dropThreadPopout = useStableCallback((point: { x: number; y: number }) =>
+    dropHaloThreadPopout(point, contextDragKeyRef.current, messages),
+  );
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    if (dropThreadPopout(point)) return true;
     const folderMove = resolveFolderMove(point);
     if (folderMove) {
       const { thread, projectId } = folderMove;
@@ -2338,6 +2343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const pointerSensorOptions = {
     distance: SIDEBAR_DRAG_DISTANCE,
     onAttach: attachDragSensor,
+    capturePointer: captureHaloThreadDrag,
     onFinish: finishThreadDrag,
     onMove: moveThreadContextDrag,
     onDrop: dropThreadContextDrag,

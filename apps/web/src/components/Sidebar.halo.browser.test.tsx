@@ -43,11 +43,13 @@ import {
   useServerConfigEnvironmentIds,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import { useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { popOutThread } from "../threadPopoutActions";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -72,6 +74,11 @@ vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../localApi", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
+vi.mock("../threadPopoutActions", { spy: true });
+vi.mock(import("../threadPopoutStore"), async (original) => ({
+  ...(await original()),
+  threadPopoutsSupported: true,
+}));
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
@@ -357,6 +364,78 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it("pops out the dragged remote chat only when released outside the window", async () => {
+  showHaloView("chronological");
+  using stack = new DisposableStack();
+  stack.defer(() => window.localStorage.removeItem(HALO_SIDEBAR_STORAGE_KEY));
+  const previous = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previous));
+  const enabled = { ...previous, threadPopoutWindowsEnabled: true };
+  __setClientSettingsForTests(enabled);
+  const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
+  const thread = { ...threadShell(remote.id, 1), environmentId: remote.environmentId };
+  const ref = scopeThreadRef(thread.environmentId, thread.id);
+  vi.mocked(useProjects).mockReturnValue([remote]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([remote.environmentId]);
+  vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([remote.environmentId]));
+  vi.mocked(useEnvironmentScope).mockReturnValue(true);
+  vi.mocked(readThreadShell).mockReturnValue(thread);
+  vi.mocked(popOutThread).mockImplementation(() => {});
+  for (const fn of [
+    useProjects,
+    useQuietThreadShells,
+    useConnectedEnvironmentIds,
+    useServerConfigEnvironmentIds,
+    useEnvironmentScope,
+    readThreadShell,
+    popOutThread,
+  ]) {
+    stack.defer(() => vi.mocked(fn).mockRestore());
+  }
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const pointer = (target: EventTarget, type: string, clientY: number, buttons: number) =>
+    act(() => {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          clientX: 20,
+          clientY,
+          buttons,
+        }),
+      );
+    });
+  const drag = async (row: Element, releaseY: number) => {
+    await pointer(row, "pointerdown", 40, 1);
+    await pointer(document, "pointermove", -20, 1);
+    await pointer(document, "pointerup", releaseY, 0);
+  };
+  const row = screen.getByText("Thread 1").first();
+  await expect.element(row).toBeVisible();
+  await drag(row.element(), 0);
+  __setClientSettingsForTests({ ...enabled, threadPopoutWindowsEnabled: false });
+  await drag(row.element(), -1);
+  expect(popOutThread).not.toHaveBeenCalled();
+  __setClientSettingsForTests(enabled);
+  await drag(row.element(), -1);
+  expect(popOutThread).toHaveBeenCalledExactlyOnceWith(ref, expect.any(Function), "drag");
+
+  await userEvent.fill(screen.getByRole("combobox", { name: "Search threads" }), "Threa");
+  const result = screen.getByRole("listbox", { name: "Thread search results" }).getByRole("option");
+  await expect.element(result).toBeVisible();
+  await drag(result.element(), window.innerHeight);
+  expect(popOutThread).toHaveBeenCalledTimes(2);
+  expect(popOutThread).toHaveBeenLastCalledWith(ref, expect.any(Function), "drag");
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads

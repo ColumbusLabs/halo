@@ -10,6 +10,7 @@ type Options = {
   touchNone?: boolean;
   onAttach: (sensor: SidebarPointerSensor) => void;
   onFinish: (started: boolean) => void;
+  capturePointer?: (key: string, doc: Document, pointerId: number) => (() => void) | undefined;
   /** Return true to claim the move and hide this position from sorting. */
   onMove?: (point: { x: number; y: number }) => boolean;
   /** Return true to consume the release and cancel sorting. */
@@ -36,6 +37,7 @@ export class SidebarPointerSensor {
   private readonly pointer: PointerEvent;
   private readonly document: Document;
   private readonly window: Window;
+  private releasePointer: (() => void) | undefined;
 
   constructor(private readonly props: Omit<SensorProps<Options>, "activeNode" | "context">) {
     this.pointer = props.event as PointerEvent;
@@ -97,6 +99,11 @@ export class SidebarPointerSensor {
         return;
       }
       this.phase = "dragging";
+      this.releasePointer = this.props.options.capturePointer?.(
+        String(this.props.active),
+        this.document,
+        this.pointer.pointerId,
+      );
       this.document.addEventListener("click", this.suppressClick, { capture: true });
       this.document.addEventListener("selectionchange", this.clearSelection);
       this.clearSelection();
@@ -137,6 +144,7 @@ export class SidebarPointerSensor {
     if (this.phase === "finished") return;
     const aborted = this.phase === "pending";
     this.phase = "finished";
+    this.releasePointer?.();
     this.document.removeEventListener("pointermove", this.move, { capture: true });
     this.document.removeEventListener("pointerup", this.end, { capture: true });
     this.document.removeEventListener("pointercancel", this.pointerCancel, { capture: true });

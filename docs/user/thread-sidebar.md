@@ -140,7 +140,11 @@ On web and desktop, subagents, side chats, and [threads on linked machines](./re
 
 ## Pop a thread out into its own window (beta)
 
-In the desktop app, enable **Settings → Labs → Thread pop-out windows**. Then choose **Pop out into window** from the thread's title menu, its right-click menu in the sidebar, or the command palette. You can also bind a key to `thread.popout`. The thread opens in its own window, so you can keep it on another screen while you work in the main window.
+In the desktop app, drag a single thread from the sidebar or search results past any edge of the main window and release it. The thread opens in its own window on the screen where you drop it. Drag back inside before releasing to keep it in the main window.
+
+You can also choose **Pop out into window** from the thread's title menu, its right-click menu in the sidebar, or the command palette. For a keyboard shortcut, bind a key to `thread.popout`.
+
+Pop-outs are on by default. To turn them off, go to **Settings → Labs → Thread pop-out windows**.
 
 - A pop-out shows one thread with its thread details, terminal, and right panel. Files, diffs, pull requests, and commands you open or run there stay in that window. It has no thread list.
 - To bring a thread back, choose **Return to main window** from the pop-out's title menu, or **Bring back here** in the main window. Closing the pop-out also returns the thread, and leaves the main window where it is. A running turn and open terminals continue.

@@ -2,7 +2,10 @@ import { ClientSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { withHaloDesktopDefaults } from "./haloDesktopSettings.halo.ts";
 import { fromLenientJson } from "./schemaJson.ts";
+
+export { HALO_DESKTOP_CLIENT_SETTINGS } from "./haloDesktopSettings.halo.ts";
 
 /** The desktop app keeps its client settings in this file in its state directory. */
 export const CLIENT_SETTINGS_FILE_NAME = "client-settings.json";
@@ -16,7 +19,6 @@ const decodeClientSettingsValue = Schema.decodeUnknownEffect(ClientSettingsSchem
 export const decodeClientSettingsJson = Effect.fnUntraced(function* (raw: string) {
   const document = yield* decodeClientSettingsDocument(raw);
   // Select the shape before validation so invalid legacy settings cannot become defaults.
-  return yield* decodeClientSettingsValue(
-    Object.hasOwn(document, "settings") ? document.settings : document,
-  );
+  const settings = Object.hasOwn(document, "settings") ? document.settings : document;
+  return yield* decodeClientSettingsValue(withHaloDesktopDefaults(settings));
 });
