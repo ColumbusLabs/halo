@@ -42,3 +42,11 @@ export const haloReactTests = [
   "src/lib/filePreview.halo.test.ts",
   "src/widgets/SubscriptionUsageCoordinator.halo.test.tsx",
 ];
+
+// The same, for single cases of a file whose other cases still hold in Halo. A setup file skips
+// them, because `vp run check:changed` replaces any configured name pattern with its own `-t`.
+export const haloSkippedUpstreamCases = [
+  // Halo's new-chat screen lists every saved Mac, so it has no repository-filtered host list to
+  // cache; haloReactCompilerCoverage.halo.test.ts checks the model options.
+  "caches the new-task model options and host environments",
+];
