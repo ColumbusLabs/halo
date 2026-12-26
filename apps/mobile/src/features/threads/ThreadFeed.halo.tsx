@@ -4,7 +4,7 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { ToolGroupSummaryKind } from "@t3tools/client-runtime/work-log/presentation";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ToolActivityIcon, ToolActivitySurface } from "@t3tools/contracts/providerRuntime";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -240,10 +240,9 @@ function RunFoldWorking({
     environmentId,
     useVisibleSecondClock(visible && pausedLabel === null && !quiet),
   );
-  const seconds = Math.floor((nowMs - Date.parse(startedAt)) / 1_000);
   const gt = useGT();
   const messages = useMessages();
-  const duration = seconds > 0 ? formatDuration(seconds * 1_000, messages) : gt`${{ seconds: 0 }}s`;
+  const duration = formatWholeSecondsDuration(nowMs - Date.parse(startedAt), messages);
   if (pausedLabel !== null) {
     return (
       <Text numberOfLines={1} className="shrink text-md text-foreground-muted">

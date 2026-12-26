@@ -110,6 +110,13 @@ function callsInside(ast: AstNode, ownerName: string): Set<string> {
 }
 
 describe("Halo React Compiler coverage", () => {
+  // Rebuilt options change the new-task context on every provider render and re-render every consumer.
+  it("caches the new-task model options", () => {
+    const flow = compileLikeMetro("src/features/threads/new-task-flow-provider.tsx");
+    expect(allocatesCompilerCache(flow, "NewTaskFlowProvider")).toBe(true);
+    expect(cachedCalls(flow, "buildModelOptions")).toEqual([true]);
+  });
+
   // An uncached style set re-renders every mounted feed row on each streamed update.
   it("caches the chat text styles", () => {
     const feed = compileLikeMetro("src/features/threads/ThreadFeed.tsx");

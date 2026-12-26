@@ -137,6 +137,7 @@ vi.mock("../../state/use-worktree-repository-choices", () => ({
 }));
 
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { scopedProjectKey } from "../../lib/scopedEntities";
 import { NewTaskFlowProvider, useNewTaskFlow } from "./new-task-flow-provider";
 
 function project(environment: string, id: string): EnvironmentProject {
@@ -334,6 +335,24 @@ it("lists saved machines and waits for a project choice before moving an unmatch
   act(() => screen.current.setProject(screen.projects[2]!));
   expect(screen.current.prompt).toBe("keep this draft");
   expect(screen.current.selectedProject).toEqual(screen.projects[2]);
+});
+
+it("selects the checkout an open draft moved to when its own was removed", async () => {
+  using screen = setup();
+  await screen.render(true, screen.projects[0]);
+  const [, kept] = screen.projects;
+  act(() =>
+    mocks.retargetDraft(screen.current.draftKey, {
+      environmentId: kept!.environmentId,
+      projectId: kept!.id,
+    }),
+  );
+  mocks.projects.mockReturnValue(screen.projects.slice(1));
+  await screen.render(true);
+
+  expect(screen.current.selectedProject).toEqual(kept);
+  // Any other key makes the draft screen ask for a project again.
+  expect(screen.current.selectedProjectKey).toBe(scopedProjectKey(kept!.environmentId, kept!.id));
 });
 
 it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {

@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { linkRequestTargetName } from "@t3tools/client-runtime/link-request";
 import { getProjectionArrayReplacementIndex } from "@t3tools/client-runtime/state/orchestration-v2-projection";
+import type { CutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import type { ThreadStructureTurnItem } from "@t3tools/client-runtime/state/models";
 import {
   selectRetainedTurnFoldAssistantIds,
@@ -95,7 +96,7 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { truncate } from "@t3tools/shared/String";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
@@ -1956,7 +1957,8 @@ function formatSettledActivityLabel(
         : block.endedAt
       : maxIsoTimestamp(lastTimestamp, runCompletedAt);
   const elapsed = end === null ? null : computeElapsedMs(block.startedAt, end);
-  const duration = elapsed !== null && elapsed >= 1000 ? formatDuration(elapsed, resolve) : null;
+  const duration =
+    elapsed !== null && elapsed >= 1000 ? formatWholeSecondsDuration(elapsed, resolve) : null;
   if (interrupted) {
     return duration
       ? resolve(msg`You stopped after ${{ duration }}`)
@@ -2395,6 +2397,11 @@ export interface ThreadFeedDisplay {
   readonly activePlanStep?: ThreadFeedPlanStep | null;
   /** Bare commands run in cmd or PowerShell, where `\` separates paths. */
   readonly windowsHost?: boolean;
+  /**
+   * Upstream times a fold from its run's start. Halo's rows time the work between replies, so a
+   * run's start says nothing about its first loaded row, and Halo leaves this unread.
+   */
+  readonly cutOffRun?: CutOffRun | undefined;
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {

@@ -111,6 +111,7 @@ export default defineConfig({
           ],
           setupFiles: [
             "./src/i18n/testing.ts",
+            "./src/lib/skippedUpstreamCases.halo.setup.ts",
             "../../packages/shared/src/testing/longTempDir.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
             "../../packages/shared/src/testing/gitEnv.ts",

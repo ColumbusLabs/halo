@@ -2,7 +2,7 @@
 // between replies folds. Upstream folds a settled turn into one row that hides earlier replies too.
 import { toolGroupAction } from "@t3tools/client-runtime/work-log/presentation";
 import { RunId } from "@t3tools/contracts/baseSchemas";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import * as DateTime from "effect/DateTime";
 import { msg, part, plural } from "gt-react";
@@ -169,7 +169,7 @@ function getFoldLabelTemplates(resolve: MessageResolver): FoldLabelTemplates {
   const templates: FoldLabelTemplates = {
     workedExact: resolve(msg("Worked")),
     thoughtExact: resolve(msg("Thought")),
-    zeroDuration: formatDuration(0, resolve),
+    zeroDuration: formatWholeSecondsDuration(0, resolve),
     workedPrefix,
     workedSuffix,
     stoppedExact: resolve(msg("You stopped this response")),
@@ -247,7 +247,7 @@ function stretchLabel(
   }
   const elapsedMs = end === null ? null : computeElapsedMs(timelineEntryEnd(after), end);
   const duration =
-    elapsedMs !== null && elapsedMs >= 1000 ? formatDuration(elapsedMs, resolve) : null;
+    elapsedMs !== null && elapsedMs >= 1000 ? formatWholeSecondsDuration(elapsedMs, resolve) : null;
   const base = isReasoningOnlyStretch(hidden)
     ? duration
       ? resolve(msg`Thought for ${{ duration }}`)

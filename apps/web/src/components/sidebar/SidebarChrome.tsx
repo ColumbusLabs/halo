@@ -1,5 +1,5 @@
 import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
-import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon, GiftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -21,6 +21,7 @@ import {
   primaryServerKeybindingsAtom,
   primaryServerProvidersIgnoringCheckedAtAtom,
 } from "../../state/server";
+import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { HaloSidebarUsageRing } from "./HaloSidebarUsageRing.halo";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -258,6 +259,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pendingProviderUpdatesCount = useAtomValue(pendingProviderUpdatesCountAtom);
+  const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
@@ -280,6 +282,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings" });
+  };
+
+  const handleWrappedClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/wrapped" });
   };
 
   const handleBackClick = () => {
@@ -335,6 +342,21 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           <SidebarMenuItem className="shrink-0">
             <HaloSidebarUsageRing />
           </SidebarMenuItem>
+          <SidebarUtilityItem
+            icon={
+              <>
+                <GiftIcon />
+                {isWrappedUnopened ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                  />
+                ) : null}
+              </>
+            }
+            label={gt`Wrapped 2026`}
+            onClick={handleWrappedClick}
+          />
         </>
       )}
       <SidebarThreadUndoNotice />

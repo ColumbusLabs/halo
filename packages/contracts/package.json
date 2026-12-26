@@ -1,6 +1,6 @@
 {
   "name": "@t3tools/contracts",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": true,
   "files": [
     "dist"
@@ -92,6 +92,7 @@
     "./workspaceFolders": "./src/workspaceFolders.ts",
     "./worktreeMcp": "./src/worktreeMcp.ts",
     "./worktreeSetup": "./src/worktreeSetup.ts",
+    "./wrapped": "./src/wrapped.ts",
     "./codexCloud.halo": "./src/codexCloud.halo.ts",
     "./fixedTimes.halo": "./src/fixedTimes.halo.ts",
     "./haloLatestReply.halo": "./src/haloLatestReply.halo.ts",
