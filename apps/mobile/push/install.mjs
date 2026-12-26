@@ -163,7 +163,13 @@ function waitMs(ms) {
 
 async function loadAndValidateConfig(configPath) {
   const raw = await NodeFSP.readFile(configPath, "utf8");
-  const parsed = JSON.parse(raw);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // JSON parser diagnostics can include the surrounding credential text.
+    throw new Error("Configuration must be valid JSON");
+  }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("Configuration must be a JSON object");
   }

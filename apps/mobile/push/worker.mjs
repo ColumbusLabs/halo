@@ -362,7 +362,7 @@ function statusTargets(env, devices) {
 }
 
 async function sendStatusAlert(env, environmentId, kind, devices, now) {
-  const targets = statusTargets(env, devices);
+  const targets = statusTargets(environmentId === env.HALO_ENVIRONMENT_ID ? env : {}, devices);
   if (targets.length === 0) return { hasRetry: false, invalidTokens: [] };
   const alert = STATUS_ALERTS[kind];
   const payload = JSON.stringify({
@@ -605,8 +605,17 @@ export default {
     if (url.pathname !== "/v1/events" && url.pathname !== "/v1/heartbeat")
       return json(404, { error: "not_found" });
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
-    if (!(await authorized(request.headers.get("authorization"), env.PUBLISH_TOKEN)))
-      return json(401, { error: "unauthorized" });
+    const header = request.headers.get("authorization");
+    if (!(await authorized(header, env.PUBLISH_TOKEN))) {
+      if (!env.SECONDARY_ENVIRONMENT_ID || !(await authorized(header, env.SECONDARY_PUBLISH_TOKEN)))
+        return json(401, { error: "unauthorized" });
+      // The second watcher must supply its own registered devices, including on recovery.
+      env = {
+        ...env,
+        HALO_ENVIRONMENT_ID: env.SECONDARY_ENVIRONMENT_ID,
+        HALO_DEVICE_TOKEN: undefined,
+      };
+    }
     if (!env.DB || !env.HALO_ENVIRONMENT_ID || !env.APNS_KEY_ID || !env.APNS_PRIVATE_KEY)
       return json(503, { error: "unavailable" });
     if (url.pathname === "/v1/heartbeat") return handleHeartbeat(request, env);

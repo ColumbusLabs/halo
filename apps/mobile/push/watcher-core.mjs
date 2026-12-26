@@ -782,7 +782,16 @@ export function createHeartbeat({
 }
 
 export function validateConfig(config) {
-  for (const key of ["origin", "t3Token", "publishToken", "pushUrl", "environmentId"])
+  if ("pairingCode" in config && ("t3Token" in config || "dpopPrivateKey" in config))
+    throw new Error("Choose one watcher authentication method");
+  if ("dpopPrivateKey" in config && !config.dpopPrivateKey) throw new Error("Invalid watcher key");
+  for (const key of [
+    "origin",
+    "pairingCode" in config ? "pairingCode" : "t3Token",
+    "publishToken",
+    "pushUrl",
+    "environmentId",
+  ])
     if (typeof config[key] !== "string" || !config[key].trim())
       throw new Error(`Missing configuration: ${key}`);
   if (config.previews !== undefined && typeof config.previews !== "boolean")

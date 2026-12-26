@@ -1,9 +1,9 @@
 # Halo push pilot
 
-The Mac watcher reads the stock T3 Code 0.1.13 shell stream with an
+The Mac watcher reads the local Halo shell stream with an
 `orchestration:read` session. It reports finished root and fork turns, turn
 failures, and actionable approval and input requests. Tapping a request opens
-the thread that owns it, including a subagent in a fork. The official desktop
+the thread that owns it, including a subagent in a fork. The desktop
 app provides the execution events over its existing authenticated API.
 
 **Only when finished or waiting on you** is on by default, under Settings →
@@ -128,18 +128,37 @@ environments. Keep the trigger from the example in the deployment config. For a
 rollback, restore the previous watcher before the previous Worker so queued
 events only use fields the older Worker accepts.
 
+## Connecting a second Mac
+
+Keep the first Mac’s secrets intact. Set Worker secrets `SECONDARY_ENVIRONMENT_ID`
+and `SECONDARY_PUBLISH_TOKEN` to the second Mac’s environment ID and a separate
+random token. Use that pair in the second watcher’s configuration. Each watcher
+can publish only for its own environment. The second Mac requires registered
+devices and never falls back to the first Mac’s legacy device token.
+
 ## Run the watcher
 
-Pair through the stock desktop settings with only the thread-read scope.
-Exchange the one-time pairing code for an environment bearer token and keep
-the bearer in a private configuration file outside the repository (default:
-`~/.config/halo-push/watcher.json`). Never reuse the official mobile client's
-session.
+On each Mac, create a one-time pairing code with only the thread-read scope
+in Sharing & access, or run `t3 auth pairing create --scope orchestration:read`
+locally. Put the code in `pairingCode` in a private configuration file outside
+the repository (default `~/.config/halo-push/watcher.json`, mode `0600`).
+Use a separate random publish token for each Mac. Never reuse a phone session.
+
+On hosts supporting renewable device sessions, the watcher exchanges the code
+once and replaces it with a key-bound token and private key in the same file.
+The watcher renews with the local server before expiry and on reconnect. No
+scheduled CLI command is needed. Revoking the device in Sharing & access stops
+renewal. After revocation or 30 days without renewal, remove `t3Token` and
+`dpopPrivateKey`, add a fresh `pairingCode`, and reinstall the watcher.
+
+Existing bearer-only configurations still work until their token expires.
+To migrate, replace `t3Token` with `pairingCode` and reinstall, then revoke the
+old watcher session after confirming synchronization.
 
 ```json
 {
   "origin": "http://127.0.0.1:3773",
-  "t3Token": "<read-only T3 bearer>",
+  "pairingCode": "<one-time thread-read pairing code>",
   "pushUrl": "https://halo-push.<account>.workers.dev/v1/events",
   "publishToken": "<the Worker's PUBLISH_TOKEN>",
   "environmentId": "<the Worker's HALO_ENVIRONMENT_ID>",

@@ -47,6 +47,9 @@ node_modules/
 .env*
 !.env.example
 apps/mobile/push/wrangler.jsonc
+apps/mobile/push/watcher*.json
+apps/mobile/push/watcher*.json.state
+apps/mobile/push/.dev.vars*
 
 # pnpm content-addressable store; never belongs in the repo.
 .pnpm-store/

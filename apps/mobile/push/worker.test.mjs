@@ -552,6 +552,41 @@ const heartbeatReq = (value, auth = "Bearer secret") =>
     body: typeof value === "string" ? value : JSON.stringify(value),
   });
 
+test("isolates both Macs’ event routes, heartbeat ownership and legacy device fallback", async () => {
+  const { env } = setup();
+  env.SECONDARY_ENVIRONMENT_ID = "env2";
+  env.SECONDARY_PUBLISH_TOKEN = "secondary";
+  const auth = "Bearer secondary";
+  const secondaryEvent = { ...event, environmentId: "env2" };
+  const beat = { environmentId: "env2", sentAt: fixedNow };
+  assert.equal((await worker.fetch(heartbeatReq(beat, auth), env)).status, 200);
+  assert.equal((await worker.fetch(heartbeatReq(beat), env)).status, 400);
+  assert.equal(
+    (await worker.fetch(heartbeatReq({ ...beat, environmentId: "env/1" }, auth), env)).status,
+    400,
+  );
+  assert.equal((await worker.fetch(req(secondaryEvent), env)).status, 400);
+  assert.equal((await worker.fetch(req(event, auth), env)).status, 400);
+  assert.equal((await worker.fetch(req(secondaryEvent, auth), env)).status, 503);
+  const device = {
+    token: "11".repeat(32),
+    environment: "production",
+    topic: "com.columbuslabs.halo",
+  };
+  const sent = [];
+  globalThis.fetch = async (url, opts) => {
+    sent.push([url, JSON.parse(opts.body).body.deepLink]);
+    return new Response(null, { status: 200 });
+  };
+  assert.equal(
+    (await worker.fetch(req({ ...secondaryEvent, devices: [device] }, auth), env)).status,
+    200,
+  );
+  assert.deepEqual(sent, [
+    ["https://api.push.apple.com/3/device/" + device.token, "/threads/env2/thread%2Fwith%20spaces"],
+  ]);
+});
+
 test("heartbeat inserts and updates watcher_heartbeats", async () => {
   const { env, db } = setup();
   const token1 = "11".repeat(32);

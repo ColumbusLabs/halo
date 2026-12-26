@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { openWatcherSession } from "./watcherAuth.halo.mjs";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -222,9 +223,16 @@ export function createCheckpointStore(statePath, initialCheckpoint, isFresh = fa
 export async function readAuthResponse(config, path, method, stage, fetchImpl = fetch) {
   let response;
   try {
-    response = await fetchImpl(new URL(path, config.origin), {
+    const url = new URL(path, config.origin);
+    response = await fetchImpl(url, {
+      redirect: "error",
       method,
-      headers: { authorization: `Bearer ${config.t3Token}` },
+      headers: config.proof
+        ? {
+            authorization: `DPoP ${config.t3Token}`,
+            dpop: await config.proof(method, url.href, config.t3Token),
+          }
+        : { authorization: `Bearer ${config.t3Token}` },
       signal: AbortSignal.timeout(10000),
     });
   } catch {
@@ -468,16 +476,22 @@ export async function main() {
   state.setOnlyWhenDone(true);
 
   async function connect() {
-    const session = await readAuthResponse(config, "/api/auth/session", "GET", "session");
+    const auth = await openWatcherSession(config, process.env.HALO_PUSH_CONFIG);
+    const session = await readAuthResponse(auth, "/api/auth/session", "GET", "session");
     if (session?.authenticated !== true) throw new WatcherError("session_auth");
     if (!hasReadOnlyScope(session)) throw new WatcherError("session_scope");
-    const response = await readAuthResponse(config, "/api/auth/websocket-ticket", "POST", "ticket");
+    const response = await readAuthResponse(auth, "/api/auth/websocket-ticket", "POST", "ticket");
     const ticket = response?.ticket;
     if (typeof ticket !== "string" || !ticket) throw new WatcherError("ticket_payload");
     const url = new URL("/ws", config.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("orchestrationProtocol", ORCHESTRATION_PROTOCOL_VERSION);
     url.searchParams.set("wsTicket", ticket);
+    if (auth.proof)
+      url.searchParams.set(
+        "dpop",
+        await auth.proof("GET", new URL("/ws", config.origin).href, ticket),
+      );
     state.begin();
     const program = Effect.scoped(
       Effect.gen(function* () {
@@ -534,7 +548,9 @@ export async function main() {
         );
       }),
     );
-    const result = await Effect.runPromiseExit(program);
+    const result = await Effect.runPromiseExit(
+      auth.keepAlive ? Effect.raceFirst(program, auth.keepAlive) : program,
+    );
     if (Exit.isFailure(result)) {
       throw Option.getOrUndefined(Cause.findErrorOption(result.cause));
     }
