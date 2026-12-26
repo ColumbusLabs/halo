@@ -316,6 +316,7 @@ function HaloLinearIssuesWorkspace({
   return (
     <HaloLinearSession
       key={identity.revision}
+      identityKnown={!!identity.account}
       environmentId={environmentId}
       linearConnection={linearConnection}
       connectionsQuery={connectionsQuery}
@@ -326,6 +327,7 @@ function HaloLinearIssuesWorkspace({
 }
 
 function HaloLinearSession({
+  identityKnown,
   environmentId,
   linearConnection,
   connectionsQuery,
@@ -333,6 +335,7 @@ function HaloLinearSession({
   onSwitchToTrackers,
 }: {
   readonly environmentId: EnvironmentId | null;
+  readonly identityKnown: boolean;
   readonly linearConnection: IssueTrackerConnection | null;
   readonly connectionsQuery: EnvironmentQueryView<IssueTrackerConnectionList>;
   readonly viewSwitcher: React.ReactNode;
@@ -358,9 +361,9 @@ function HaloLinearSession({
   const statusRequest = useRef(0);
   const connecting = connectState === "saving" || connectState === "discovering";
   const confirmed = !connectionsQuery.isPending && connectionsQuery.isSuccess && linearConnected;
-  if (connectState === "discovering" && !connectionsQuery.isPending) {
-    setConnectState(confirmed ? null : "failed");
-    if (confirmed) setProxyStatus(null);
+  if (connectState === "discovering" && confirmed) {
+    setConnectState(null);
+    setProxyStatus(null);
   }
   if (
     proxyStatus &&
@@ -373,14 +376,20 @@ function HaloLinearSession({
     setConnectState(null);
   }
 
+  const probeStatus =
+    !connectionsQuery.isPending &&
+    connectState !== "saving" &&
+    (!linearConnected || (connectState === "discovering" && !confirmed));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Probe the secret store for an iPhone-synced key when the tracker list refreshes.
   useEffect(() => {
-    if (!api || linearConnected || connecting || connectionsQuery.isPending) return;
+    if (!api || !probeStatus) return;
     const id = ++statusRequest.current;
     const publishStatus = (connected: boolean) => {
       if (statusRequest.current !== id) return;
       if (!connected) api.clearCache?.();
-      else setConnectState(null);
+      setConnectState((current) =>
+        connected ? null : current === "discovering" ? "failed" : current,
+      );
       setProxyStatus(connected);
     };
     void api.status().then(
@@ -392,14 +401,42 @@ function HaloLinearSession({
     };
   }, [
     api,
-    linearConnected,
-    connecting,
-    connectionsQuery.isPending,
+    probeStatus,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A refreshed tracker list can signal a new iPhone key even if Linear is still absent.
     connectionsQuery.dataUpdatedAt,
   ]);
 
   const isConnected = proxyStatus === true || (proxyStatus === null && linearConnected);
+  const initialViewer = useRef<{ user: string; org: string } | null>(null);
+  const [identityCheck, setIdentityCheck] = useState<"unknown" | "same" | "changed" | "failed">(
+    identityKnown ? "same" : "unknown",
+  );
+  const checkIdentity = isConnected && identityKnown && identityCheck === "unknown";
+  const blockList = checkIdentity || identityCheck === "failed";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A default credential can change between an unidentified workspace load and the first successful tracker probe.
+  useEffect(() => {
+    if (!api || !checkIdentity) return;
+    let active = true;
+    const prior = initialViewer.current;
+    void api.verify().then(
+      ({ viewer, organization }) => {
+        if (!active) return;
+        if (viewer.id === prior?.user && organization.id === prior.org) {
+          setIdentityCheck("same");
+        } else {
+          api.clearCache?.();
+          setIdentityCheck("changed");
+        }
+      },
+      () => {
+        if (active) setIdentityCheck("failed");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, checkIdentity]);
+
   const checkingConnection =
     environmentId !== null &&
     !connecting &&
@@ -493,12 +530,16 @@ function HaloLinearSession({
             </div>
           ) : isConnected && api && environmentId ? (
             <HaloLinearConnectedList
-              key={environmentId}
+              key={identityCheck === "changed" ? "replacement" : "initial"}
               api={api}
+              hidden={blockList}
+              onWorkspaceLoaded={({ viewer, organization }) => {
+                initialViewer.current ??= { user: viewer.id, org: organization.id };
+              }}
               environmentId={environmentId}
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
-              onProxyReady={() => {
+              onResetDisconnectRetry={() => {
                 retriedProxyDisconnect.current = false;
               }}
               onDisconnectedByServer={handleProxyDisconnect}
@@ -514,6 +555,29 @@ function HaloLinearSession({
           )}
         </div>
       </div>
+
+      {blockList && isConnected ? (
+        <AlertDialog open>
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{gt`Issues`}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {identityCheck === "failed" ? (
+                  gt`Couldn’t reach Linear right now. Try again.`
+                ) : (
+                  <Spinner />
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <Button variant="outline" onClick={onSwitchToTrackers}>{gt`Trackers`}</Button>
+              {identityCheck === "failed" ? (
+                <Button onClick={() => setIdentityCheck("unknown")}>{gt`Refresh issues`}</Button>
+              ) : null}
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
+      ) : null}
 
       <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
         <AlertDialogPopup>
@@ -725,14 +789,18 @@ export function HaloLinearConnectedList({
   connectionsData,
   onRequestDisconnect,
   onDisconnectedByServer,
-  onProxyReady,
+  onResetDisconnectRetry,
+  onWorkspaceLoaded,
+  hidden,
 }: {
   readonly api: LinearClient;
   readonly environmentId: EnvironmentId;
   readonly connectionsData: IssueTrackerConnectionList | null;
   readonly onRequestDisconnect: () => void;
   readonly onDisconnectedByServer: () => void;
-  readonly onProxyReady?: () => void;
+  readonly onResetDisconnectRetry?: () => void;
+  readonly onWorkspaceLoaded?: (workspace: LinearWorkspace) => void;
+  readonly hidden?: boolean;
 }) {
   const gt = useGT();
   const describe = useHaloLinearError();
@@ -766,8 +834,8 @@ export function HaloLinearConnectedList({
   const ready = workspace !== null && loadedKey !== "";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Re-arm connection recovery only after both proxy reads succeed, so a persistent 404 on either cannot loop.
   useEffect(() => {
-    if (ready) onProxyReady?.();
-  }, [ready, onProxyReady]);
+    if (ready) onResetDisconnectRetry?.();
+  }, [ready, onResetDisconnectRetry]);
 
   const envProjects = projects.filter((project) => project.environmentId === environmentId);
   const allProjects = envProjects.length > 0 ? envProjects : projects;
@@ -824,6 +892,7 @@ export function HaloLinearConnectedList({
       (next) => {
         if (workspaceLoadRef.current !== token) return;
         workspaceLoadRef.current = null;
+        onWorkspaceLoaded?.(next);
         setWorkspace(next);
       },
       (e) => {
@@ -893,6 +962,7 @@ export function HaloLinearConnectedList({
 
   const load = async (mode: "more" | "refresh" | "sync") => {
     if (activeRequestRef.current && mode === "more") return;
+    if (mode === "refresh") onResetDisconnectRetry?.();
     const id = ++requestRef.current;
     activeRequestRef.current = true;
     setManualBusy(true);
@@ -1014,7 +1084,7 @@ export function HaloLinearConnectedList({
         });
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div className={cn("flex min-h-0 flex-1 overflow-hidden", hidden && "invisible")}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
           <WorkspacePageContainer width="expanded" className="min-h-full gap-3 py-4">
