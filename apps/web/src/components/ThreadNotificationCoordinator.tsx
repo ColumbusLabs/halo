@@ -175,19 +175,21 @@ export function startThreadNotifications(
       environmentId?: EnvironmentId;
       threadId?: ThreadId;
     };
+  /** The thread in the open tab of the route thread's panel. */
+  const activePanelThreadId = (byThreadKey = useRightPanelStore.getState().byThreadKey) => {
+    const { environmentId, threadId } = activeThread();
+    if (environmentId === undefined || threadId === undefined) return null;
+    const activeRef = { environmentId, threadId };
+    if (isThreadPoppedOut(activeRef)) return null;
+    const surface = selectActiveRightPanelSurface(byThreadKey, activeRef);
+    return surface?.kind === "thread" ? surface.threadId : null;
+  };
   /** Whether the main window shows the thread: on its own route, or a side chat as the open panel tab. */
   const isOnScreen = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
     const active = activeThread();
     if (active.environmentId !== environmentId || active.threadId === undefined) return false;
     if (active.threadId === thread.id) return true;
-    if (thread.lineage.sideChat !== true) return false;
-    const activeRef = { environmentId, threadId: active.threadId };
-    if (isThreadPoppedOut(activeRef)) return false;
-    const surface = selectActiveRightPanelSurface(
-      useRightPanelStore.getState().byThreadKey,
-      activeRef,
-    );
-    return surface?.kind === "thread" && surface.threadId === thread.id;
+    return thread.lineage.sideChat === true && activePanelThreadId() === thread.id;
   };
   const visitedAtMs = (thread: EnvironmentThreadShell) =>
     thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
@@ -334,23 +336,38 @@ export function startThreadNotifications(
     if (document.visibilityState !== "visible" || !document.hasFocus()) return false;
     return isOnScreen(environmentId, thread) && !isThreadPoppedOut(ref);
   };
-  // Focusing the window or opening a thread clears only that thread's non-approval notification,
-  // preserving unread badges for unvisited threads and active pending approvals.
-  const clearActiveThreadCompletionPending = () => {
+  // Focusing the window or opening a thread clears only the non-approval notifications of the
+  // threads on screen, preserving unread badges for unvisited threads and active pending approvals.
+  const clearCompletionPending = (environmentId: EnvironmentId, threadId: ThreadId) => {
     if (document.visibilityState !== "visible" || !document.hasFocus()) return;
-    const { environmentId, threadId } = activeThread();
-    if (environmentId === undefined || threadId === undefined) return;
     const tag = threadNotificationTag(environmentId, threadId);
     const entry = pending.get(tag);
     if (entry === undefined || entry.isApproval) return;
     removePendingEntry(tag, entry);
   };
-  const closeOpenedThreadToasts = () => {
+  const clearActiveThreadCompletionPending = () => {
     const { environmentId, threadId } = activeThread();
     if (environmentId === undefined || threadId === undefined) return;
+    clearCompletionPending(environmentId, threadId);
+    const panelThreadId = activePanelThreadId();
+    if (panelThreadId !== null) clearCompletionPending(environmentId, panelThreadId);
+  };
+  const closeThreadNotifications = (environmentId: EnvironmentId, threadId: ThreadId) => {
     const opened = threadKey({ environmentId, threadId });
     closeToasts((key) => key === opened);
-    clearActiveThreadCompletionPending();
+    clearCompletionPending(environmentId, threadId);
+  };
+  const closePanelThreadNotifications = () => {
+    const { environmentId } = activeThread();
+    const threadId = activePanelThreadId();
+    if (environmentId === undefined || threadId === null) return;
+    closeThreadNotifications(environmentId, threadId);
+  };
+  const closeOpenedThreadNotifications = () => {
+    const { environmentId, threadId } = activeThread();
+    if (environmentId === undefined || threadId === undefined) return;
+    closeThreadNotifications(environmentId, threadId);
+    closePanelThreadNotifications();
   };
   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
   // one whose thread left a live environment's list cannot be judged, so it closes too;
@@ -999,7 +1016,13 @@ export function startThreadNotifications(
     registry.subscribe(environmentThreadShells.anyEnvironmentHidingAtom, closeHiddenPending),
     registry.subscribe(environmentThreadShells.threadRefsAtom, closeHiddenPending),
   ];
-  const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadToasts);
+  const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadNotifications);
+  const unsubscribePanel = useRightPanelStore.subscribe((state, previous) => {
+    if (state.byThreadKey === previous.byThreadKey) return;
+    if (activePanelThreadId() !== activePanelThreadId(previous.byThreadKey)) {
+      closePanelThreadNotifications();
+    }
+  });
   onSettings();
 
   return () => {
@@ -1011,6 +1034,7 @@ export function startThreadNotifications(
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();
+    unsubscribePanel();
     for (const entry of watched.values()) entry.unsubscribe();
     watched.clear();
     stopModeListeners();

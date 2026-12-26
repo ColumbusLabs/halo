@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 vi.mock("@expo/ui/swift-ui", () => ({
   HStack: "HStack",
   Image: "Image",
+  Link: "Link",
   Spacer: "Spacer",
   Text: "Text",
   VStack: "VStack",
@@ -16,6 +17,7 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
     accessibilityElement: modifier,
     accessibilityLabel: modifier,
     activityBackgroundTint: modifier,
+    buttonStyle: modifier,
     containerBackground: modifier,
     font: modifier,
     foregroundStyle: modifier,
@@ -89,6 +91,33 @@ describe("agent activity widget links", () => {
         expect(rendered).not.toContain("halo://");
         expect(rendered).not.toContain("example.org");
       }
+    }
+  });
+
+  it("links each row to its own thread with Halo's scheme", () => {
+    const props = {
+      title: "Agents",
+      subtitle: "",
+      activeCount: 2,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      activities: [
+        row({ threadId: "thread-1", deepLink: "/threads/env-1/thread-1" }),
+        row({ threadId: "thread-2", deepLink: "/threads/env-1/thread-2" }),
+      ],
+    };
+    const environment = { colorScheme: "dark", widgetRenderingMode: "fullColor" } as const;
+    for (const layout of [
+      render(props, environment),
+      AgentActivityWidget(props, {
+        ...environment,
+        widgetFamily: "systemMedium",
+        configuration: undefined,
+      }),
+    ]) {
+      const rendered = JSON.stringify(layout);
+      expect(rendered).toContain('"destination":"halo://threads/env-1/thread-1"');
+      expect(rendered).toContain('"destination":"halo://threads/env-1/thread-2"');
+      expect(rendered).not.toContain("t3code://");
     }
   });
 });
