@@ -113,16 +113,23 @@ export function HaloLiveThoughtIcon(props: {
   );
 }
 
-/** The sidebar's working status: the 4-dot morphing indicator tinted with the thread's model accent. */
+/** Supply a status label only when the dots stand alone. */
 export function HaloWorkingStatusIcon({
   className,
   color,
+  label,
 }: {
   readonly className: string;
   readonly color?: string | undefined;
+  readonly label?: string;
 }) {
   return (
-    <span ref={observeVisibleAnimation} className="flex shrink-0 items-center justify-center">
+    <span
+      ref={observeVisibleAnimation}
+      role={label ? "status" : undefined}
+      aria-label={label}
+      className="flex shrink-0 items-center justify-center"
+    >
       <HaloWorkingDots className={className} color={color} />
     </span>
   );

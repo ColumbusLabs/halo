@@ -101,6 +101,7 @@ import {
   removeThreadFromGroup,
 } from "./threadGroupActions.ts";
 import { threadPrBadge } from "./threadPrBadge.ts";
+import { HALO_THREAD_ACTIVITY_ICON } from "./haloThreadStatus.halo.ts";
 import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
   HighlightedTitle,
@@ -500,17 +501,17 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   },
   preparing: {
     label: msg({ context: "thread status, its workspace is being set up" })`Setting up`,
-    icon: "circle.dashed",
+    icon: HALO_THREAD_ACTIVITY_ICON,
     color: (theme) => theme.working,
   },
   working: {
     label: msg({ context: "thread status" })`Working`,
-    icon: "circle.dashed",
+    icon: HALO_THREAD_ACTIVITY_ICON,
     color: (theme) => theme.working,
   },
   waiting: {
     label: msg({ context: "thread status" })`Waiting`,
-    icon: "circle.dashed.inset.filled",
+    icon: HALO_THREAD_ACTIVITY_ICON,
     color: (theme) => theme.muted,
   },
   failed: {
@@ -526,7 +527,7 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
 };
 const GOAL_STATUS: StatusEntry = {
   label: msg({ context: "thread status, working toward a goal" })`Goal`,
-  icon: "circle.dashed",
+  icon: HALO_THREAD_ACTIVITY_ICON,
   color: (theme) => theme.working,
 };
 const DONE_STATUS: StatusEntry = {

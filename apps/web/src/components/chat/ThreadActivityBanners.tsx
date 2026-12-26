@@ -22,7 +22,6 @@ import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-lab
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, T, Var } from "gt-react";
 import {
-  CircleDashedIcon,
   CircleStopIcon,
   GitBranchIcon,
   MessageCircleIcon,
@@ -36,6 +35,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
 import { isMacPlatform } from "~/lib/utils";
 import { BackgroundWorkDetailsPanel, BackgroundWorkDetailsTrigger } from "./BackgroundWorkDetails";
+import { HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
 import { UserExclamationIcon } from "../UserExclamationIcon";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -317,7 +317,7 @@ function backgroundWorkNowItem(
     ) : rows.every(isCommand) ? (
       <TerminalIcon />
     ) : (
-      <CircleDashedIcon />
+      <HaloWorkingStatusIcon className="size-3.5" />
     ),
     title: forUser ? (
       <T>Waiting on you</T>

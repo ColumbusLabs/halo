@@ -27,6 +27,7 @@ import {
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
 import { cn } from "~/lib/utils";
 import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
 
@@ -130,7 +131,7 @@ export function SubagentTooltipContent(props: {
   const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
   const failed = ["failed", "error"].includes(props.status);
   const StatusIcon = working
-    ? CircleDashedIcon
+    ? HaloWorkingStatusIcon
     : failed
       ? CircleXIcon
       : props.status === "completed"

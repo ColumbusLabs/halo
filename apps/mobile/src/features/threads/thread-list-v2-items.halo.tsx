@@ -3,6 +3,7 @@ import type { SidebarRowLayout } from "@t3tools/client-runtime/thread-row-layout
 import {
   DEFAULT_THREAD_SWIPES,
   hasDefaultThreadSwipes,
+  type ThreadListStatus,
   type ThreadSwipePreferences,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
@@ -114,19 +115,19 @@ export function ThreadRowStatusIcon(props: {
   );
 }
 
-// A working chat shows the hopping dots in its model's color instead of a still symbol.
-export function haloThreadRowWorkingColor(
-  working: boolean,
+export function haloThreadRowDots(
+  status: ThreadListStatus,
   thread: EnvironmentThreadShell,
   providerInstance: ThreadRowProviderInstance | null,
 ) {
-  return working
-    ? modelAccentColor(
-        thread.modelSelection.model,
-        providerInstance?.driverKind,
-        providerInstance?.accentColor,
-      )
-    : undefined;
+  if (status !== "preparing" && status !== "working" && status !== "waiting") return undefined;
+  return {
+    color: modelAccentColor(
+      thread.modelSelection.model,
+      providerInstance?.driverKind,
+      providerInstance?.accentColor,
+    ),
+  };
 }
 
 interface HaloCompactRow {

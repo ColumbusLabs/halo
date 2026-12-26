@@ -48,8 +48,6 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleDashedIcon,
-  CircleDotDashedIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
@@ -714,8 +712,6 @@ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
 
 const TOP_STATUS_ICONS = {
   connection: UnplugIcon,
-  working: CircleDashedIcon,
-  waiting: CircleDotDashedIcon,
   input: CircleHelpFilledIcon,
   action: UserAlertFilledIcon,
   request: UserFilledIcon,
@@ -726,11 +722,11 @@ const TOP_STATUS_ICONS = {
 } as const;
 
 export function TopStatusIcon(props: {
-  icon: keyof typeof TOP_STATUS_ICONS;
+  icon: keyof typeof TOP_STATUS_ICONS | "working" | "waiting";
   className?: string | undefined;
   workingColor?: string | undefined;
 }) {
-  if (props.icon === "working") {
+  if (props.icon === "working" || props.icon === "waiting") {
     return (
       <HaloWorkingStatusIcon
         className={cn("size-3.5 shrink-0", props.className)}
@@ -1174,7 +1170,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
   const workingColor =
-    topStatus?.icon === "working"
+    topStatus?.icon === "working" || topStatus?.icon === "waiting"
       ? haloModelAccentColor(
           thread.modelSelection.model,
           providerEntry?.driverKind,

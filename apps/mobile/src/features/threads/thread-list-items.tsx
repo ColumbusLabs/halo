@@ -179,7 +179,7 @@ import {
   haloPendingRowLabel,
   haloPendingRowLayout,
   haloThreadRowAccessibilityLabel,
-  haloThreadRowWorkingColor,
+  haloThreadRowDots,
   haloThreadSwipes,
   haloTriageAccessibility,
 } from "./thread-list-v2-items.halo";
@@ -1690,7 +1690,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     isSelected: selected,
   });
   const fadeCard = shouldFadeThreadRow({ status, selected });
-  const workingColor = haloThreadRowWorkingColor(status === "working", thread, providerInstance);
+  const dots = haloThreadRowDots(status, thread, providerInstance);
   const livePendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -2484,7 +2484,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     <ThreadRowStatus
       environmentId={thread.environmentId}
       selected={selected}
-      working={status === "working" ? { color: workingColor } : undefined}
+      working={dots}
       value={{
         kind: "run",
         label: statusEntry,
@@ -2657,8 +2657,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       tone={rowItemContent.tone}
       woke={showsWoke}
       statusLabel={statusLabel}
-      working={status === "working"}
-      workingColor={workingColor}
+      working={dots !== undefined}
+      workingColor={dots?.color}
     />
   ) : null;
   const haloTriage = haloTriageAccessibility(gt, {

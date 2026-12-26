@@ -16,7 +16,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { withUniwind } from "uniwind";
 
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ControlPill } from "../../components/ui/ControlPill";
@@ -25,6 +24,7 @@ import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { resolveFloatingControlReservedWidth } from "./floatingWorkingCompanion.halo";
+import { LiveActivityDots } from "./live-activity-dots";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 44;
@@ -573,7 +573,7 @@ function FloatingStatusLabel(props: {
             type="monochrome"
           />
         ) : (
-          <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+          <LiveActivityDots />
         )}
         <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}

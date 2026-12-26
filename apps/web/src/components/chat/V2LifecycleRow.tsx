@@ -62,7 +62,7 @@ import {
   MessageSquareIcon,
 } from "lucide-react";
 
-import { Spinner } from "../ui/spinner";
+import { HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -717,7 +717,7 @@ function SubagentTimelineLink(props: {
             ) : settled || liveStatus === "idle" ? (
               <CircleStopIcon aria-hidden className="size-3.5" />
             ) : (
-              <Spinner size="sm" tone="muted" aria-label={statusLabel} />
+              <HaloWorkingStatusIcon className="size-3.5" label={statusLabel} />
             )}
           </>
         )}
