@@ -2,7 +2,11 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { hasSavedBearerRoute } from "@t3tools/client-runtime/connection";
 import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
-import { serverUpdateFailureText, splitMoreInfoLink } from "@t3tools/client-runtime/state/server";
+import {
+  refusedUpdateReason,
+  serverUpdateFailureText,
+  splitMoreInfoLink,
+} from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomValue } from "@effect/atom-react";
@@ -139,10 +143,15 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         thread.pendingSubagentRequest != null),
   );
   const parsedError = error ? splitMoreInfoLink(error) : null;
+  const refusal = checkedRelease?.targetVersion
+    ? refusedUpdateReason(config, checkedRelease.targetVersion)
+    : null;
   const updateFailure =
     updateState.status === "failed"
       ? splitMoreInfoLink(serverUpdateFailureText(updateState, messages))
-      : null;
+      : refusal !== null
+        ? splitMoreInfoLink(refusal)
+        : null;
 
   async function run(label: string, action: () => Promise<void>) {
     if (pendingRef.current) return;
@@ -485,6 +494,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                   )}
                   {checkedRelease?.targetVersion &&
                   !updatesDenial &&
+                  refusal === null &&
                   supportsEnvironmentUpdate(config.environment.capabilities) ? (
                     <SettingsActionRow
                       icon="arrow.up.circle"
