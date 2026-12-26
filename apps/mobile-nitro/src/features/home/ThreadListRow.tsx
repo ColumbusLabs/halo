@@ -512,7 +512,7 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   },
   waiting: {
     label: msg({ context: "thread status" })`Waiting`,
-    icon: HALO_THREAD_ACTIVITY_ICON,
+    icon: "circle.dashed.inset.filled",
     color: (theme) => theme.muted,
   },
   failed: {

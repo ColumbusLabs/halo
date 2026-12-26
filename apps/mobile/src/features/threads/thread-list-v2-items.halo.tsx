@@ -120,7 +120,7 @@ export function haloThreadRowDots(
   thread: EnvironmentThreadShell,
   providerInstance: ThreadRowProviderInstance | null,
 ) {
-  if (status !== "preparing" && status !== "working" && status !== "waiting") return undefined;
+  if (status !== "preparing" && status !== "working") return undefined;
   return {
     color: modelAccentColor(
       thread.modelSelection.model,
