@@ -336,10 +336,11 @@ function HaloLinearSession({
   const [disconnecting, setDisconnecting] = useState(false);
   const linearConnected = linearConnection?.connected === true;
   const statusRequest = useRef(0);
+  const discoveringAccount = connectionsQuery.data === null && connectionsQuery.isPending;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Probe the secret store for an iPhone-synced key when the tracker list refreshes.
   useEffect(() => {
-    if (!api || linearConnected) return;
+    if (!api || linearConnected || discoveringAccount) return;
     const id = ++statusRequest.current;
     const publishStatus = (connected: boolean) => {
       if (statusRequest.current !== id) return;
@@ -354,7 +355,7 @@ function HaloLinearSession({
       statusRequest.current++;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A refreshed tracker list can signal a new iPhone key even if Linear is still absent.
-  }, [api, linearConnected, connectionsQuery.dataUpdatedAt]);
+  }, [api, linearConnected, discoveringAccount, connectionsQuery.dataUpdatedAt]);
 
   const isConnected = proxyStatus ?? linearConnected;
   const checkingConnection =
@@ -845,6 +846,18 @@ export function HaloLinearConnectedList({
     }
   };
 
+  const onSaved = useStableCallback((saved?: LinearDetail) => {
+    if (saved) {
+      setItems((current) =>
+        current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
+      );
+      setSelectedIssue((current) =>
+        current?.id === saved.id ? { ...current, ...saved } : current,
+      );
+    }
+    void load("sync");
+  });
+
   const onCommented = useStableCallback(() => {
     void load("sync");
   });
@@ -1162,17 +1175,7 @@ export function HaloLinearConnectedList({
           issue={selectedIssue}
           presentation="inline"
           onStartChat={handleStartChat}
-          onSaved={(saved) => {
-            if (saved) {
-              setItems((current) =>
-                current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
-              );
-              setSelectedIssue((current) =>
-                current?.id === saved.id ? { ...current, ...saved } : current,
-              );
-            }
-            void load("sync");
-          }}
+          onSaved={onSaved}
           onCommented={onCommented}
           onClose={() => setSelectedIssue(null)}
         />
@@ -1186,17 +1189,7 @@ export function HaloLinearConnectedList({
           filters={filters}
           issue="new"
           presentation="dialog"
-          onSaved={(saved) => {
-            if (saved) {
-              setItems((current) =>
-                current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
-              );
-              setSelectedIssue((current) =>
-                current?.id === saved.id ? { ...current, ...saved } : current,
-              );
-            }
-            void load("sync");
-          }}
+          onSaved={onSaved}
           onClose={() => setCreatingNew(false)}
         />
       ) : null}

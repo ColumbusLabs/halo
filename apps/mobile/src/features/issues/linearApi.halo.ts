@@ -1,3 +1,4 @@
+import { collectLinearWorkspaceOptions } from "../../../../../packages/client-runtime/src/state/linearWorkspace.halo";
 import * as Schema from "effect/Schema";
 import { fingerprintLinearToken } from "./haloLinearSyncLogic.halo";
 
@@ -301,23 +302,18 @@ export function linearClient(token: string, send: typeof fetch = fetch) {
     node: Schema.Codec<T>,
     firstPage: { readonly nodes: readonly T[]; readonly pageInfo: LinearPageInfo },
   ) {
-    const items: T[] = [...firstPage.nodes];
-    let info: LinearPageInfo = firstPage.pageInfo;
-    let after: string | null = info.hasNextPage ? info.endCursor : null;
-    if (info.hasNextPage && !info.endCursor) throw new LinearFailure("request");
-    while (after) {
-      const result = await request(
-        collectionQuery(field),
-        { after },
-        Schema.Struct({ items: page(node) }),
-      );
-      items.push(...result.items.nodes);
-      info = result.items.pageInfo;
-      if (info.hasNextPage && (!info.endCursor || after === info.endCursor))
-        throw new LinearFailure("request");
-      after = info.hasNextPage ? info.endCursor : null;
-    }
-    return items.sort((a, b) => a.name.localeCompare(b.name));
+    return collectLinearWorkspaceOptions(
+      firstPage,
+      async (after) => {
+        const result = await request(
+          collectionQuery(field),
+          { after },
+          Schema.Struct({ items: page(node) }),
+        );
+        return result.items;
+      },
+      () => new LinearFailure("request"),
+    );
   }
   const getDetail = async (id: string) =>
     (await request(operations.detail, { id }, Schema.Struct({ issue: detail }))).issue;

@@ -159,7 +159,7 @@ export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions
       inspectMacApps(),
       options?.services?.(),
     ]);
-    previousCpu = cpuAfter;
+    if (!previousCpu || cpuAfter.atMs >= previousCpu.atMs) previousCpu = cpuAfter;
 
     const totalMemoryBytes = NodeOS.totalmem();
     const clampedAvailable = Math.min(totalMemoryBytes, Math.max(0, availableMemoryBytes));
@@ -183,8 +183,11 @@ export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions
     };
   }
 
-  return async function sampleMacStatus(labelOverride?: string): Promise<HaloMacStatus> {
-    let request = inFlight;
+  return async function sampleMacStatus(
+    labelOverride?: string,
+    fresh = false,
+  ): Promise<HaloMacStatus> {
+    let request = fresh ? null : inFlight;
     if (request === null) {
       request = sampleBase();
       inFlight = request;

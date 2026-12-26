@@ -180,6 +180,8 @@ export const runHaloMacAppActionOnHost = Effect.fn("HaloMacAgent.runAppAction")(
 
   const outcome = yield* Effect.promise(() => runMacAppAction(input.appId, input.action));
 
+  // An older poll may already have inspected the apps before this action.
+  inFlightHostProbe = null;
   const status = yield* readHaloMacStatusFromHost(readHostResources, resolvedPlatform);
   return {
     ...outcome,

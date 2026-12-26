@@ -136,6 +136,9 @@ describe("Halo React Compiler coverage", () => {
     expect(cachedCalls(sidebar, "drawerProjectItems")).toEqual([true]);
     expect(cachedCalls(sidebar, "chronologicalDrawerItems")).toEqual([true]);
     expect(allocatesCompilerCache(history, "useDrawerHistory")).toBe(true);
+    const reveal = compileLikeMetro("src/native/useMarkdownReveal.halo.ts");
+    expect(allocatesCompilerCache(reveal, "useJsMarkdownReveal")).toBe(true);
+    expect(allocatesCompilerCache(reveal, "useNativeMarkdownReveal")).toBe(true);
     expect(allocatesCompilerCache(paced, "NativePacedEnrichedMarkdown")).toBe(true);
     expect(allocatesCompilerCache(paced, "JsPacedEnrichedMarkdown")).toBe(true);
   });

@@ -168,9 +168,13 @@ describe("halo-mac-agent apps & metrics", () => {
     });
     const firstPromise = sampler("Mac A");
     const secondPromise = sampler("Mac B");
-    gate.resolve();
-    const [first, second] = await Promise.all([firstPromise, secondPromise]);
     expect(serviceCalls).toBe(1);
+    const postAction = sampler("Mac A", true);
+    const afterActionPoll = sampler("Mac B");
+    gate.resolve();
+    await Promise.all([postAction, afterActionPoll]);
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
+    expect(serviceCalls).toBe(2);
     expect(first.hostname).toBe("Mac A");
     expect(second.hostname).toBe("Mac B");
     expect(first.sampledAt).toBe(second.sampledAt);
@@ -303,9 +307,10 @@ describe("halo-mac-agent HTTP server", () => {
     };
     const calls: Array<{ appId: string; action: string }> = [];
 
+    const sampleStatus = vi.fn(async () => mockStatus);
     const server = createMacAgentServer({
       token,
-      sampleStatus: async () => mockStatus,
+      sampleStatus,
       executeAppAction: async (appId, action) => {
         calls.push({ appId, action });
         return { ok: true, appId, action, running: action === "open" };
@@ -353,6 +358,7 @@ describe("halo-mac-agent HTTP server", () => {
       body: JSON.stringify({ appId: "chatgpt", action: "force-close" }),
     });
     expect(openAction.status).toBe(200);
+    expect(sampleStatus).toHaveBeenLastCalledWith(true);
     expect(calls).toEqual([{ appId: "chatgpt", action: "force-close" }]);
   });
 });

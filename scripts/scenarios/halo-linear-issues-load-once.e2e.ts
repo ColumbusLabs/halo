@@ -115,9 +115,23 @@ test(
       expect(upstreamRequests).toBeGreaterThan(0);
       expect(upstreamRequests).toBeLessThanOrEqual(2);
 
+      // On a cold visit the stored account must win before a fallback can mount a second list.
+      let fallbackProbes = 0;
+      await browser.route(/\/api\/halo\/linear\/status(?:\?|$)/, (route) => {
+        fallbackProbes++;
+        return route.continue();
+      });
+      issueRequests = 0;
+      await t3.open("/issues");
       await screen.getByText(issue.title).click();
       await screen.getByRole("button", "Start chat").waitFor({ timeout: 15_000 });
+      const title = screen.getByLabel("Issue title");
+      await title.fill("Unsaved draft");
       await app.screenshot("issue");
+      expect(await title.inputValue()).toBe("Unsaved draft");
+      expect(fallbackProbes).toBe(0);
+      expect(issueRequests).toBeGreaterThan(0);
+      expect(issueRequests).toBeLessThanOrEqual(2);
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

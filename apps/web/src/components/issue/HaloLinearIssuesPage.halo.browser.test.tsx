@@ -273,6 +273,26 @@ describe("HaloLinearConnectedList", () => {
     expect(api.workspace).toHaveBeenCalledTimes(1);
   });
 
+  it("refreshes the current filter when an earlier save finishes", async () => {
+    const { screen, api, workspace } = await renderList();
+    await using _ = screen;
+    await act(async () => workspace.resolve(WORKSPACE));
+    await userEvent.click(screen.getByRole("button", { name: /Fix the composer/ }));
+    const save = Promise.withResolvers<undefined>();
+    vi.mocked(api.update).mockReturnValueOnce(save.promise);
+    await userEvent.type(screen.getByLabelText("Issue title"), " today");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(api.update).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole("button", { name: "Mine" }));
+    await act(async () => save.resolve(undefined));
+    expect(vi.mocked(api.list).mock.calls.map(([filters]) => filters.assignee)).toEqual([
+      "",
+      WORKSPACE.viewer.id,
+      WORKSPACE.viewer.id,
+    ]);
+    await expect.element(screen.getByRole("button", { name: "Refresh issues" })).toBeEnabled();
+  });
+
   it("refreshes issue order after a confirmed comment even when its payload is absent and comments cannot reload", async () => {
     const { screen, api, workspace } = await renderList();
     await using _ = screen;

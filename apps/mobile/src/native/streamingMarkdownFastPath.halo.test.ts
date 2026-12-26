@@ -80,6 +80,10 @@ describe("extractStreamingLinkUrls", () => {
       "Start prose\n    const value = 1",
       "Start prose\n\tconst value = 1",
       "Start prose\n  [ref]: notes.md",
+      "Read [ref]\r\r[ref]: notes.md",
+      "Intro\u2028\u00a0[ref]: notes.md",
+      "Intro\u2029\u2003[ref\ncontinued]: notes.md",
+      "Intro\n\u00a0[ref]: notes.md",
       mixed,
       titled,
     ];

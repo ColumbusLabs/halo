@@ -29,7 +29,7 @@ interface BlockCollectionScan {
   readonly result: boolean;
   /** True when a match already lies completely inside `0..completeEnd` (monotonic on append). */
   readonly matchedInCompletedLines: boolean;
-  /** Index immediately after the last `\n` in `text`, or `0` when `text` has no newline. */
+  /** Index after the last multiline-regex line terminator, or zero on the first line. */
   readonly completeEnd: number;
   /** Start offset of an unclosed `^\s*[` reference-definition candidate in completed lines, or `-1`. */
   readonly pendingRefBracketStart: number;
@@ -50,21 +50,20 @@ let lastBlockAppendedFrom: string | null = null;
 let lastLinkScan: LinkExtractionScan | null = null;
 
 function lineHasLineStartCandidate(text: string, lineStart: number): boolean {
-  if (lineStart >= text.length) return true;
-  const first = text.charCodeAt(lineStart);
-  if (first === 0x09 /* \t */ || first === 0x5b /* [ */) return true;
-  if (first !== 0x20 /* space */) return false;
   let cursor = lineStart;
-  while (cursor < text.length && text.charCodeAt(cursor) === 0x20) {
-    cursor += 1;
-    if (cursor - lineStart >= 4) return true;
+  while (cursor < text.length && /\s/.test(text.charAt(cursor))) {
+    if (text.charAt(cursor) === "\t" || cursor - lineStart >= 3) return true;
+    cursor++;
   }
-  if (cursor >= text.length) {
-    // Up to 3 trailing spaces so far; more spaces or `[` could still arrive on this line.
-    return true;
-  }
-  const afterSpaces = text.charCodeAt(cursor);
-  return afterSpaces === 0x09 /* \t */ || afterSpaces === 0x5b; /* [ */
+  return cursor === text.length || text.charAt(cursor) === "[";
+}
+
+function completedLineEnd(text: string, from = 0, previousEnd = 0): number {
+  const breaks = /[\r\n\u2028\u2029]/g;
+  breaks.lastIndex = from;
+  let end = previousEnd;
+  while (breaks.test(text)) end = breaks.lastIndex;
+  return end;
 }
 
 function advancePendingRefBracketStart(
@@ -74,9 +73,11 @@ function advancePendingRefBracketStart(
   initialStart: number,
 ): number {
   let pendingStart = initialStart;
+  const breaks = /[\r\n\u2028\u2029]/g;
+  breaks.lastIndex = from;
   let lineStart = from;
   while (lineStart < to) {
-    const newline = text.indexOf("\n", lineStart);
+    const newline = breaks.exec(text)?.index ?? -1;
     const lineEnd = newline === -1 || newline >= to ? to : newline;
     if (pendingStart !== -1) {
       const closeBracket = text.indexOf("]", lineStart);
@@ -86,10 +87,7 @@ function advancePendingRefBracketStart(
     }
     if (pendingStart === -1) {
       let cursor = lineStart;
-      while (
-        cursor < lineEnd &&
-        (text.charCodeAt(cursor) === 0x20 || text.charCodeAt(cursor) === 0x09)
-      ) {
+      while (cursor < lineEnd && /\s/.test(text.charAt(cursor))) {
         cursor += 1;
       }
       if (cursor < lineEnd && text.charCodeAt(cursor) === 0x5b /* [ */) {
@@ -126,7 +124,11 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
         };
         return true;
       }
-      const completeEnd = markdown.lastIndexOf("\n") + 1;
+      const completeEnd = completedLineEnd(
+        markdown,
+        lastBlockScan.text.length,
+        lastBlockScan.completeEnd,
+      );
       const sameIncompleteLine = completeEnd === lastBlockScan.completeEnd;
       let result: boolean;
       let matchedInCompletedLines = false;
@@ -175,7 +177,7 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
   }
   lastBlockAppendedFrom = null;
   const result = BLOCK_OR_LINK_CANDIDATE_PATTERN.test(markdown);
-  const completeEnd = markdown.lastIndexOf("\n") + 1;
+  const completeEnd = completedLineEnd(markdown);
   const matchedInCompletedLines =
     result &&
     completeEnd > 0 &&
@@ -198,10 +200,7 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
 // the destination with a blank or quoted continuation until the title line closes.
 function completedLinkBoundary(markdown: string): number {
   let end = markdown.length;
-  let start =
-    lastBlockScan?.text === markdown && !lastBlockScan.matchedInCompletedLines
-      ? lastBlockScan.completeEnd
-      : markdown.lastIndexOf("\n") + 1;
+  let start = markdown.lastIndexOf("\n") + 1;
   while (start > 0) {
     const first = markdown.slice(start, end).trimStart()[0];
     if (first !== undefined && first !== '"' && first !== "'") break;

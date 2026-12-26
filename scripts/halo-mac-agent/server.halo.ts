@@ -23,7 +23,7 @@ export interface MacAgentServerOptions {
   readonly token: string;
   readonly mountPath?: string;
   readonly label?: string;
-  readonly sampleStatus?: () => Promise<HaloMacStatus>;
+  readonly sampleStatus?: (fresh?: boolean) => Promise<HaloMacStatus>;
   readonly executeAppAction?: (
     appId: HaloMacAppId,
     action: HaloMacAppAction,
@@ -80,7 +80,8 @@ export function createMacAgentServer(options: MacAgentServerOptions): NodeHttp.S
   const defaultSampler = createMacMetricsSampler({
     services: createServicesSampler({ agentVersion: HALO_MAC_AGENT_VERSION }),
   });
-  const sampleStatus = options.sampleStatus ?? (() => defaultSampler(options.label));
+  const sampleStatus =
+    options.sampleStatus ?? ((fresh?: boolean) => defaultSampler(options.label, fresh));
   const executeAppAction = options.executeAppAction ?? runMacAppAction;
 
   return NodeHttp.createServer((req, res) => {
@@ -128,7 +129,7 @@ export function createMacAgentServer(options: MacAgentServerOptions): NodeHttp.S
           return;
         }
         const result = await executeAppAction(record.appId, record.action);
-        const status = await sampleStatus();
+        const status = await sampleStatus(true);
         writeJson(res, result.ok ? 200 : 500, {
           ...result,
           status,

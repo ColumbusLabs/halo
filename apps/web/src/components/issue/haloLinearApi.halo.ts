@@ -1,3 +1,4 @@
+import { collectLinearWorkspaceOptions } from "../../../../../packages/client-runtime/src/state/linearWorkspace.halo";
 import { RemoteEnvironmentAuthorization } from "@t3tools/client-runtime/authorization";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";
@@ -556,27 +557,19 @@ export function haloLinearClient(options: HaloLinearClientOptions = {}): LinearC
     firstPage: { readonly nodes: readonly T[]; readonly pageInfo: LinearPageInfo },
     requestOptions?: { readonly bypassCache?: boolean },
   ) {
-    const items: T[] = [...firstPage.nodes];
-    let info: LinearPageInfo = firstPage.pageInfo;
-    let after: string | null = info.hasNextPage ? info.endCursor : null;
-    if (info.hasNextPage && !info.endCursor) {
-      throw new LinearFailure("request");
-    }
-    while (after) {
-      const result = await request(
-        collectionQuery(field),
-        { after },
-        Schema.Struct({ items: page(node) }),
-        requestOptions,
-      );
-      items.push(...result.items.nodes);
-      info = result.items.pageInfo;
-      if (info.hasNextPage && (!info.endCursor || after === info.endCursor)) {
-        throw new LinearFailure("request");
-      }
-      after = info.hasNextPage ? info.endCursor : null;
-    }
-    return items.sort((a, b) => a.name.localeCompare(b.name));
+    return collectLinearWorkspaceOptions(
+      firstPage,
+      async (after) => {
+        const result = await request(
+          collectionQuery(field),
+          { after },
+          Schema.Struct({ items: page(node) }),
+          requestOptions,
+        );
+        return result.items;
+      },
+      () => new LinearFailure("request"),
+    );
   }
 
   const getDetail = async (id: string, requestOptions?: { readonly bypassCache?: boolean }) =>
