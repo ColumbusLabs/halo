@@ -144,7 +144,8 @@ function activityTimestamp(thread: EnvironmentThreadShell) {
 
 function newestFirst(
   threads: ReadonlyArray<EnvironmentThreadShell>,
-): Array<EnvironmentThreadShell> {
+): ReadonlyArray<EnvironmentThreadShell> {
+  if (threads.length <= 1) return threads;
   return threads
     .map((thread, index) => ({ thread, index, at: activityTimestamp(thread) }))
     .sort((left, right) => right.at - left.at || left.index - right.index)
@@ -277,6 +278,8 @@ export function haloAutomationRows(
   return rows;
 }
 
+const EMPTY_PROJECT_CHATS: ReadonlyArray<EnvironmentThreadShell> = [];
+
 /**
  * The project view: pinned chats and projects first, then the other projects, then chats
  * without a project. Pinned chats leave their folder until unpinned.
@@ -294,20 +297,23 @@ export function haloProjectRows(
 ): HaloSidebarRow[] {
   const { projects, history } = input;
   if (projects.length === 0) return [];
-  const projectKeyByRef = new Map(
-    projects.flatMap((project) =>
-      project.projectRefs.map((ref) => [scopedProjectKey(ref), project.key] as const),
-    ),
-  );
+  const projectKeyByRef = new Map<string, string>();
+  for (let i = 0; i < projects.length; i += 1) {
+    const project = projects[i]!;
+    for (let j = 0; j < project.projectRefs.length; j += 1) {
+      projectKeyByRef.set(scopedProjectKey(project.projectRefs[j]!), project.key);
+    }
+  }
   const chatsByProject = new Map<string, EnvironmentThreadShell[]>();
-  for (const thread of input.chats) {
+  for (let i = 0; i < input.chats.length; i += 1) {
+    const thread = input.chats[i]!;
     const key = projectKeyByRef.get(
       scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
     );
     if (key === undefined) continue;
-    const chats = chatsByProject.get(key) ?? [];
-    chats.push(thread);
-    chatsByProject.set(key, chats);
+    const chats = chatsByProject.get(key);
+    if (chats !== undefined) chats.push(thread);
+    else chatsByProject.set(key, [thread]);
   }
   const standalone = projects.find((project) => project.standalone);
   const folders = projects.filter((project) => project !== standalone);
@@ -320,7 +326,8 @@ export function haloProjectRows(
     if (group.length === 0 && pinnedChats.length === 0) return;
     rows.push({ type: "section", key: `section:${name}`, section: name, expanded: null });
     for (const project of group) {
-      const chats = newestFirst(chatsByProject.get(project.key) ?? []);
+      const rawChats = chatsByProject.get(project.key);
+      const chats = rawChats ? newestFirst(rawChats) : EMPTY_PROJECT_CHATS;
       const expanded = input.expandedProjects.has(project.key);
       rows.push({
         type: "project",
@@ -372,7 +379,8 @@ export function haloProjectRows(
     [],
   );
   if (standalone) {
-    const chats = newestFirst(chatsByProject.get(standalone.key) ?? []);
+    const rawChats = chatsByProject.get(standalone.key);
+    const chats = rawChats ? newestFirst(rawChats) : EMPTY_PROJECT_CHATS;
     if (chats.length > 0 || (history?.counts.get(standalone.key) ?? 0) > 0) {
       rows.push({
         type: "section",
@@ -395,18 +403,46 @@ export function haloProjectRows(
   return rows;
 }
 
-export function haloDateBucket(timestamp: number, now: Date): HaloDateBucket {
-  if (!Number.isFinite(timestamp)) return { kind: "older" };
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return { kind: "older" };
+interface DateBucketThresholds {
+  readonly todayStart: number;
+  readonly yesterdayStart: number;
+  readonly weekStart: number;
+  readonly monthStart: number;
+}
+
+function dateBucketThresholds(now: Date): DateBucketThresholds {
   const year = now.getFullYear();
   const month = now.getMonth();
   const day = now.getDate();
-  if (timestamp >= new Date(year, month, day).getTime()) return { kind: "today" };
-  if (timestamp >= new Date(year, month, day - 1).getTime()) return { kind: "yesterday" };
-  if (timestamp >= new Date(year, month, day - 7).getTime()) return { kind: "week" };
-  if (timestamp >= new Date(year, month, day - 30).getTime()) return { kind: "month" };
+  return {
+    todayStart: new Date(year, month, day).getTime(),
+    yesterdayStart: new Date(year, month, day - 1).getTime(),
+    weekStart: new Date(year, month, day - 7).getTime(),
+    monthStart: new Date(year, month, day - 30).getTime(),
+  };
+}
+
+// Maximum valid ECMAScript Date epoch timestamp (±8.64e15 ms).
+const MAX_DATE_EPOCH_MS = 8.64e15;
+
+function haloDateBucketWithThresholds(
+  timestamp: number,
+  thresholds: DateBucketThresholds,
+): HaloDateBucket {
+  if (!Number.isFinite(timestamp) || Math.abs(timestamp) > MAX_DATE_EPOCH_MS) {
+    return { kind: "older" };
+  }
+  if (timestamp >= thresholds.todayStart) return { kind: "today" };
+  if (timestamp >= thresholds.yesterdayStart) return { kind: "yesterday" };
+  if (timestamp >= thresholds.weekStart) return { kind: "week" };
+  if (timestamp >= thresholds.monthStart) return { kind: "month" };
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return { kind: "older" };
   return { kind: "calendar", year: date.getFullYear(), month: date.getMonth() };
+}
+
+export function haloDateBucket(timestamp: number, now: Date): HaloDateBucket {
+  return haloDateBucketWithThresholds(timestamp, dateBucketThresholds(now));
 }
 
 function bucketKey(bucket: HaloDateBucket) {
@@ -418,7 +454,8 @@ function attentionRank(
   thread: EnvironmentThreadShell,
   lastVisitedAt: string | undefined,
 ): number | null {
-  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const effective = lastVisitedAt === thread.lastVisitedAt ? thread : { ...thread, lastVisitedAt };
+  const status = resolveThreadListRowStatus(effective);
   const working = isThreadWorking(thread);
   if (
     status === "approval" ||
@@ -429,7 +466,7 @@ function attentionRank(
     (thread.interactionMode === "plan" && thread.hasActionableProposedPlan && !working)
   )
     return 0;
-  if (status === "ready" && hasUnseenCompletion({ ...thread, lastVisitedAt })) return 1;
+  if (status === "ready" && hasUnseenCompletion(effective)) return 1;
   if (working) return 2;
   return null;
 }
@@ -475,7 +512,7 @@ export function haloChronologicalRows(
           key: `project:${projectKey}`,
           projectKey,
           expanded: false,
-          chats: [],
+          chats: EMPTY_PROJECT_CHATS,
         });
       }
     }
@@ -495,9 +532,10 @@ export function haloChronologicalRows(
     "priority",
     priority.map((entry) => entry.thread),
   );
+  const thresholds = dateBucketThresholds(input.now);
   const buckets: { key: string; bucket: HaloDateBucket; threads: EnvironmentThreadShell[] }[] = [];
   for (const { thread, at } of dated) {
-    const bucket = haloDateBucket(at, input.now);
+    const bucket = haloDateBucketWithThresholds(at, thresholds);
     const key = `date:${bucketKey(bucket)}`;
     const current = buckets.at(-1);
     if (current?.key === key) current.threads.push(thread);

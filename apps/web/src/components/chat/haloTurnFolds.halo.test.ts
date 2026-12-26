@@ -331,4 +331,48 @@ describe("Halo turn folds", () => {
       ["turn-1:reply:progress", "Worked for 8s · changed 2 files"],
     ]);
   });
+
+  it("invalidates cached fold splits when an entry inside a historical turn changes", () => {
+    const fileEdit = (id: string, files: string[], second: number): TimelineEntry => ({
+      id,
+      kind: "work",
+      createdAt: at(second),
+      entry: {
+        id,
+        createdAt: at(second),
+        runId,
+        label: "Edited file",
+        requestKind: "file-change",
+        changedFiles: files,
+        tone: "tool",
+        itemType: "file_change",
+        toolLifecycleStatus: "completed",
+      },
+    });
+
+    const initial = [
+      message("user", "user", 0),
+      fileEdit("edit-1", ["src/a.ts"], 2),
+      message("plan", "assistant", 5, 5),
+      fileEdit("edit-2", ["src/b.ts"], 6),
+      message("final", "assistant", 12, 12),
+    ];
+    expect(folds(rows(initial))).toEqual([
+      ["turn-1", "Worked for 12s · changed 1 file"],
+      ["turn-1:reply:plan", "Worked for 7s · changed 1 file"],
+    ]);
+
+    // Mutate an entry inside the same turn (new TimelineEntry reference with more changed files & later end).
+    const updated = [
+      initial[0]!,
+      initial[1]!,
+      initial[2]!,
+      fileEdit("edit-2", ["src/b.ts", "src/c.ts", "src/d.ts"], 6),
+      message("final", "assistant", 18, 18),
+    ];
+    expect(folds(rows(updated))).toEqual([
+      ["turn-1", "Worked for 18s · changed 1 file"],
+      ["turn-1:reply:plan", "Worked for 13s · changed 3 files"],
+    ]);
+  });
 });

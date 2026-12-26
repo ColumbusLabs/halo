@@ -5,7 +5,11 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
-import { chatsNeedingAgentDetail, haloAgentRowsByParent } from "./haloSidebarAgents.halo";
+import {
+  chatsNeedingAgentDetail,
+  haloAgentRowsByParent,
+  resolveHaloAgentRows,
+} from "./haloSidebarAgents.halo";
 import {
   haloChronologicalRows,
   haloDateBucket,
@@ -535,6 +539,29 @@ describe("running agents", () => {
         status: "working",
         model: remoteShell.modelSelection.model,
       },
+    ]);
+
+    // Single-pass `resolveHaloAgentRows` matches nested subagent chains and detail fallback.
+    const nestedChild = thread("nested-agent", "a", "2026-12-05T12:06:00.000Z", {
+      remoteWorking: true,
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: ThreadId.make("mid-agent"),
+        relationshipToParent: "subagent",
+      },
+    });
+    const midAgent = thread("mid-agent", "a", "2026-12-05T12:04:00.000Z", {
+      remoteWorking: true,
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+    const resolved = resolveHaloAgentRows([parentWithCount, midAgent, nestedChild], () => []);
+    expect(resolved.get(haloThreadKey(parent))?.map((row) => row.ref.threadId)).toEqual([
+      midAgent.id,
+      nestedChild.id,
     ]);
   });
 });

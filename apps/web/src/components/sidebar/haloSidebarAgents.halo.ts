@@ -6,8 +6,8 @@ import {
   resolveThreadListStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import {
+  isListedThreadLineage,
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
@@ -115,63 +115,116 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
   return children;
 }
 
+/** O(depth) equivalent of `resolveListedAncestorThreadRef` using an already-built `shellsByKey` map. */
+function resolveListedAncestorFromMap(
+  ref: ScopedThreadRef,
+  shellsByKey: ReadonlyMap<string, EnvironmentThreadShell>,
+): ScopedThreadRef {
+  const visited = new Set<string>();
+  let current = ref;
+  let currentKey = keyOf(current.environmentId, current.threadId);
+  let thread = shellsByKey.get(currentKey);
+  while (thread !== undefined) {
+    let parent: ScopedThreadRef;
+    if (!isListedThreadLineage(thread.lineage)) {
+      if (thread.lineage.parentThreadId === null) return ref;
+      parent = scopeThreadRef(thread.environmentId, thread.lineage.parentThreadId);
+    } else if (thread.delegatedFrom != null) {
+      parent = scopeThreadRef(thread.delegatedFrom.environmentId, thread.delegatedFrom.threadId);
+      const parentThread = shellsByKey.get(keyOf(parent.environmentId, parent.threadId));
+      if (parentThread?.archivedAt !== null) return current;
+    } else {
+      return current;
+    }
+    if (visited.has(currentKey)) return ref;
+    visited.add(currentKey);
+    current = parent;
+    currentKey = keyOf(current.environmentId, current.threadId);
+    thread = shellsByKey.get(currentKey);
+  }
+  return ref;
+}
+
+function chatsNeedingAgentDetailFromChildren(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  liveChildren: ReadonlyArray<LiveChild>,
+): ReadonlyArray<ScopedThreadRef> {
+  let named: Map<string, Set<string>> | null = null;
+  if (liveChildren.length > 0) {
+    named = new Map();
+    for (let i = 0; i < liveChildren.length; i += 1) {
+      const child = liveChildren[i]!;
+      const key = keyOf(child.parentEnvironmentId, child.parentThreadId);
+      let set = named.get(key);
+      if (set === undefined) {
+        set = new Set();
+        named.set(key, set);
+      }
+      set.add(keyOf(child.environmentId, child.threadId));
+    }
+  }
+  const refs: ScopedThreadRef[] = [];
+  for (let i = 0; i < threads.length; i += 1) {
+    const thread = threads[i]!;
+    if (thread.archivedAt !== null) continue;
+    const running = thread.runningSubagentCount ?? 0;
+    if (running === 0) continue;
+    const known = named?.get(keyOf(thread.environmentId, thread.id))?.size ?? 0;
+    if (running > known) {
+      refs.push(scopeThreadRef(thread.environmentId, thread.id));
+    }
+  }
+  return refs;
+}
+
 /** Chats running more agents than their shells name, whose detail names the rest. */
 export function chatsNeedingAgentDetail(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): ReadonlyArray<ScopedThreadRef> {
-  const named = new Map<string, Set<string>>();
-  for (const child of shellLiveChildren(threads)) {
-    const key = keyOf(child.parentEnvironmentId, child.parentThreadId);
-    const set = named.get(key) ?? new Set<string>();
-    set.add(keyOf(child.environmentId, child.threadId));
-    named.set(key, set);
-  }
-  return threads.flatMap((thread) =>
-    thread.archivedAt === null &&
-    (thread.runningSubagentCount ?? 0) >
-      (named.get(keyOf(thread.environmentId, thread.id))?.size ?? 0)
-      ? [scopeThreadRef(thread.environmentId, thread.id)]
-      : [],
-  );
+  return chatsNeedingAgentDetailFromChildren(threads, shellLiveChildren(threads));
 }
 
-/**
- * Running subagents by the key of the listed chat they belong to. Nested agents list under the
- * same chat, oldest first. Side chats and workflow steps live elsewhere and are left out.
- */
-export function haloAgentRowsByParent(
+function buildAgentRowsByParent(
   threads: ReadonlyArray<EnvironmentThreadShell>,
-  detail: HaloDetailSubagents = new Map(),
+  shellChildren: ReadonlyArray<LiveChild>,
+  detail: HaloDetailSubagents,
 ): ReadonlyMap<string, ReadonlyArray<HaloAgentRow>> {
-  const children = shellLiveChildren(threads);
-  for (const [parentKey, subagents] of detail) {
-    const parent = threads.find((thread) => keyOf(thread.environmentId, thread.id) === parentKey);
-    if (parent === undefined) continue;
-    for (const subagent of subagents) {
-      if (!isOrchestrationV2WorkActive(subagent.status)) continue;
-      const target =
-        subagent.childThreadId !== null
-          ? scopeThreadRef(parent.environmentId, subagent.childThreadId)
-          : subagent.remoteChild !== undefined
-            ? scopeThreadRef(subagent.remoteChild.environmentId, subagent.remoteChild.threadId)
-            : null;
-      if (target === null) continue;
-      children.push({
-        environmentId: target.environmentId,
-        threadId: target.threadId,
-        parentEnvironmentId: parent.environmentId,
-        parentThreadId: parent.id,
-        title: subagent.title ?? (subagent.prompt.trim() || undefined),
-        model: subagent.model ?? undefined,
-        orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
-      });
+  if (shellChildren.length === 0 && detail.size === 0) return NO_HALO_AGENTS;
+
+  const shellsByKey = new Map<string, EnvironmentThreadShell>();
+  for (let i = 0; i < threads.length; i += 1) {
+    const thread = threads[i]!;
+    shellsByKey.set(keyOf(thread.environmentId, thread.id), thread);
+  }
+
+  const children = detail.size > 0 ? [...shellChildren] : shellChildren;
+  if (detail.size > 0) {
+    for (const [parentKey, subagents] of detail) {
+      const parent = shellsByKey.get(parentKey);
+      if (parent === undefined) continue;
+      for (const subagent of subagents) {
+        if (!isOrchestrationV2WorkActive(subagent.status)) continue;
+        const target =
+          subagent.childThreadId !== null
+            ? scopeThreadRef(parent.environmentId, subagent.childThreadId)
+            : subagent.remoteChild !== undefined
+              ? scopeThreadRef(subagent.remoteChild.environmentId, subagent.remoteChild.threadId)
+              : null;
+        if (target === null) continue;
+        (children as LiveChild[]).push({
+          environmentId: target.environmentId,
+          threadId: target.threadId,
+          parentEnvironmentId: parent.environmentId,
+          parentThreadId: parent.id,
+          title: subagent.title ?? (subagent.prompt.trim() || undefined),
+          model: subagent.model ?? undefined,
+          orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
+        });
+      }
     }
   }
   if (children.length === 0) return NO_HALO_AGENTS;
 
-  const shellsByKey = new Map(
-    threads.map((thread) => [keyOf(thread.environmentId, thread.id), thread] as const),
-  );
   const byParent = new Map<string, Array<{ row: HaloAgentRow; orderMs: number }>>();
   const placed = new Set<string>();
   for (const child of children) {
@@ -182,14 +235,15 @@ export function haloAgentRowsByParent(
     const title = shell?.title ?? child.title;
     if (title === undefined) continue;
     // An agent without a shell yet sits under its chat's listed row.
-    const parent = resolveListedAncestorThreadRef(
+    const parent = resolveListedAncestorFromMap(
       shell === undefined
         ? scopeThreadRef(child.parentEnvironmentId, child.parentThreadId)
         : scopeThreadRef(child.environmentId, child.threadId),
-      threads,
+      shellsByKey,
     );
     // A broken chain resolves to the agent itself, which no row matches.
-    if (keyOf(parent.environmentId, parent.threadId) === childKey) continue;
+    const parentKey = keyOf(parent.environmentId, parent.threadId);
+    if (parentKey === childKey) continue;
     placed.add(childKey);
     const status = shell === undefined ? "working" : resolveThreadListStatus(shell);
     const entry = {
@@ -203,21 +257,55 @@ export function haloAgentRowsByParent(
         model: shell?.modelSelection.model ?? child.model ?? "",
       },
     };
-    const parentKey = keyOf(parent.environmentId, parent.threadId);
     const siblings = byParent.get(parentKey);
     if (siblings) siblings.push(entry);
     else byParent.set(parentKey, [entry]);
   }
   if (byParent.size === 0) return NO_HALO_AGENTS;
-  return new Map(
-    [...byParent].map(([parentKey, entries]) => [
+  const result = new Map<string, ReadonlyArray<HaloAgentRow>>();
+  for (const [parentKey, entries] of byParent) {
+    result.set(
       parentKey,
-      copySorted(
-        entries,
-        (left, right) => left.orderMs - right.orderMs || left.row.key.localeCompare(right.row.key),
-      ).map((entry) => entry.row),
-    ]),
-  );
+      entries.length === 1
+        ? [entries[0]!.row]
+        : copySorted(
+            entries,
+            (left, right) =>
+              left.orderMs - right.orderMs || left.row.key.localeCompare(right.row.key),
+          ).map((entry) => entry.row),
+    );
+  }
+  return result;
+}
+
+/**
+ * Single-pass helper for `agentRowsAtom`: scans shell children once, reads details only for chats
+ * whose shell cannot name all running agents, and resolves rows using an O(1) `shellsByKey` map.
+ */
+export function resolveHaloAgentRows(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  readSubagents: (ref: ScopedThreadRef) => ReadonlyArray<OrchestrationV2Subagent>,
+): ReadonlyMap<string, ReadonlyArray<HaloAgentRow>> {
+  const shellChildren = shellLiveChildren(threads);
+  const needingDetail = chatsNeedingAgentDetailFromChildren(threads, shellChildren);
+  if (shellChildren.length === 0 && needingDetail.length === 0) return NO_HALO_AGENTS;
+  const detail = new Map<string, ReadonlyArray<OrchestrationV2Subagent>>();
+  for (let i = 0; i < needingDetail.length; i += 1) {
+    const ref = needingDetail[i]!;
+    detail.set(`${ref.environmentId}:${ref.threadId}`, readSubagents(ref));
+  }
+  return buildAgentRowsByParent(threads, shellChildren, detail);
+}
+
+/**
+ * Running subagents by the key of the listed chat they belong to. Nested agents list under the
+ * same chat, oldest first. Side chats and workflow steps live elsewhere and are left out.
+ */
+export function haloAgentRowsByParent(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  detail: HaloDetailSubagents = new Map(),
+): ReadonlyMap<string, ReadonlyArray<HaloAgentRow>> {
+  return buildAgentRowsByParent(threads, shellLiveChildren(threads), detail);
 }
 
 export function sameHaloAgentRows(

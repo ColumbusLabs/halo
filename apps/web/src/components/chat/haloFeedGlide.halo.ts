@@ -124,8 +124,9 @@ export function useHaloFeedGlideArmed(
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- catches reveal registrations made earlier in the same commit
   useLayoutEffect(() => {
-    if (read() !== armed) rerender();
-  });
+    const current = enabled ? store.getSnapshot() : false;
+    if (current !== armed) rerender();
+  }, [armed, enabled, store]);
   return armed;
 }
 
@@ -148,6 +149,9 @@ export function attachHaloFeedGlide(
   let userGestureActive = false;
   const activePointers = new Set<number>();
   let activeTouchCount = 0;
+  let pointerListenersAttached = false;
+  let touchListenersAttached = false;
+  let blurListenerAttached = false;
   let glide = 0;
   let lastSample: FeedScrollSample | null = null;
   let rafId: number | null = null;
@@ -158,6 +162,11 @@ export function attachHaloFeedGlide(
 
   const isUserInteracting = () =>
     userGestureActive || activePointers.size > 0 || activeTouchCount > 0;
+
+  const sampleNow = (): FeedScrollSample => ({
+    offset: scrollNode.scrollTop,
+    contentHeight: scrollNode.scrollHeight,
+  });
 
   const getContentTarget = (): HTMLElement | null => {
     const child = scrollNode.firstElementChild;
@@ -195,6 +204,53 @@ export function attachHaloFeedGlide(
     }
   };
 
+  const syncBlurListener = () => {
+    const needed = pointerListenersAttached || touchListenersAttached;
+    if (needed && !blurListenerAttached) {
+      blurListenerAttached = true;
+      win.addEventListener("blur", onWindowBlur);
+    } else if (!needed && blurListenerAttached) {
+      blurListenerAttached = false;
+      win.removeEventListener("blur", onWindowBlur);
+    }
+  };
+
+  const attachPointerWindowListeners = () => {
+    if (pointerListenersAttached) return;
+    pointerListenersAttached = true;
+    win.addEventListener("pointerup", onPointerRelease, { capture: true, passive: true });
+    win.addEventListener("pointercancel", onPointerRelease, { capture: true, passive: true });
+    win.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    win.addEventListener("mouseup", onMouseUp, { capture: true, passive: true });
+    syncBlurListener();
+  };
+
+  const detachPointerWindowListeners = () => {
+    if (!pointerListenersAttached) return;
+    pointerListenersAttached = false;
+    win.removeEventListener("pointerup", onPointerRelease, true);
+    win.removeEventListener("pointercancel", onPointerRelease, true);
+    win.removeEventListener("pointermove", onPointerMove, true);
+    win.removeEventListener("mouseup", onMouseUp, true);
+    syncBlurListener();
+  };
+
+  const attachTouchWindowListeners = () => {
+    if (touchListenersAttached) return;
+    touchListenersAttached = true;
+    win.addEventListener("touchend", onTouchRelease, { capture: true, passive: true });
+    win.addEventListener("touchcancel", onTouchRelease, { capture: true, passive: true });
+    syncBlurListener();
+  };
+
+  const detachTouchWindowListeners = () => {
+    if (!touchListenersAttached) return;
+    touchListenersAttached = false;
+    win.removeEventListener("touchend", onTouchRelease, true);
+    win.removeEventListener("touchcancel", onTouchRelease, true);
+    syncBlurListener();
+  };
+
   const tick = (now: number) => {
     rafId = null;
     if (reducedMotion || isUserInteracting() || glide === 0) {
@@ -226,16 +282,25 @@ export function attachHaloFeedGlide(
     userInteractTimer = setTimeout(() => {
       userInteractTimer = null;
       userGestureActive = false;
+      if (armed && !reducedMotion && !isUserInteracting()) {
+        // Re-baseline once interaction settles so the next live growth glides smoothly
+        // without having read scrollHeight on every scroll tick during the gesture.
+        lastSample = sampleNow();
+      } else {
+        lastSample = null;
+      }
     }, USER_GESTURE_SUPPRESS_MS);
   };
 
   const onPointerDown = (event: PointerEvent) => {
     activePointers.add(event.pointerId);
+    attachPointerWindowListeners();
     resetGlide();
   };
 
   const onPointerRelease = (event: PointerEvent) => {
     if (activePointers.delete(event.pointerId) && activePointers.size === 0) {
+      detachPointerWindowListeners();
       markUserGesture();
     }
   };
@@ -244,6 +309,7 @@ export function attachHaloFeedGlide(
     // Native scrollbar drags can release without firing pointerup on the window.
     if (event.pointerType === "mouse" && event.buttons === 0 && activePointers.size > 0) {
       activePointers.clear();
+      detachPointerWindowListeners();
       markUserGesture();
     }
   };
@@ -251,6 +317,7 @@ export function attachHaloFeedGlide(
   const onMouseUp = () => {
     if (activePointers.size > 0) {
       activePointers.clear();
+      detachPointerWindowListeners();
       markUserGesture();
     }
   };
@@ -258,6 +325,7 @@ export function attachHaloFeedGlide(
   const onTouchStart = (event: Event) => {
     const touches = "touches" in event ? (event as TouchEvent).touches?.length : undefined;
     activeTouchCount = touches !== undefined && touches > 0 ? touches : activeTouchCount + 1;
+    attachTouchWindowListeners();
     resetGlide();
   };
 
@@ -270,6 +338,7 @@ export function attachHaloFeedGlide(
     const touches = "touches" in event ? (event as TouchEvent).touches?.length : undefined;
     activeTouchCount = touches !== undefined ? touches : Math.max(0, activeTouchCount - 1);
     if (activeTouchCount === 0) {
+      detachTouchWindowListeners();
       markUserGesture();
     }
   };
@@ -278,6 +347,8 @@ export function attachHaloFeedGlide(
     const hadDrag = activePointers.size > 0 || activeTouchCount > 0;
     activePointers.clear();
     activeTouchCount = 0;
+    detachPointerWindowListeners();
+    detachTouchWindowListeners();
     if (hadDrag) markUserGesture();
   };
 
@@ -286,13 +357,12 @@ export function attachHaloFeedGlide(
   };
 
   const onScroll = () => {
-    const next: FeedScrollSample = {
-      offset: scrollNode.scrollTop,
-      contentHeight: scrollNode.scrollHeight,
-    };
+    // Skip layout-forcing scrollHeight reads whenever glide cannot run (normal scrolling,
+    // reduced motion, or active user wheel/drag gestures).
+    if (!armed || reducedMotion || isUserInteracting()) return;
+    const next = sampleNow();
     const previous = lastSample;
     lastSample = next;
-    if (!armed || reducedMotion || isUserInteracting()) return;
 
     const shift = computeFeedGlideShift({
       previous,
@@ -314,18 +384,30 @@ export function attachHaloFeedGlide(
         clearTimeout(disarmTimer);
         disarmTimer = null;
       }
-      armed = true;
+      if (!armed) {
+        armed = true;
+        if (!reducedMotion && !isUserInteracting()) {
+          // Capture baseline scroll position once on arming so the first live growth glides.
+          lastSample = sampleNow();
+        }
+      }
     } else if (armed && disarmTimer === null) {
       disarmTimer = setTimeout(() => {
         disarmTimer = null;
         armed = false;
+        lastSample = null;
       }, FEED_GLIDE_GRACE_MS);
     }
   };
 
   const onReducedMotionChange = (event: MediaQueryListEvent) => {
     reducedMotion = event.matches;
-    if (reducedMotion) resetGlide();
+    if (reducedMotion) {
+      resetGlide();
+      lastSample = null;
+    } else if (armed && !isUserInteracting()) {
+      lastSample = sampleNow();
+    }
   };
 
   const unsubscribeActivity = activity.subscribe(syncArmed);
@@ -336,13 +418,6 @@ export function attachHaloFeedGlide(
   scrollNode.addEventListener("touchstart", onTouchStart, { passive: true });
   scrollNode.addEventListener("touchmove", onTouchMove, { passive: true });
   scrollNode.addEventListener("keydown", onKeyDown, { passive: true });
-  win.addEventListener("pointerup", onPointerRelease, { capture: true, passive: true });
-  win.addEventListener("pointercancel", onPointerRelease, { capture: true, passive: true });
-  win.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
-  win.addEventListener("mouseup", onMouseUp, { capture: true, passive: true });
-  win.addEventListener("touchend", onTouchRelease, { capture: true, passive: true });
-  win.addEventListener("touchcancel", onTouchRelease, { capture: true, passive: true });
-  win.addEventListener("blur", onWindowBlur);
 
   return () => {
     unsubscribeActivity();
@@ -353,13 +428,10 @@ export function attachHaloFeedGlide(
     scrollNode.removeEventListener("touchstart", onTouchStart);
     scrollNode.removeEventListener("touchmove", onTouchMove);
     scrollNode.removeEventListener("keydown", onKeyDown);
-    win.removeEventListener("pointerup", onPointerRelease, true);
-    win.removeEventListener("pointercancel", onPointerRelease, true);
-    win.removeEventListener("pointermove", onPointerMove, true);
-    win.removeEventListener("mouseup", onMouseUp, true);
-    win.removeEventListener("touchend", onTouchRelease, true);
-    win.removeEventListener("touchcancel", onTouchRelease, true);
-    win.removeEventListener("blur", onWindowBlur);
+    activePointers.clear();
+    activeTouchCount = 0;
+    detachPointerWindowListeners();
+    detachTouchWindowListeners();
     if (disarmTimer !== null) clearTimeout(disarmTimer);
     if (userInteractTimer !== null) clearTimeout(userInteractTimer);
     resetGlide();

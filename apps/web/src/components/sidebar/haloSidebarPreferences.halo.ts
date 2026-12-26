@@ -15,6 +15,7 @@ const Preferences = Schema.Struct({
 type Preferences = typeof Preferences.Type;
 
 const NO_PREFERENCES: Preferences = {};
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 /** Adds or removes `key`, keeping only the most recent keys. */
 function toggleRememberedKey(list: ReadonlyArray<string> | undefined, key: string) {
@@ -30,21 +31,32 @@ export function useHaloSidebarPreferences() {
     Preferences,
   );
   const organization: HaloSidebarOrganization = stored.organization ?? "project";
+  const collapsedSections =
+    stored.collapsedSections && stored.collapsedSections.length > 0
+      ? new Set(stored.collapsedSections)
+      : EMPTY_STRING_SET;
+  const expandedProjects =
+    stored.expandedProjects && stored.expandedProjects.length > 0
+      ? new Set(stored.expandedProjects)
+      : EMPTY_STRING_SET;
+  const setOrganization = (next: HaloSidebarOrganization) =>
+    setStored((current) => ({ ...current, organization: next }));
+  const toggleSection = (key: string) =>
+    setStored((current) => ({
+      ...current,
+      collapsedSections: toggleRememberedKey(current.collapsedSections, key),
+    }));
+  const toggleProject = (key: string) =>
+    setStored((current) => ({
+      ...current,
+      expandedProjects: toggleRememberedKey(current.expandedProjects, key),
+    }));
   return {
     organization,
-    collapsedSections: new Set(stored.collapsedSections),
-    expandedProjects: new Set(stored.expandedProjects),
-    setOrganization: (next: HaloSidebarOrganization) =>
-      setStored((current) => ({ ...current, organization: next })),
-    toggleSection: (key: string) =>
-      setStored((current) => ({
-        ...current,
-        collapsedSections: toggleRememberedKey(current.collapsedSections, key),
-      })),
-    toggleProject: (key: string) =>
-      setStored((current) => ({
-        ...current,
-        expandedProjects: toggleRememberedKey(current.expandedProjects, key),
-      })),
+    collapsedSections,
+    expandedProjects,
+    setOrganization,
+    toggleSection,
+    toggleProject,
   };
 }

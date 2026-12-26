@@ -16,6 +16,7 @@ import { useGT, useLocale, plural, part } from "gt-react";
 import { BellIcon, ChevronDownIcon, ListFilterIcon, FolderIcon, HistoryIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { haloModelAccentColor } from "../chat/modelPresets.halo";
@@ -27,9 +28,8 @@ import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import {
-  chatsNeedingAgentDetail,
-  haloAgentRowsByParent,
   NO_HALO_AGENTS,
+  resolveHaloAgentRows,
   sameHaloAgentRows,
   type HaloAgentRow,
 } from "./haloSidebarAgents.halo";
@@ -71,6 +71,47 @@ type HaloListRow =
 
 const NO_AGENTS_ATOM = Atom.make(NO_HALO_AGENTS);
 const NO_THREADS: ReadonlyArray<EnvironmentThreadShell> = [];
+const NO_SUBAGENTS: ReadonlyArray<
+  NonNullable<
+    ReturnType<ReturnType<typeof environmentThreadDetails.subagentsSourceAtom>["read"]>
+  >["subagents"][number]
+> = [];
+const NOOP_DROP_PROJECT = () => {};
+
+function sameArrayElements<T>(left: ReadonlyArray<T>, right: ReadonlyArray<T>): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
+/** Keeps the prior array reference when upstream Sidebar constructs a fresh wrapper with identical items. */
+function useStableArray<T>(items: ReadonlyArray<T>): ReadonlyArray<T> {
+  const [stable, setStable] = useState(items);
+  if (!sameArrayElements(stable, items)) {
+    setStable(items);
+    return items;
+  }
+  return stable;
+}
+
+const CALENDAR_LABEL_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function formatCalendarBucketLabel(locale: string, year: number, month: number, sameYear: boolean) {
+  const key = `${locale}|${sameYear ? 0 : 1}`;
+  let formatter = CALENDAR_LABEL_FORMATTERS.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      month: "long",
+      ...(sameYear ? {} : { year: "numeric" }),
+    });
+    if (CALENDAR_LABEL_FORMATTERS.size > 32) CALENDAR_LABEL_FORMATTERS.clear();
+    CALENDAR_LABEL_FORMATTERS.set(key, formatter);
+  }
+  return formatter.format(new Date(year, month));
+}
 
 // Quiet shells skip streaming churn; the map only changes when an agent starts, finishes, or
 // changes title or status. Only a chat running agents its shell cannot name opens its detail.
@@ -78,13 +119,10 @@ const agentRowsAtom = (() => {
   let previous = NO_HALO_AGENTS;
   return Atom.make((get) => {
     const threads = get(environmentThreadShells.quietThreadShellsAtom);
-    const detail = new Map(
-      chatsNeedingAgentDetail(threads).map((ref) => [
-        `${ref.environmentId}:${ref.threadId}`,
-        get(environmentThreadDetails.subagentsSourceAtom(ref))?.subagents ?? [],
-      ]),
+    const next = resolveHaloAgentRows(
+      threads,
+      (ref) => get(environmentThreadDetails.subagentsSourceAtom(ref))?.subagents ?? NO_SUBAGENTS,
     );
-    const next = haloAgentRowsByParent(threads, detail);
     if (sameHaloAgentRows(previous, next)) return previous;
     previous = next;
     return next;
@@ -112,34 +150,20 @@ export interface HaloSidebarChatsInput {
   readonly isSearching: boolean;
 }
 
-/** The rows to draw, and the order jumps, traversal and range selection follow. */
-export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
-  const preferences = useHaloSidebarPreferences();
-  const { organization, collapsedSections, expandedProjects } = preferences;
-  const byProject = organization === "project";
-  const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
-  const [automationOlderLimit, setAutomationOlderLimit] = useState<number | null>(null);
-  const now = useNowMinute();
-  // Only Priority reads visits, so a visit elsewhere re-renders nothing here.
-  const visitedByKey = useUiStateStore((state) =>
-    organization === "priority" ? state.threadLastVisitedAtById : undefined,
-  );
-  const agents = useAtomValue(input.isSearching ? NO_AGENTS_ATOM : agentRowsAtom);
-
-  const listedProjects = new Set(
-    filterThreadListByAutomation(input.threads, false).map((thread) =>
-      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
-    ),
-  );
-  // An archived project keeps a folder only while it holds chats, loaded or still on the server,
-  // never under Pinned.
+function buildSidebarProjects(
+  rawProjects: ReadonlyArray<SidebarProjectSnapshot>,
+  listedProjects: ReadonlySet<string>,
+  catalog: ReturnType<typeof useOlderSettledShelf>["environments"],
+  environmentIds: ReadonlyArray<EnvironmentId>,
+): ReadonlyArray<HaloSidebarProject> {
+  const olderOf = (environmentId: EnvironmentId) => catalog.get(environmentId)?.older ?? null;
   const holdsUnloadedChats = (projectRefs: SidebarProjectSnapshot["memberProjectRefs"]) =>
     unloadedOlderSettledCount({
-      olderSettled: (environmentId) => input.catalog.get(environmentId)?.older ?? null,
-      scopes: resolveOlderSettledScopes({ environmentIds: input.environmentIds, projectRefs }),
-      threads: [],
+      olderSettled: olderOf,
+      scopes: resolveOlderSettledScopes({ environmentIds, projectRefs }),
+      threads: NO_THREADS,
     }) > 0;
-  const projects: HaloSidebarProject[] = input.projects
+  return rawProjects
     .filter(
       (group) =>
         !group.archived ||
@@ -152,87 +176,52 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
       standalone: group.isScratch === true,
       projectRefs: group.memberProjectRefs,
     }));
-  const history = useHaloSidebarHistory({
-    byProject,
-    projects,
-    expandedProjects,
-    scopedProjectKeys: input.scopedProjectKeys,
-    environmentIds: input.environmentIds,
-    threads: input.threads,
-    settledThreads: input.settledThreads,
-    settledCount: input.settledCount,
-    catalog: input.catalog,
-    routeThreadKey: input.routeThreadKey,
-  });
+}
 
-  const nowDate = new Date(`${now}:00.000Z`);
-  const options = {
-    pinned: filterThreadListByAutomation(input.pinnedThreads, false),
-    chats: filterThreadListByAutomation([...input.activeThreads, ...input.workingThreads], false),
-    showAll,
-    keepVisible: (thread: EnvironmentThreadShell) => haloThreadKey(thread) === input.routeThreadKey,
-    history: history.history,
-  };
-  const shortcuts = byProject
-    ? []
-    : input.pinCandidates.filter((group) => group.pinned && !group.archived && !group.isScratch);
-  const listRows: HaloListRow[] = byProject
-    ? haloProjectRows({ ...options, projects, expandedProjects })
-    : haloChronologicalRows({
-        ...options,
-        now: nowDate,
-        pinnedProjectKeys: shortcuts.map((group) => group.projectKey),
-        prioritize: organization === "priority",
-        collapsedSections,
-        lastVisitedAt: (thread) =>
-          resolveThreadLastVisitedAt(thread.lastVisitedAt, visitedByKey?.[haloThreadKey(thread)]),
-      });
-  const snoozedCount = filterThreadListByAutomation(input.snoozedThreads, false).length;
-  if (snoozedCount > 0) {
-    listRows.push(
-      {
-        type: "snoozed",
-        key: "snoozed",
-        count: snoozedCount,
-        expanded: input.snoozedExpanded,
-      },
-      ...filterThreadListByAutomation(input.visibleSnoozedThreads, false).map(
-        (thread): HaloListRow => ({
-          type: "thread",
-          key: haloThreadKey(thread),
-          thread,
-          projectKey: null,
-        }),
-      ),
-    );
-  }
-  const automationShelf = useOlderSettledShelf({
-    scopes: resolveOlderSettledScopes({
-      environmentIds: input.environmentIds,
-      scopedProjectKeys: input.scopedProjectKeys,
-    }),
-    expanded: automationOlderLimit !== null,
-    visibleCount: automationOlderLimit ?? 0,
-  });
-  const automationShelfListed = input.settledThreads.filter(automationShelf.isListed);
-  useOlderSettledShelfGrowth(automationShelf, automationShelfListed);
-  listRows.push(
-    ...haloAutomationRows({
-      threads: filterThreadListByAutomation(input.threads, true),
-      expanded: automationOlderLimit !== null,
-      hasUnloaded: input.settledCount > input.settledThreads.length,
-      state: automationShelf.loading ? "loading" : automationShelf.failed ? "failed" : undefined,
-      keepVisible: options.keepVisible,
-      showAll,
-    }),
-  );
+function buildSnoozedRows(
+  snoozedThreads: ReadonlyArray<EnvironmentThreadShell>,
+  visibleSnoozedThreads: ReadonlyArray<EnvironmentThreadShell>,
+  snoozedExpanded: boolean,
+): ReadonlyArray<HaloListRow> {
+  const snoozedCount = filterThreadListByAutomation(snoozedThreads, false).length;
+  if (snoozedCount === 0) return [];
+  return [
+    {
+      type: "snoozed",
+      key: "snoozed",
+      count: snoozedCount,
+      expanded: snoozedExpanded,
+    },
+    ...filterThreadListByAutomation(visibleSnoozedThreads, false).map((thread): HaloListRow => ({
+      type: "thread",
+      key: haloThreadKey(thread),
+      thread,
+      projectKey: null,
+    })),
+  ];
+}
 
-  const rows: HaloListRow[] = listRows.flatMap((row): HaloListRow[] => {
-    const children = row.type === "thread" ? agents.get(row.key) : undefined;
-    if (row.type !== "thread" || children === undefined) return [row];
-    return [
-      row,
-      ...children.map((agent, index): HaloListRow => ({
+function combineAndExpandAgentRows(
+  mainRows: ReadonlyArray<HaloListRow>,
+  snoozedRows: ReadonlyArray<HaloListRow>,
+  automationRows: ReadonlyArray<HaloListRow>,
+  agents: ReadonlyMap<string, ReadonlyArray<HaloAgentRow>>,
+): ReadonlyArray<HaloListRow> {
+  const combined =
+    snoozedRows.length === 0 && automationRows.length === 0
+      ? mainRows
+      : [...mainRows, ...snoozedRows, ...automationRows];
+  if (agents.size === 0) return combined;
+  const expanded: HaloListRow[] = [];
+  for (let i = 0; i < combined.length; i += 1) {
+    const row = combined[i]!;
+    expanded.push(row);
+    if (row.type !== "thread") continue;
+    const children = agents.get(row.key);
+    if (children === undefined) continue;
+    for (let index = 0; index < children.length; index += 1) {
+      const agent = children[index]!;
+      expanded.push({
         type: "agent",
         key: `agent:${agent.key}`,
         agent,
@@ -240,13 +229,190 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
         parentTitle: row.thread.title,
         indented: row.projectKey !== null,
         last: index === children.length - 1,
-      })),
-    ];
+      });
+    }
+  }
+  return expanded;
+}
+
+function indexSidebarRows(rows: ReadonlyArray<HaloListRow>) {
+  const threadByKey = new Map<string, EnvironmentThreadShell>();
+  const threadKeys: string[] = [];
+  const layoutParts: string[] = [];
+  const expansionParts: (string | boolean)[] = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]!;
+    layoutParts.push(row.key);
+    if (row.type === "thread") {
+      threadByKey.set(row.key, row.thread);
+      threadKeys.push(row.key);
+    }
+    if (row.type === "show-more") {
+      expansionParts.push(row.showingAll);
+    } else if ("expanded" in row) {
+      expansionParts.push(`${row.key}=${row.expanded}`);
+    } else {
+      expansionParts.push("");
+    }
+  }
+  return {
+    threadByKey,
+    threadKeys,
+    layoutKey: layoutParts.join("\n"),
+    expansionKey: expansionParts.join(),
+  };
+}
+
+function buildGroupByKey(
+  rawProjects: ReadonlyArray<SidebarProjectSnapshot>,
+  shortcuts: ReadonlyArray<SidebarProjectSnapshot>,
+): Map<string, SidebarProjectSnapshot> {
+  const map = new Map<string, SidebarProjectSnapshot>();
+  for (let i = 0; i < rawProjects.length; i += 1) {
+    const group = rawProjects[i]!;
+    map.set(group.projectKey, group);
+  }
+  for (let i = 0; i < shortcuts.length; i += 1) {
+    const group = shortcuts[i]!;
+    map.set(group.projectKey, group);
+  }
+  return map;
+}
+
+/** The rows to draw, and the order jumps, traversal and range selection follow. */
+export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
+  const {
+    projects: rawProjects,
+    pinCandidates,
+    scopedProjectKeys,
+    environmentIds: rawEnvironmentIds,
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    settledThreads,
+    settledCount,
+    catalog,
+    snoozedThreads,
+    visibleSnoozedThreads,
+    snoozedExpanded,
+    threads,
+    routeThreadKey,
+    isSearching,
+  } = input;
+
+  const preferences = useHaloSidebarPreferences();
+  const {
+    organization,
+    collapsedSections,
+    expandedProjects,
+    toggleSection: toggleStoredSection,
+    toggleProject: toggleStoredProject,
+  } = preferences;
+  const byProject = organization === "project";
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
+  const [automationOlderLimit, setAutomationOlderLimit] = useState<number | null>(null);
+  const now = useNowMinute();
+  // Only Priority reads visits, so a visit elsewhere re-renders nothing here.
+  const visitedByKey = useUiStateStore((state) =>
+    organization === "priority" ? state.threadLastVisitedAtById : undefined,
+  );
+  const agents = useAtomValue(isSearching ? NO_AGENTS_ATOM : agentRowsAtom);
+
+  // Sidebar.tsx passes freshly spread/filtered wrapper arrays on every render; stabilize by
+  // element identity so React Compiler memoizes projects, history, and row sorts across renders.
+  const rawProjectsStable = useStableArray(rawProjects);
+  const environmentIds = useStableArray(rawEnvironmentIds);
+  const pinnedThreadsStable = useStableArray(pinnedThreads);
+  const activeThreadsStable = useStableArray(activeThreads);
+
+  const listedProjects = new Set(
+    filterThreadListByAutomation(threads, false).map((thread) =>
+      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
+    ),
+  );
+  // An archived project keeps a folder only while it holds chats, loaded or still on the server,
+  // never under Pinned.
+  const projects = buildSidebarProjects(rawProjectsStable, listedProjects, catalog, environmentIds);
+
+  const history = useHaloSidebarHistory(
+    byProject,
+    projects,
+    expandedProjects,
+    scopedProjectKeys,
+    environmentIds,
+    threads,
+    settledThreads,
+    settledCount,
+    catalog,
+    routeThreadKey,
+  );
+
+  // Run all hooks before pure row derivations so React Compiler can memoize mainRows, snoozedRows,
+  // automationRows, rows, threadByKey, and groupByKey without hook-interleaving scope breaks.
+  const automationShelfScopes = resolveOlderSettledScopes({ environmentIds, scopedProjectKeys });
+  const automationShelf = useOlderSettledShelf({
+    scopes: automationShelfScopes,
+    expanded: automationOlderLimit !== null,
+    visibleCount: automationOlderLimit ?? 0,
+  });
+  const automationShelfListed = settledThreads.filter(automationShelf.isListed);
+  useOlderSettledShelfGrowth(automationShelf, automationShelfListed);
+
+  const nowDate = new Date(`${now}:00.000Z`);
+  const nonAutoPinned = filterThreadListByAutomation(pinnedThreadsStable, false);
+  const nonAutoChats = filterThreadListByAutomation(
+    [...activeThreadsStable, ...workingThreads],
+    false,
+  );
+  const keepVisible = (thread: EnvironmentThreadShell) => haloThreadKey(thread) === routeThreadKey;
+  const shortcuts = byProject
+    ? []
+    : pinCandidates.filter((group) => group.pinned && !group.archived && !group.isScratch);
+  const pinnedProjectKeys = shortcuts.map((group) => group.projectKey);
+
+  const mainRows: ReadonlyArray<HaloListRow> = byProject
+    ? haloProjectRows({
+        pinned: nonAutoPinned,
+        chats: nonAutoChats,
+        showAll,
+        keepVisible,
+        history: history.history,
+        projects,
+        expandedProjects,
+      })
+    : haloChronologicalRows({
+        pinned: nonAutoPinned,
+        chats: nonAutoChats,
+        showAll,
+        keepVisible,
+        history: history.history,
+        now: nowDate,
+        pinnedProjectKeys,
+        prioritize: organization === "priority",
+        collapsedSections,
+        lastVisitedAt: (thread) =>
+          resolveThreadLastVisitedAt(thread.lastVisitedAt, visitedByKey?.[haloThreadKey(thread)]),
+      });
+
+  const snoozedRows = buildSnoozedRows(snoozedThreads, visibleSnoozedThreads, snoozedExpanded);
+
+  const automationState = automationShelf.loading
+    ? "loading"
+    : automationShelf.failed
+      ? "failed"
+      : undefined;
+  const automationRows = haloAutomationRows({
+    threads: filterThreadListByAutomation(threads, true),
+    expanded: automationOlderLimit !== null,
+    hasUnloaded: settledCount > settledThreads.length,
+    state: automationState,
+    keepVisible,
+    showAll,
   });
 
-  const threadByKey = new Map<string, EnvironmentThreadShell>(
-    rows.flatMap((row) => (row.type === "thread" ? [[row.key, row.thread] as const] : [])),
-  );
+  const rows = combineAndExpandAgentRows(mainRows, snoozedRows, automationRows, agents);
+  const { threadByKey, threadKeys, layoutKey, expansionKey } = indexSidebarRows(rows);
+  const groupByKey = buildGroupByKey(rawProjectsStable, shortcuts);
 
   const toggleShowAll = (key: string) =>
     setShowAll((current) => {
@@ -255,56 +421,54 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
       return next;
     });
 
+  const toggleSection = (key: string) => {
+    if (key === HALO_AUTOMATIONS_SECTION_KEY) {
+      if (automationOlderLimit !== null && showAll.has(key)) toggleShowAll(key);
+      setAutomationOlderLimit((current) => (current === null ? 0 : null));
+      return;
+    }
+    if (!collapsedSections.has(key) && showAll.has(key)) toggleShowAll(key);
+    toggleStoredSection(key);
+  };
+
+  const showMoreAutomations = () => {
+    if (automationShelf.loading) return;
+    automationShelf.retry();
+    if (automationShelf.failed) return;
+    setAutomationOlderLimit(automationShelfListed.length + THREAD_LIST_SETTLED_PAGE_COUNT);
+  };
+
+  const toggleProject = (key: string) => {
+    if (expandedProjects.has(key)) {
+      history.close(key);
+      if (showAll.has(key)) toggleShowAll(key);
+    }
+    toggleStoredProject(key);
+  };
+
+  const hasProjectRows =
+    shortcuts.length > 0 || (byProject && projects.some((project) => !project.standalone));
+
   return {
     rows,
     /** The local year the date headings count from, matching their buckets. */
     year: nowDate.getFullYear(),
     /** The chat row the route highlights; a subagent route highlights its parent chat. */
-    routeRowThreadKey: input.routeThreadKey,
+    routeRowThreadKey: routeThreadKey,
     threadByKey,
-    threadKeys: [...threadByKey.keys()],
+    threadKeys,
     byProject,
-    hasProjectRows:
-      shortcuts.length > 0 || (byProject && projects.some((project) => !project.standalone)),
-    layoutKey: rows.map((row) => row.key).join("\n"),
+    hasProjectRows,
+    layoutKey,
     /** Changes when something opens or closes, which moves rows that did not change. */
-    expansionKey: rows
-      .map((row) =>
-        row.type === "show-more"
-          ? row.showingAll
-          : "expanded" in row
-            ? `${row.key}=${row.expanded}`
-            : "",
-      )
-      .join(),
-    groupByKey: new Map(
-      [...input.projects, ...shortcuts].map((group) => [group.projectKey, group] as const),
-    ),
-    toggleSection: (key: string) => {
-      if (key === HALO_AUTOMATIONS_SECTION_KEY) {
-        if (automationOlderLimit !== null && showAll.has(key)) toggleShowAll(key);
-        setAutomationOlderLimit(automationOlderLimit === null ? 0 : null);
-        return;
-      }
-      if (!collapsedSections.has(key) && showAll.has(key)) toggleShowAll(key);
-      preferences.toggleSection(key);
-    },
+    expansionKey,
+    groupByKey,
+    toggleSection,
     toggleShowAll,
     toggleHistory: history.toggle,
     showMoreHistory: history.showMore,
-    showMoreAutomations: () => {
-      if (automationShelf.loading) return;
-      automationShelf.retry();
-      if (automationShelf.failed) return;
-      setAutomationOlderLimit(automationShelfListed.length + THREAD_LIST_SETTLED_PAGE_COUNT);
-    },
-    toggleProject: (key: string) => {
-      if (expandedProjects.has(key)) {
-        history.close(key);
-        if (showAll.has(key)) toggleShowAll(key);
-      }
-      preferences.toggleProject(key);
-    },
+    showMoreAutomations,
+    toggleProject,
   };
 }
 
@@ -407,7 +571,14 @@ export function HaloSidebarChats(props: {
 }) {
   const gt = useGT();
   const locale = useLocale();
-  const { chats } = props;
+  const { chats, scopedKey, onScope } = props;
+  const { byProject, toggleProject } = chats;
+  // Shared stable handler so memo(SidebarProjectFolderHeader) does not re-render every folder
+  // (and recreate every folder title's ResizeObserver) on unrelated Sidebar re-renders.
+  const handleToggleProject = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (byProject) toggleProject(group.projectKey);
+    else onScope(scopedKey === group.projectKey ? [] : [group.projectKey]);
+  });
   const sectionLabels = {
     pinned: gt({ context: "sidebar section" })`Pinned`,
     projects: gt`Projects`,
@@ -428,10 +599,12 @@ export function HaloSidebarChats(props: {
       case "older":
         return gt({ context: "date heading for older chats" })`Older`;
       case "calendar":
-        return new Date(bucket.year, bucket.month).toLocaleDateString(locale, {
-          month: "long",
-          ...(bucket.year === chats.year ? {} : { year: "numeric" }),
-        });
+        return formatCalendarBucketLabel(
+          locale,
+          bucket.year,
+          bucket.month,
+          bucket.year === chats.year,
+        );
     }
   };
   const showMoreLabel = (count: number) =>
@@ -512,24 +685,26 @@ export function HaloSidebarChats(props: {
       case "project": {
         const group = chats.groupByKey.get(row.projectKey);
         if (!group) return null;
-        const routeFiltered = row.chats.filter(
-          (thread) => haloThreadKey(thread) !== chats.routeRowThreadKey,
-        );
+        let hiddenThreads: ReadonlyArray<EnvironmentThreadShell> = NO_THREADS;
+        if (!row.expanded) {
+          const routeKey = chats.routeRowThreadKey;
+          hiddenThreads =
+            routeKey !== null && row.chats.some((thread) => haloThreadKey(thread) === routeKey)
+              ? row.chats.filter((thread) => haloThreadKey(thread) !== routeKey)
+              : row.chats;
+        }
         return (
           <SidebarProjectFolderHeader
             key={row.key}
             group={group}
             collapsed={!row.expanded}
-            hiddenThreads={row.expanded ? NO_THREADS : routeFiltered}
+            hiddenThreads={hiddenThreads}
             scoped={chats.byProject ? undefined : props.scopedKey === group.projectKey}
             hidePinnedIcon
             onDragProject={undefined}
             draggedProject={undefined}
-            onDropProject={() => {}}
-            onToggle={() => {
-              if (chats.byProject) chats.toggleProject(group.projectKey);
-              else props.onScope(props.scopedKey === group.projectKey ? [] : [group.projectKey]);
-            }}
+            onDropProject={NOOP_DROP_PROJECT}
+            onToggle={handleToggleProject}
             onNewThread={props.onNewThreadInProject}
             onContextMenu={props.onProjectContextMenu}
           />

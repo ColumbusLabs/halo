@@ -19,20 +19,38 @@ import {
 
 type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
 
+const replyEntryIdsCache = new WeakMap<ReadonlyArray<TimelineEntry>, ReadonlySet<string>>();
+
+function hasNonWhitespace(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code <= 0x20) continue;
+    if (code < 0x7f) return true;
+    if (code !== 0xa0 && code !== 0xfeff && !/\s/u.test(text[index]!)) return true;
+  }
+  return false;
+}
+
 /** Every finished reply with text. Handed to the fold rules as replies they must not hide. */
 export function haloEveryAssistantReplyEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
 ): ReadonlySet<string> {
-  return new Set(
-    timelineEntries.flatMap((entry) =>
+  const cached = replyEntryIdsCache.get(timelineEntries);
+  if (cached !== undefined) return cached;
+  const ids = new Set<string>();
+  for (let index = 0; index < timelineEntries.length; index += 1) {
+    const entry = timelineEntries[index]!;
+    if (
       entry.kind === "message" &&
       entry.message.role === "assistant" &&
       !entry.message.streaming &&
-      (entry.message.text.trim() !== "" || (entry.message.attachments?.length ?? 0) > 0)
-        ? [entry.id]
-        : [],
-    ),
-  );
+      (hasNonWhitespace(entry.message.text) || (entry.message.attachments?.length ?? 0) > 0)
+    ) {
+      ids.add(entry.id);
+    }
+  }
+  replyEntryIdsCache.set(timelineEntries, ids);
+  return ids;
 }
 
 /**
@@ -125,13 +143,52 @@ function appendChangedFiles(
   );
 }
 
-function swapWorkedToThought(foldLabel: string, resolve: MessageResolver): string | null {
-  if (foldLabel === resolve(msg("Worked"))) {
-    return resolve(msg("Thought"));
-  }
+interface FoldLabelTemplates {
+  readonly workedExact: string;
+  readonly thoughtExact: string;
+  readonly zeroDuration: string;
+  readonly workedPrefix: string | undefined;
+  readonly workedSuffix: string | undefined;
+  readonly stoppedExact: string;
+  readonly stoppedPrefix: string | undefined;
+  readonly stoppedSuffix: string | undefined;
+}
+
+const foldLabelTemplatesCache = new WeakMap<MessageResolver, FoldLabelTemplates>();
+
+function getFoldLabelTemplates(resolve: MessageResolver): FoldLabelTemplates {
+  const cached = foldLabelTemplatesCache.get(resolve);
+  if (cached !== undefined) return cached;
   const marker = "\u0000";
-  const template = resolve(msg`Worked for ${{ duration: marker }}`);
-  const [prefix, suffix] = template.split(marker);
+  const [workedPrefix, workedSuffix] = resolve(msg`Worked for ${{ duration: marker }}`).split(
+    marker,
+  );
+  const [stoppedPrefix, stoppedSuffix] = resolve(
+    msg`You stopped after ${{ duration: marker }}`,
+  ).split(marker);
+  const templates: FoldLabelTemplates = {
+    workedExact: resolve(msg("Worked")),
+    thoughtExact: resolve(msg("Thought")),
+    zeroDuration: formatDuration(0, resolve),
+    workedPrefix,
+    workedSuffix,
+    stoppedExact: resolve(msg("You stopped this response")),
+    stoppedPrefix,
+    stoppedSuffix,
+  };
+  foldLabelTemplatesCache.set(resolve, templates);
+  return templates;
+}
+
+function swapWorkedToThought(
+  foldLabel: string,
+  resolve: MessageResolver,
+  templates: FoldLabelTemplates,
+): string | null {
+  if (foldLabel === templates.workedExact) {
+    return templates.thoughtExact;
+  }
+  const { workedPrefix: prefix, workedSuffix: suffix } = templates;
   if (
     prefix !== undefined &&
     suffix !== undefined &&
@@ -140,18 +197,16 @@ function swapWorkedToThought(foldLabel: string, resolve: MessageResolver): strin
   ) {
     const duration = foldLabel.slice(prefix.length, foldLabel.length - suffix.length);
     if (duration.length > 0) {
-      if (duration === formatDuration(0, resolve)) return resolve(msg("Thought"));
+      if (duration === templates.zeroDuration) return templates.thoughtExact;
       return resolve(msg`Thought for ${{ duration }}`);
     }
   }
   return null;
 }
 
-function isStoppedFoldLabel(foldLabel: string, resolve: MessageResolver): boolean {
-  if (foldLabel === resolve(msg("You stopped this response"))) return true;
-  const marker = "\u0000";
-  const template = resolve(msg`You stopped after ${{ duration: marker }}`);
-  const [prefix, suffix] = template.split(marker);
+function isStoppedFoldLabel(foldLabel: string, templates: FoldLabelTemplates): boolean {
+  if (foldLabel === templates.stoppedExact) return true;
+  const { stoppedPrefix: prefix, stoppedSuffix: suffix } = templates;
   return (
     prefix !== undefined &&
     suffix !== undefined &&
@@ -164,12 +219,13 @@ function enrichFoldLabel(
   fold: TurnFold,
   hidden: ReadonlyArray<TimelineEntry>,
   resolve: MessageResolver,
+  templates: FoldLabelTemplates,
 ): string {
-  if (isStoppedFoldLabel(fold.label, resolve)) return fold.label;
+  if (isStoppedFoldLabel(fold.label, templates)) return fold.label;
   const postSteer = String(fold.runId).includes(":steer:");
   const base =
     !postSteer && isReasoningOnlyStretch(hidden)
-      ? (swapWorkedToThought(fold.label, resolve) ?? fold.label)
+      ? (swapWorkedToThought(fold.label, resolve, templates) ?? fold.label)
       : fold.label;
   return appendChangedFiles(base, hidden, resolve);
 }
@@ -179,21 +235,26 @@ function stretchLabel(
   closing: MessageEntry | null,
   hidden: ReadonlyArray<TimelineEntry>,
   resolve: MessageResolver,
+  templates: FoldLabelTemplates,
 ): string {
   // The stretch runs until the next reply starts, so thinking after the last tool counts too,
   // while background work that settles after that reply does not.
-  const end =
-    closing?.createdAt ?? hidden.map(entryEnd).reduce<string | null>(maxIsoTimestamp, null);
+  let end: string | null = closing?.createdAt ?? null;
+  if (end === null) {
+    for (let index = 0; index < hidden.length; index += 1) {
+      end = maxIsoTimestamp(end, entryEnd(hidden[index]!));
+    }
+  }
   const elapsedMs = end === null ? null : computeElapsedMs(timelineEntryEnd(after), end);
   const duration =
     elapsedMs !== null && elapsedMs >= 1000 ? formatDuration(elapsedMs, resolve) : null;
   const base = isReasoningOnlyStretch(hidden)
     ? duration
       ? resolve(msg`Thought for ${{ duration }}`)
-      : resolve(msg("Thought"))
+      : templates.thoughtExact
     : duration
       ? resolve(msg`Worked for ${{ duration }}`)
-      : resolve(msg("Worked"));
+      : templates.workedExact;
   return appendChangedFiles(base, hidden, resolve);
 }
 
@@ -201,6 +262,7 @@ function splitFold(
   fold: TurnFold,
   entries: ReadonlyArray<TimelineEntry>,
   resolve: MessageResolver,
+  templates: FoldLabelTemplates,
 ): ReadonlyArray<TurnFold> {
   const stretches: Stretch[] = [{ after: null, entries: [], closing: null }];
   for (const entry of entries) {
@@ -212,7 +274,7 @@ function splitFold(
   }
   if (stretches.length === 1) {
     const hidden = entries.filter((entry) => fold.hiddenEntryIds.has(entry.id));
-    const label = enrichFoldLabel(fold, hidden, resolve);
+    const label = enrichFoldLabel(fold, hidden, resolve, templates);
     return [label === fold.label ? fold : { ...fold, label }];
   }
   // Replies kept on screen can leave a fold with no work under it; it gets no row.
@@ -256,7 +318,7 @@ function splitFold(
       parts.push({
         ...fold,
         ...members,
-        label: enrichFoldLabel(fold, hidden, resolve),
+        label: enrichFoldLabel(fold, hidden, resolve, templates),
         ...(index === 0 ? {} : { anchorEntryId: first.id, createdAt: first.createdAt }),
       });
       continue;
@@ -267,10 +329,54 @@ function splitFold(
       runId: RunId.make(`${fold.runId}:reply:${after.id}`),
       anchorEntryId: first.id,
       createdAt: timelineEntryEnd(after),
-      label: stretchLabel(after, stretch.closing, hidden, resolve),
+      label: stretchLabel(after, stretch.closing, hidden, resolve, templates),
     });
   }
   return parts;
+}
+
+interface CachedFoldSplit {
+  readonly runId: TurnFold["runId"];
+  readonly anchorEntryId: string;
+  readonly createdAt: string;
+  readonly label: string;
+  readonly entries: ReadonlyArray<TimelineEntry>;
+  readonly hiddenFlags: ReadonlyArray<boolean>;
+  readonly parts: ReadonlyArray<TurnFold>;
+}
+
+const FOLD_SPLIT_CACHE_LIMIT = 400;
+const foldSplitCacheByResolver = new WeakMap<MessageResolver, Map<string, CachedFoldSplit>>();
+
+function getFoldSplitCache(resolve: MessageResolver): Map<string, CachedFoldSplit> {
+  let cache = foldSplitCacheByResolver.get(resolve);
+  if (cache === undefined) {
+    cache = new Map();
+    foldSplitCacheByResolver.set(resolve, cache);
+  }
+  return cache;
+}
+
+function matchesCachedFoldSplit(
+  cached: CachedFoldSplit,
+  fold: TurnFold,
+  entries: ReadonlyArray<TimelineEntry>,
+): boolean {
+  if (
+    cached.runId !== fold.runId ||
+    cached.anchorEntryId !== fold.anchorEntryId ||
+    cached.createdAt !== fold.createdAt ||
+    cached.label !== fold.label ||
+    cached.entries.length !== entries.length
+  ) {
+    return false;
+  }
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!;
+    if (cached.entries[index] !== entry) return false;
+    if (cached.hiddenFlags[index] !== fold.hiddenEntryIds.has(entry.id)) return false;
+  }
+  return true;
 }
 
 /** Splits each fold at the replies it leaves on screen; each stretch of work gets its own row. */
@@ -279,11 +385,48 @@ export function haloSplitTurnFoldsAtReplies(
   timelineEntries: ReadonlyArray<TimelineEntry>,
   resolve: MessageResolver,
 ): ReadonlyMap<string, TurnFold> {
-  const entryById = new Map(timelineEntries.map((entry) => [entry.id, entry]));
+  if (folds.size === 0) return new Map();
+  const entryById = new Map<string, TimelineEntry>();
+  for (let index = 0; index < timelineEntries.length; index += 1) {
+    const entry = timelineEntries[index]!;
+    entryById.set(entry.id, entry);
+  }
+  const templates = getFoldLabelTemplates(resolve);
+  const foldCache = getFoldSplitCache(resolve);
   const split = new Map<string, TurnFold>();
   for (const fold of folds.values()) {
-    const entries = [...fold.entryIds].flatMap((id) => entryById.get(id) ?? []);
-    for (const part of splitFold(fold, entries, resolve)) split.set(part.anchorEntryId, part);
+    const entries: TimelineEntry[] = [];
+    for (const id of fold.entryIds) {
+      const entry = entryById.get(id);
+      if (entry !== undefined) entries.push(entry);
+    }
+    const cacheKey = `${String(fold.runId)}\0${fold.anchorEntryId}`;
+    const cached = foldCache.get(cacheKey);
+    let parts: ReadonlyArray<TurnFold>;
+    if (cached !== undefined && matchesCachedFoldSplit(cached, fold, entries)) {
+      parts = cached.parts;
+    } else {
+      parts = splitFold(fold, entries, resolve, templates);
+      const hiddenFlags = entries.map((entry) => fold.hiddenEntryIds.has(entry.id));
+      foldCache.delete(cacheKey);
+      foldCache.set(cacheKey, {
+        runId: fold.runId,
+        anchorEntryId: fold.anchorEntryId,
+        createdAt: fold.createdAt,
+        label: fold.label,
+        entries,
+        hiddenFlags,
+        parts,
+      });
+      if (foldCache.size > FOLD_SPLIT_CACHE_LIMIT) {
+        const oldest = foldCache.keys().next().value;
+        if (oldest !== undefined) foldCache.delete(oldest);
+      }
+    }
+    for (let index = 0; index < parts.length; index += 1) {
+      const part = parts[index]!;
+      split.set(part.anchorEntryId, part);
+    }
   }
   return split;
 }
