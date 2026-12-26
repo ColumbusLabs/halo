@@ -30,6 +30,7 @@ import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/ol
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import {
   NO_HALO_AGENTS,
@@ -317,12 +318,13 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     toggleProject: toggleStoredProject,
   } = preferences;
   const byProject = organization === "project";
+  const byPriority = organization === "priority";
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(() => new Set());
   const [automationOlderLimit, setAutomationOlderLimit] = useState<number | null>(null);
   const now = useNowMinute();
   // Only Priority reads visits, so a visit elsewhere re-renders nothing here.
   const visitedByKey = useUiStateStore((state) =>
-    organization === "priority" ? state.threadLastVisitedAtById : undefined,
+    byPriority ? state.threadLastVisitedAtById : undefined,
   );
   const agents = useAtomValue(isSearching ? NO_AGENTS_ATOM : agentRowsAtom);
 
@@ -396,7 +398,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
         history: history.history,
         now: nowDate,
         pinnedProjectKeys,
-        prioritize: organization === "priority",
+        prioritize: byPriority,
         collapsedSections,
         lastVisitedAt: (thread) =>
           resolveThreadLastVisitedAt(thread.lastVisitedAt, visitedByKey?.[haloThreadKey(thread)]),
@@ -466,6 +468,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     threadByKey,
     threadKeys,
     byProject,
+    byPriority,
     hasProjectRows,
     layoutKey,
     /** Changes when something opens or closes, which moves rows that did not change. */
@@ -490,6 +493,7 @@ const BUSY_STATUSES = new Set(["preparing", "working", "waiting", "connecting", 
 /** A running agent under its chat; it opens the agent's own chat. */
 function AgentRow(props: {
   readonly row: Extract<HaloListRow, { type: "agent" }>;
+  readonly byPriority: boolean;
   readonly isActive: boolean;
   readonly onOpenThread: (ref: ScopedThreadRef) => void;
 }) {
@@ -502,6 +506,7 @@ function AgentRow(props: {
     disabled: !threadPopoutsSupported || !popoutsEnabled || !connected,
   });
   const busy = BUSY_STATUSES.has(agent.status);
+  const title = <span className="min-w-0 flex-1 truncate">{agent.title}</span>;
   const statusText =
     agent.status === "approval"
       ? gt({ context: "thread status: needs approval" })`Approval`
@@ -526,16 +531,29 @@ function AgentRow(props: {
         className={cn(
           "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           indented ? "ps-10" : "ps-4",
+          props.byPriority && "font-medium text-sidebar-muted-foreground",
           props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
         )}
       >
-        <span aria-hidden className="relative w-3.5 shrink-0 self-stretch">
-          <span className="absolute start-0 top-0 h-1/2 w-2.5 rounded-es-md border-s border-b border-sidebar-foreground/25" />
+        <span
+          aria-hidden
+          className="relative w-3.5 shrink-0 self-stretch text-sidebar-foreground opacity-25"
+        >
+          <span className="absolute start-0 top-0 h-1/2 w-2.5 rounded-es-md border-s border-b border-current" />
           {last ? null : (
-            <span className="absolute start-0 top-1/2 bottom-0 border-s border-sidebar-foreground/25" />
+            <span
+              className={cn(
+                "absolute start-0 border-s border-current",
+                props.byPriority ? "top-0 -bottom-px" : "top-1/2 bottom-0",
+              )}
+            />
           )}
         </span>
-        <span className="min-w-0 flex-1 truncate">{agent.title}</span>
+        {props.byPriority ? (
+          <SharedTooltipTrigger render={title} label={agent.title} side="right" />
+        ) : (
+          title
+        )}
         {busy ? (
           <HaloWorkingStatusIcon
             className="size-3"
@@ -640,6 +658,7 @@ export function HaloSidebarChats(props: {
           <AgentRow
             key={row.key}
             row={row}
+            byPriority={chats.byPriority}
             isActive={props.routeThreadKey === row.agent.key}
             onOpenThread={props.onOpenThread}
           />
