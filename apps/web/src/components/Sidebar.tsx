@@ -4225,8 +4225,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
-                          haloPriority={
-                            HALO_SIDEBAR && haloChats.byPriority && rowVariant === "slim"
+                          haloRow={
+                            !HALO_SIDEBAR
+                              ? undefined
+                              : haloChats.byPriority && rowVariant === "slim"
+                                ? "priority"
+                                : "standard"
                           }
                           lastInGroup={
                             outline?.collapsed === true || outline?.members.at(-1) === thread

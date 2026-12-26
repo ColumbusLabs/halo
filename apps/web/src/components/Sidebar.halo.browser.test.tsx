@@ -1,6 +1,7 @@
 // Halo's copy of Sidebar.browser.test.tsx for the mobile-style chat list: folders start closed,
 // there is no Working shelf, finished chats sit behind History, and thread groups are not headed.
 import appCss from "../index.css?inline";
+import haloCss from "../haloTheme.halo.css?inline";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -965,17 +966,24 @@ async function useDesktopViewport() {
   return { [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height) };
 }
 
-// Halo draws no cards: a chat outside a project folder is one line, as one inside is.
+// Priority puts the project and machine below the title when either is available.
 describe("sidebar thread rows", () => {
   it("keeps chat status and targets the pinned project when starting a chat from Priority", async () => {
     showHaloView("priority");
     await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss + haloCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
     const proj = project("t3code");
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
+    stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
     const working = makeThreadFixture({
       environmentId: proj.environmentId,
       id: ThreadId.make("thread-working"),
       projectId: proj.id,
-      title: "Working thread",
+      title: "Working thread with a title that reaches the end of the row",
       runtime: {
         status: "running",
         activeRunId: RunId.make("run-active"),
@@ -1031,6 +1039,26 @@ describe("sidebar thread rows", () => {
     expect(row("thread-working").textContent).toContain("Working");
     expect(row("thread-working").querySelector("[data-halo-working-dots]")).not.toBeNull();
     expect(row("thread-pinned").textContent).toContain("Input");
+
+    // A click at the bottom of the title directly above Settle must still open the chat.
+    const chat = row("thread-working");
+    await userEvent.hover(chat);
+    const settle = chat
+      .querySelector<HTMLElement>('[aria-label="Settle thread"]')!
+      .getBoundingClientRect();
+    const title = screen.getByText(working.title).element().getBoundingClientRect();
+    const bounds = chat.getBoundingClientRect();
+    using navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
+    await userEvent.click(chat, {
+      position: {
+        x: settle.left + settle.width / 2 - bounds.left,
+        y: title.bottom - bounds.top - 1,
+      },
+    });
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ threadId: working.id }) }),
+    );
+
     const shortcut = screen.getByRole("button", { name: "release-radar", exact: true });
     await expect.element(shortcut).toBeVisible();
     await expect

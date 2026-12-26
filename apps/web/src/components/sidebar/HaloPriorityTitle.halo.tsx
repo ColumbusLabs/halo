@@ -6,6 +6,14 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 
+export function haloStatusLabelClassName(controlsTakeRoom: boolean) {
+  return cn(
+    "group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
+    controlsTakeRoom &&
+      "group-has-[:focus-visible]/sidebar-status-slot:pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0",
+  );
+}
+
 export function haloPriorityLayout(props: {
   project: EnvironmentProject | null;
   projectDisplayName: string | null;

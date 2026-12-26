@@ -1,4 +1,8 @@
-import { HaloPriorityTitle, haloPriorityLayout } from "./HaloPriorityTitle.halo";
+import {
+  HaloPriorityTitle,
+  haloPriorityLayout,
+  haloStatusLabelClassName,
+} from "./HaloPriorityTitle.halo";
 import { HaloProjectIcon } from "./HaloProjectIcon.halo";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
@@ -902,7 +906,7 @@ type SidebarThreadRowProps = {
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
-  haloPriority?: boolean;
+  haloRow?: "priority" | "standard" | undefined;
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
@@ -1191,7 +1195,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
-  const priority = props.haloPriority ? haloPriorityLayout(props) : null;
+  const priority = props.haloRow === "priority" ? haloPriorityLayout(props) : null;
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1403,6 +1407,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isActive: props.isActive,
   });
 
+  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  // Give the key room to grow after a short title, keeping the trailing controls together.
+  const haloIssueHeading =
+    props.haloRow !== undefined &&
+    !isRenaming &&
+    (variant === "slim" || variant === "folder") &&
+    (thread.issues?.length ?? 0) > 0 &&
+    shows("issues");
   // A spacer on the title's line takes the free space, so the title keeps its natural width.
   const titleStretches =
     variant !== "card" ||
@@ -1436,6 +1448,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "min-w-0 text-start text-(length:--halo-sidebar-font-size) transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+        haloIssueHeading && "mr-auto max-w-max",
         isUnread ? "font-medium" : "font-normal",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
@@ -1896,7 +1909,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
-  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const outline = variant === "outline";
@@ -1925,6 +1937,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       variantAction === "unsnooze"
         ? props.snoozeSupported
         : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
+    const replaceStatusLabel = (variantAction === "settle" && showSnoozeButton) || outline;
     const heading = (
       <>
         {draftIndicator}
@@ -2060,6 +2073,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 className={cn(
                   "relative flex h-6 shrink-0 items-center justify-end",
                   outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
+                  haloIssueHeading && "ml-0",
+                  props.haloRow && "group/sidebar-status-slot",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2068,10 +2083,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                     hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
+                    props.haloRow &&
+                      hoverControlRenders &&
+                      haloStatusLabelClassName(replaceStatusLabel),
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     hoverControlRenders &&
-                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
+                      replaceStatusLabel &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
