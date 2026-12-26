@@ -19,6 +19,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { useConnectedEnvironmentIds } from "~/state/environments";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
@@ -52,6 +53,7 @@ import {
 import { useHaloSidebarPreferences } from "./haloSidebarPreferences.halo";
 import { SidebarProjectFolderHeader, sidebarFolderRowId } from "./SidebarProjectFolderHeader";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
+import { resolveThreadStatusPresentation, TopStatusIcon } from "./SidebarThreadRow";
 import { useHaloSidebarHistory } from "./useHaloSidebarHistory.halo";
 
 type HaloListRow =
@@ -505,64 +507,90 @@ function AgentRow(props: {
     id: agent.key,
     disabled: !threadPopoutsSupported || !popoutsEnabled || !connected,
   });
+  const [titleCutOff, setTitleCutOff] = useState(false);
+  const observeTitle = (title: HTMLSpanElement | null) => {
+    if (title === null) return;
+    return observeResize(title, () => setTitleCutOff(title.scrollWidth > title.clientWidth));
+  };
   const busy = BUSY_STATUSES.has(agent.status);
-  const title = <span className="min-w-0 flex-1 truncate">{agent.title}</span>;
-  const statusText =
-    agent.status === "approval"
-      ? gt({ context: "thread status: needs approval" })`Approval`
-      : agent.status === "input"
-        ? gt({ context: "thread status: needs user input" })`Input`
-        : busy
-          ? gt({ context: "thread status" })`Working`
-          : null;
+  const status = busy
+    ? null
+    : resolveThreadStatusPresentation(gt, {
+        status: agent.status,
+        goal: false,
+        woke: false,
+        unread: false,
+      });
+  const statusText = busy ? gt({ context: "thread status" })`Working` : status?.label;
+  const button = (
+    <button
+      type="button"
+      ref={setNodeRef}
+      {...listeners}
+      data-sidebar-row={`agent:${agent.key}`}
+      data-sidebar-parent={parentKey}
+      aria-current={props.isActive ? "page" : undefined}
+      aria-label={[gt`Agent ${{ title: agent.title }}, in ${{ chat: parentTitle }}`, statusText]
+        .filter(Boolean)
+        .join(", ")}
+      onClick={() => props.onOpenThread(agent.ref)}
+      className={cn(
+        "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        indented ? "ps-10" : "ps-4",
+        props.byPriority && "font-medium text-sidebar-muted-foreground",
+        props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
+      )}
+    >
+      <span
+        aria-hidden
+        className="relative w-3.5 shrink-0 self-stretch text-sidebar-foreground opacity-25"
+      >
+        <span className="absolute start-0 top-0 h-1/2 w-2.5 rounded-es-md border-s border-b border-current" />
+        {last ? null : (
+          <span
+            className={cn(
+              "absolute start-0 border-s border-current",
+              props.byPriority ? "top-0 -bottom-px" : "top-1/2 bottom-0",
+            )}
+          />
+        )}
+      </span>
+      {/* A new title can change scrollWidth without resizing the span. */}
+      <span
+        key={props.byPriority ? agent.title : undefined}
+        ref={props.byPriority ? observeTitle : undefined}
+        className="min-w-0 flex-1 truncate"
+        dir="auto"
+      >
+        {agent.title}
+      </span>
+      {busy ? (
+        <HaloWorkingStatusIcon
+          className="size-3"
+          color={haloModelAccentColor(agent.model, undefined)}
+        />
+      ) : status ? (
+        <span
+          className={cn("inline-flex shrink-0 items-center gap-1 font-medium", status.className)}
+        >
+          <TopStatusIcon icon={status.icon} className="size-3" />
+          {status.label}
+        </span>
+      ) : null}
+    </button>
+  );
   return (
     <li className="list-none" data-thread-selection-safe data-testid="halo-sidebar-agent">
-      <button
-        type="button"
-        ref={setNodeRef}
-        {...listeners}
-        data-sidebar-row={`agent:${agent.key}`}
-        data-sidebar-parent={parentKey}
-        aria-current={props.isActive ? "page" : undefined}
-        aria-label={[gt`Agent ${{ title: agent.title }}, in ${{ chat: parentTitle }}`, statusText]
-          .filter(Boolean)
-          .join(", ")}
-        onClick={() => props.onOpenThread(agent.ref)}
-        className={cn(
-          "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md pe-2.5 text-left text-xs text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          indented ? "ps-10" : "ps-4",
-          props.byPriority && "font-medium text-sidebar-muted-foreground",
-          props.isActive && "bg-sidebar-row-active text-sidebar-foreground",
-        )}
-      >
-        <span
-          aria-hidden
-          className="relative w-3.5 shrink-0 self-stretch text-sidebar-foreground opacity-25"
-        >
-          <span className="absolute start-0 top-0 h-1/2 w-2.5 rounded-es-md border-s border-b border-current" />
-          {last ? null : (
-            <span
-              className={cn(
-                "absolute start-0 border-s border-current",
-                props.byPriority ? "top-0 -bottom-px" : "top-1/2 bottom-0",
-              )}
-            />
-          )}
-        </span>
-        {props.byPriority ? (
-          <SharedTooltipTrigger render={title} label={agent.title} side="right" />
-        ) : (
-          title
-        )}
-        {busy ? (
-          <HaloWorkingStatusIcon
-            className="size-3"
-            color={haloModelAccentColor(agent.model, undefined)}
-          />
-        ) : statusText ? (
-          <span className="shrink-0">{statusText}</span>
-        ) : null}
-      </button>
+      {props.byPriority ? (
+        <SharedTooltipTrigger
+          render={button}
+          label={agent.title}
+          side="right"
+          disabled={!titleCutOff}
+        />
+      ) : (
+        button
+      )}
     </li>
   );
 }
