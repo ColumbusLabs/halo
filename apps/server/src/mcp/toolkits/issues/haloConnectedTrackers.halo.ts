@@ -649,8 +649,7 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
 
       if (storedAccounts.length === 0) return null;
 
-      // Try accounts whose probed workspace already matches the URL first, then unprobed accounts
-      // concurrently, and only fall back to mismatched workspaces if nothing matched yet.
+      // Keep saved account order within each tier and stop as soon as the canonical URL matches.
       const matchingWorkspace: Array<IssueTrackerAccountId | null> = [];
       const unknownWorkspace: Array<IssueTrackerAccountId | null> = [];
       const otherWorkspace: Array<IssueTrackerAccountId | null> = [];
@@ -700,12 +699,10 @@ export const makeHaloConnectedTrackers: Effect.Effect<HaloConnectedTrackers> = E
       });
 
       for (const tier of [matchingWorkspace, unknownWorkspace, otherWorkspace]) {
-        if (tier.length === 0) continue;
-        const attempts = yield* Effect.forEach(tier, tryAccount, {
-          concurrency: SCOPE_CONCURRENCY,
-        });
-        const hit = attempts.find((result) => result !== null);
-        if (hit !== undefined) return hit;
+        for (const accountId of tier) {
+          const hit = yield* tryAccount(accountId);
+          if (hit !== null) return hit;
+        }
       }
       return null;
     });

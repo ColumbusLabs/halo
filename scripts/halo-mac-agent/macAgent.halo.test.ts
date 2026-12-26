@@ -4,7 +4,7 @@ import {
   HALO_MAC_AGENT_VERSION as CONTRACT_HALO_MAC_AGENT_VERSION,
   HALO_MAC_APPS as CONTRACT_HALO_MAC_APPS,
 } from "@t3tools/contracts/haloMacAgent.halo";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   HALO_MAC_APPS,
@@ -177,6 +177,8 @@ describe("halo-mac-agent apps & metrics", () => {
   });
 
   it("clears in-flight coalesced state cleanly on rejection without unhandled rejections", async () => {
+    // An expired initial CPU sample forces the fallback sampling window.
+    using initialTime = vi.spyOn(Date, "now").mockReturnValueOnce(0);
     let attempts = 0;
     const sampler = createMacMetricsSampler({
       services: async () => {
@@ -199,6 +201,7 @@ describe("halo-mac-agent apps & metrics", () => {
         };
       },
     });
+    initialTime.mockRestore();
     await expect(sampler("Mac A")).rejects.toThrow("transient services error");
     const recovered = await sampler("Mac A");
     expect(attempts).toBe(2);

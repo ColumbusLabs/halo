@@ -42,6 +42,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { idleThreadProjection, liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as IssuesHandlers from "./handlers.ts";
+import { makeHaloConnectedTrackers } from "./haloConnectedTrackers.halo.ts";
 import { IssuesToolkit } from "./tools.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
@@ -450,7 +451,14 @@ const makeHarness = Effect.fn("makeHaloConnectedTrackersHarness")(function* (opt
       Effect.provideContext(built),
     );
 
-  return { calls, probeCalls, call, secrets, addedAccountId };
+  return {
+    calls,
+    probeCalls,
+    call,
+    secrets,
+    addedAccountId,
+    connected: makeHaloConnectedTrackers.pipe(Effect.provideContext(built)),
+  };
 });
 
 describe("Halo connected standalone trackers", () => {
@@ -742,6 +750,16 @@ describe("Halo connected standalone trackers", () => {
               "sec-token": [{ key: "SEC", name: "Secondary" }],
             },
           });
+
+          const connected = yield* harness.connected;
+          const primary = yield* connected.resolveStandaloneUrl(
+            "https://linear.app/columbuslabs/issue/HAL-7/item",
+            PROJECT_ID,
+            githubProject.workspaceRoot,
+            githubProject.title,
+          );
+          expect(primary?.accountId).toBeNull();
+          expect((yield* Ref.get(harness.calls)).map((call) => call.accountId)).toEqual([null]);
 
           // Warm the probe cache so both accounts' workspaces are known.
           yield* harness.call("list_issues", { tracker: LINEAR });

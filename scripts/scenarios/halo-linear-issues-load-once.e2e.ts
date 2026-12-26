@@ -77,38 +77,50 @@ function answer(query: string) {
   return { viewer, organization, teams: { nodes: [team] } };
 }
 
-test("Linear issues load once and open from the list", WEB, async ({ t3, app, screen }) => {
-  const asked: string[] = [];
-  const server = NodeHttp.createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => {
-      const { query } = JSON.parse(body) as { query: string };
-      asked.push(query);
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ data: answer(query) }));
+test(
+  "Linear issues load once and open from the list",
+  WEB,
+  async ({ t3, app, browser, screen }) => {
+    let upstreamRequests = 0;
+    const server = NodeHttp.createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => (body += chunk));
+      request.on("end", () => {
+        const { query } = JSON.parse(body) as { query: string };
+        if (query.includes("HaloIssues")) upstreamRequests += 1;
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ data: answer(query) }));
+      });
     });
-  });
-  await new Promise<void>((resolve) =>
-    server.listen(SCENARIO_LINEAR_PORT, "127.0.0.1", () => resolve()),
-  );
-  try {
-    await t3.project("demo");
-    await t3.open("/issues");
-    await app.screenshot("connect");
-    await screen.getByLabel("Linear personal API key").fill("lin_api_scenario");
-    await screen.getByRole("button", "Connect Linear").click();
-    await screen.getByText(issue.title).waitFor({ timeout: 20_000 });
-    // A client rebuilt on each render would ask again without end.
-    await runPromise(Effect.sleep("3 seconds"));
-    await app.screenshot("list");
-    expect(asked.filter((query) => query.includes("HaloIssues")).length).toBeLessThanOrEqual(2);
+    await new Promise<void>((resolve) =>
+      server.listen(SCENARIO_LINEAR_PORT, "127.0.0.1", () => resolve()),
+    );
+    try {
+      await t3.project("demo");
+      await t3.open("/issues");
+      await app.screenshot("connect");
+      await screen.getByLabel("Linear personal API key").fill("lin_api_scenario");
+      let issueRequests = 0;
+      await browser.route(/\/api\/halo\/linear\/graphql(?:\?|$)/, (route) => {
+        if (route.request.postData?.includes("HaloIssues")) issueRequests += 1;
+        return route.continue();
+      });
+      await screen.getByRole("button", "Connect Linear").click();
+      await screen.getByText(issue.title).waitFor({ timeout: 20_000 });
+      // A client rebuilt on each render would ask again without end.
+      await runPromise(Effect.sleep("3 seconds"));
+      await app.screenshot("list");
+      expect(issueRequests).toBeGreaterThan(0);
+      expect(issueRequests).toBeLessThanOrEqual(2);
+      expect(upstreamRequests).toBeGreaterThan(0);
+      expect(upstreamRequests).toBeLessThanOrEqual(2);
 
-    await screen.getByText(issue.title).click();
-    await screen.getByRole("button", "Start chat").waitFor({ timeout: 15_000 });
-    await app.screenshot("issue");
-  } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
+      await screen.getByText(issue.title).click();
+      await screen.getByRole("button", "Start chat").waitFor({ timeout: 15_000 });
+      await app.screenshot("issue");
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  },
+);

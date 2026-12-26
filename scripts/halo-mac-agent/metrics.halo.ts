@@ -131,28 +131,35 @@ export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions
     readonly base: Omit<HaloMacStatus, "hostname">;
   }> | null = null;
 
-  async function sampleBase(): Promise<{ readonly base: Omit<HaloMacStatus, "hostname"> }> {
-    const ioPromise = Promise.all([
-      readDarwinAvailableMemory(),
-      readDarwinMemoryPressure(),
-      readRootDisk(),
-      inspectMacApps(),
-      options?.services ? options.services() : Promise.resolve(undefined),
-    ]);
-
+  async function sampleCpu() {
     let cpuAfter = readCpuTotals();
     let cpuUtilization = computeCpuUtilization(previousCpu, cpuAfter);
-
-    // On a cold request (or after >60s idle), overlap the 180ms CPU delta window with subprocess I/O.
     if (cpuUtilization === null) {
       const first = cpuAfter;
       await new Promise((resolve) => setTimeout(resolve, 180));
       cpuAfter = readCpuTotals();
       cpuUtilization = computeCpuUtilization(first, cpuAfter);
     }
-    previousCpu = cpuAfter;
+    return { cpuAfter, cpuUtilization };
+  }
 
-    const [availableMemoryBytes, memoryPressure, disk, apps, services] = await ioPromise;
+  async function sampleBase(): Promise<{ readonly base: Omit<HaloMacStatus, "hostname"> }> {
+    const [
+      { cpuAfter, cpuUtilization },
+      availableMemoryBytes,
+      memoryPressure,
+      disk,
+      apps,
+      services,
+    ] = await Promise.all([
+      sampleCpu(),
+      readDarwinAvailableMemory(),
+      readDarwinMemoryPressure(),
+      readRootDisk(),
+      inspectMacApps(),
+      options?.services?.(),
+    ]);
+    previousCpu = cpuAfter;
 
     const totalMemoryBytes = NodeOS.totalmem();
     const clampedAvailable = Math.min(totalMemoryBytes, Math.max(0, availableMemoryBytes));

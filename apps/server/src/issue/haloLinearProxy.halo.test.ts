@@ -678,10 +678,15 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
             }
             return HttpClientResponse.fromWeb(
               req,
-              new Response(JSON.stringify(nextPayload.body), {
-                status: nextPayload.status,
-                headers: { "content-type": "application/json" },
-              }),
+              new Response(
+                typeof nextPayload.body === "string"
+                  ? nextPayload.body
+                  : JSON.stringify(nextPayload.body),
+                {
+                  status: nextPayload.status,
+                  headers: { "content-type": "application/json" },
+                },
+              ),
             );
           }),
         );
@@ -788,6 +793,21 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
         yield* invoke({ query: "query HaloIssues { issues { nodes { id } } }" }, mockClient);
         expect(upstreamCalls).toBe(7);
 
+        const issueQuery = { query: "query HaloIssues { issues { nodes { id } } }" };
+        for (const body of [
+          "<html>unavailable</html>",
+          {},
+          { data: null },
+          { data: [] },
+          { data: {}, errors: "failed" },
+        ]) {
+          nextPayload = { status: 200, body };
+          const before = upstreamCalls;
+          yield* invoke(issueQuery, mockClient);
+          yield* invoke(issueQuery, mockClient);
+          expect(upstreamCalls - before).toBe(2);
+        }
+
         // 7. Interrupting a leader read does not cause a coalesced follower to fail with 502.
         nextPayload = {
           status: 200,
@@ -827,6 +847,43 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
           data: { issue: { id: "iss-retry" } },
         });
         expect(interruptCalls).toBe(2);
+
+        // A forced refresh supersedes the pending read without cancelling its original caller.
+        const held = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const slowClient = HttpClient.make((req) =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(held, undefined);
+            yield* Deferred.await(release);
+            return HttpClientResponse.fromWeb(req, Response.json({ data: { revision: "old" } }));
+          }),
+        );
+        const stale = yield* Effect.forkChild(invoke(issueQuery, slowClient));
+        yield* Deferred.await(held);
+        const fresh = { data: { revision: "fresh" } };
+        nextPayload = { status: 200, body: fresh };
+        yield* invoke({ ...issueQuery, bypassCache: true }, mockClient);
+        yield* Deferred.succeed(release, undefined);
+        const previous = yield* Fiber.join(stale);
+        expect(yield* Effect.promise(() => previous.json())).toEqual({ data: { revision: "old" } });
+        const refreshed = yield* invoke(issueQuery, mockClient);
+        expect(yield* Effect.promise(() => refreshed.json())).toEqual(fresh);
+
+        // Even a cancelled mutation may have been applied by Linear.
+        const mutating = yield* Deferred.make<void>();
+        const mutationClient = HttpClient.make(() =>
+          Deferred.succeed(mutating, undefined).pipe(Effect.andThen(Effect.never)),
+        );
+        const mutation = yield* Effect.forkChild(
+          invoke({ query: "mutation HaloUpdate { issueUpdate { success } }" }, mutationClient),
+        );
+        yield* Deferred.await(mutating);
+        yield* invoke(issueQuery, mockClient);
+        yield* Fiber.interrupt(mutation);
+        const updated = { data: { revision: "updated" } };
+        nextPayload = { status: 200, body: updated };
+        const afterCancellation = yield* invoke(issueQuery, mockClient);
+        expect(yield* Effect.promise(() => afterCancellation.json())).toEqual(updated);
       }),
   );
 });

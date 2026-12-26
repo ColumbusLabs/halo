@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -98,44 +99,82 @@ function isCacheableGraphqlResponse(status: number, text: string): boolean {
   if (status !== 200 || text.length > MAX_CACHED_RESPONSE_CHARS) {
     return false;
   }
-  if (!text.includes('"errors"')) {
-    return true;
-  }
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== "object" || parsed === null) return false;
-    const errors = (parsed as { readonly errors?: unknown }).errors;
-    return !Array.isArray(errors) || errors.length === 0;
+    parsed = JSON.parse(text);
   } catch {
     return false;
   }
+  return (
+    Predicate.isObject(parsed) &&
+    Predicate.isObject(parsed.data) &&
+    (parsed.errors === undefined || (Array.isArray(parsed.errors) && parsed.errors.length === 0))
+  );
 }
 
 interface ProxyCacheState {
   readonly readCache: Map<string, CachedReadEntry>;
-  readonly inFlightReads: Map<
-    string,
-    Deferred.Deferred<SingleflightOutcome<Option.Option<UpstreamResponse>>>
-  >;
-  readonly inFlightTokens: Map<string, Deferred.Deferred<SingleflightOutcome<string | null>>>;
-  readonly mutationGenerations: Map<string, number>;
+  readonly inFlightReads: Flights<Option.Option<UpstreamResponse>>;
+  readonly inFlightTokens: Flights<string | null>;
 }
 
-type SingleflightOutcome<A> =
-  | { readonly _tag: "done"; readonly value: A }
-  | { readonly _tag: "aborted" };
+type Flights<A> = Map<string, Deferred.Deferred<Option.Option<A>>>;
+
+// The enclosing request owns the span. Claim and cleanup must stay masked together, but
+// disconnecting a client must still interrupt a wait or the upstream operation.
+const coalesce = Effect.fnUntraced(function* <A, R>(
+  flights: Flights<A>,
+  key: string,
+  run: Effect.Effect<A, never, R>,
+  cache?: {
+    readonly refresh: (() => void) | undefined;
+    readonly get: () => A | undefined;
+    readonly set: (value: A) => void;
+  },
+) {
+  return yield* Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      if (cache?.refresh) {
+        cache.refresh();
+      } else {
+        while (true) {
+          const cached = cache?.get();
+          if (cached !== undefined) return cached;
+          const pending = flights.get(key);
+          if (pending === undefined) break;
+          const outcome = yield* restore(Deferred.await(pending));
+          if (Option.isSome(outcome)) return outcome.value;
+        }
+      }
+      const deferred = Deferred.makeUnsafe<Option.Option<A>>();
+      flights.set(key, deferred);
+      return yield* restore(run).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            // A refresh or mutation can detach a read while its subscribers still need its result.
+            try {
+              if (flights.get(key) !== deferred) return;
+              flights.delete(key);
+              if (Exit.isSuccess(exit)) cache?.set(exit.value);
+            } finally {
+              Deferred.doneUnsafe(deferred, Exit.succeed(Exit.getSuccess(exit)));
+            }
+          }),
+        ),
+      );
+    }),
+  );
+});
 
 function makeProxyCacheState(): ProxyCacheState {
   return {
     readCache: new Map(),
     inFlightReads: new Map(),
     inFlightTokens: new Map(),
-    mutationGenerations: new Map(),
   };
 }
 
 function invalidateTokenCache(state: ProxyCacheState, tokenFp: string): void {
-  state.mutationGenerations.set(tokenFp, (state.mutationGenerations.get(tokenFp) ?? 0) + 1);
   for (const [key, entry] of state.readCache) {
     if (entry.tokenFp === tokenFp) {
       state.readCache.delete(key);
@@ -263,39 +302,17 @@ const resolveStoredLinearTokenCoalesced = Effect.fn(
   bindings: IssueTrackerBindings.IssueTrackerBindingsRepository["Service"],
   accountId: IssueTrackerAccountId | null | undefined,
 ) {
-  const key = accountId ?? "";
-  while (true) {
-    const existing = cacheState.inFlightTokens.get(key);
-    if (existing !== undefined) {
-      const outcome = yield* Deferred.await(existing);
-      if (outcome._tag === "done") return outcome.value;
-      continue;
-    }
-    const deferred = yield* Deferred.make<SingleflightOutcome<string | null>>();
-    cacheState.inFlightTokens.set(key, deferred);
-    return yield* resolveStoredLinearToken(bindings, accountId).pipe(
+  return yield* coalesce(
+    cacheState.inFlightTokens,
+    accountId ?? "",
+    resolveStoredLinearToken(bindings, accountId).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
           reason: cause._tag,
         }).pipe(Effect.as(null)),
       ),
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          if (cacheState.inFlightTokens.get(key) === deferred) {
-            cacheState.inFlightTokens.delete(key);
-          }
-          Deferred.doneUnsafe(
-            deferred,
-            Exit.succeed(
-              Exit.isSuccess(exit)
-                ? { _tag: "done" as const, value: exit.value }
-                : { _tag: "aborted" as const },
-            ),
-          );
-        }),
-      ),
-    );
-  }
+    ),
+  );
 });
 
 const jsonResponse = (body: unknown, status: number) =>
@@ -425,77 +442,45 @@ const makeGraphqlRoute = (
             );
           };
 
-          let upstreamResult: Option.Option<UpstreamResponse> = Option.none();
+          let upstreamResult: Option.Option<UpstreamResponse>;
           if (mutation) {
-            invalidateTokenCache(cacheState, tokenFp);
-            upstreamResult = yield* executeUpstream();
-            invalidateTokenCache(cacheState, tokenFp);
+            const invalidate = Effect.sync(() => invalidateTokenCache(cacheState, tokenFp));
+            upstreamResult = yield* Effect.acquireUseRelease(
+              invalidate,
+              executeUpstream,
+              () => invalidate,
+            );
           } else {
             const cacheKey = `${tokenFp}\0${apiUrl}\0${query.trim()}\0${operationName ?? ""}\0${canonicalizeJson(variables ?? null)}`;
-            while (true) {
-              const now = yield* Clock.currentTimeMillis;
-              const cached = bypassCache ? null : getCachedRead(cacheState, cacheKey, now);
-              if (cached !== null) {
-                return HttpServerResponse.text(cached, {
-                  status: 200,
-                  contentType: "application/json",
-                  headers: NO_STORE_HEADERS,
-                });
-              }
-
-              const existingInFlight = bypassCache
-                ? undefined
-                : cacheState.inFlightReads.get(cacheKey);
-              if (existingInFlight !== undefined) {
-                const awaited = yield* Deferred.await(existingInFlight);
-                if (awaited._tag === "done") {
-                  upstreamResult = awaited.value;
-                  break;
-                }
-                continue;
-              }
-
-              const startedGeneration = cacheState.mutationGenerations.get(tokenFp) ?? 0;
-              const deferred =
-                yield* Deferred.make<SingleflightOutcome<Option.Option<UpstreamResponse>>>();
-              if (!bypassCache) {
-                cacheState.inFlightReads.set(cacheKey, deferred);
-              }
-              upstreamResult = yield* executeUpstream().pipe(
-                Effect.onExit((exit) =>
-                  Effect.gen(function* () {
-                    const completedAt = yield* Clock.currentTimeMillis;
-                    if (cacheState.inFlightReads.get(cacheKey) === deferred) {
-                      cacheState.inFlightReads.delete(cacheKey);
-                    }
-                    if (!Exit.isSuccess(exit)) {
-                      Deferred.doneUnsafe(deferred, Exit.succeed({ _tag: "aborted" as const }));
-                      return;
-                    }
-                    const outcome = exit.value;
-                    if (
-                      Option.isSome(outcome) &&
-                      (cacheState.mutationGenerations.get(tokenFp) ?? 0) === startedGeneration &&
-                      isCacheableGraphqlResponse(outcome.value.status, outcome.value.text)
-                    ) {
-                      const ttlMs = isWorkspaceMetadataQuery(query, operationName)
-                        ? WORKSPACE_CACHE_TTL_MS
-                        : QUERY_CACHE_TTL_MS;
-                      setCachedRead(cacheState, cacheKey, {
-                        tokenFp,
-                        text: outcome.value.text,
-                        expiresAt: completedAt + ttlMs,
-                      });
-                    }
-                    Deferred.doneUnsafe(
-                      deferred,
-                      Exit.succeed({ _tag: "done" as const, value: outcome }),
-                    );
-                  }),
-                ),
-              );
-              break;
-            }
+            const clock = yield* Clock.Clock;
+            upstreamResult = yield* coalesce(
+              cacheState.inFlightReads,
+              cacheKey,
+              Effect.suspend(executeUpstream),
+              {
+                refresh: bypassCache ? () => cacheState.readCache.delete(cacheKey) : undefined,
+                get: () => {
+                  const text = getCachedRead(cacheState, cacheKey, clock.currentTimeMillisUnsafe());
+                  return text === null ? undefined : Option.some({ status: 200, text });
+                },
+                set: (outcome) => {
+                  if (
+                    Option.isNone(outcome) ||
+                    !isCacheableGraphqlResponse(outcome.value.status, outcome.value.text)
+                  ) {
+                    return;
+                  }
+                  const ttlMs = isWorkspaceMetadataQuery(query, operationName)
+                    ? WORKSPACE_CACHE_TTL_MS
+                    : QUERY_CACHE_TTL_MS;
+                  setCachedRead(cacheState, cacheKey, {
+                    tokenFp,
+                    text: outcome.value.text,
+                    expiresAt: clock.currentTimeMillisUnsafe() + ttlMs,
+                  });
+                },
+              },
+            );
           }
 
           if (Option.isNone(upstreamResult)) {
