@@ -5,6 +5,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useState,
   type ComponentProps,
 } from "react";
@@ -96,6 +97,92 @@ function initialRevealState(input: {
   });
 }
 
+function createNativeRevealController(initial: ReturnType<typeof createNativeRevealSession>) {
+  let current = initial;
+  return {
+    sync(input: {
+      readonly rowKey: string;
+      readonly visitId: number;
+      readonly revealKey: string | undefined;
+      readonly revealVisitId: number | undefined;
+      readonly target: string;
+      readonly streaming: boolean;
+      readonly animateInitial: boolean;
+      readonly reduceMotion: boolean;
+    }) {
+      current =
+        current.rowKey !== input.rowKey || current.visitId !== input.visitId
+          ? createNativeRevealSession({
+              rowKey: input.rowKey,
+              visitId: input.visitId,
+              target: input.target,
+              streaming: input.streaming,
+              animateInitial: input.animateInitial,
+              reduceMotion: input.reduceMotion,
+              resumeOffset: resolveSameVisitResumeOffset({
+                revealKey: input.revealKey,
+                revealVisitId: input.revealVisitId,
+                targetLength: input.target.length,
+              }),
+              revision: current.revision + 1,
+            })
+          : syncNativeRevealSession(current, {
+              target: input.target,
+              streaming: input.streaming,
+              reduceMotion: input.reduceMotion,
+            });
+      return current;
+    },
+    complete(event: HaloRevealCompleteEvent): boolean {
+      const next = applyNativeRevealComplete(current, event);
+      if (next === current) return false;
+      current = next;
+      return true;
+    },
+  };
+}
+
+function createJsRevealController(initial: {
+  readonly key: string | undefined;
+  readonly visitId: number | undefined;
+  readonly state: ReturnType<typeof createRevealState>;
+}) {
+  let current = initial;
+  return {
+    sync(input: {
+      readonly revealKey: string | undefined;
+      readonly revealVisitId: number | undefined;
+      readonly target: string;
+      readonly streaming: boolean;
+      readonly animateInitial: boolean;
+      readonly reduceMotion: boolean;
+    }) {
+      const nextState =
+        current.key !== input.revealKey || current.visitId !== input.revealVisitId
+          ? initialRevealState(input)
+          : syncRevealTarget(current.state, {
+              target: input.target,
+              streaming: input.streaming,
+              reduceMotion: input.reduceMotion,
+            });
+      if (
+        current.key !== input.revealKey ||
+        current.visitId !== input.revealVisitId ||
+        nextState !== current.state
+      ) {
+        current = { key: input.revealKey, visitId: input.revealVisitId, state: nextState };
+      }
+      return current.state;
+    },
+    advance(dtMs: number): boolean {
+      const nextState = advanceRevealState(current.state, dtMs);
+      if (nextState === current.state) return false;
+      current = { ...current, state: nextState };
+      return true;
+    },
+  };
+}
+
 function NativePacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
   const {
     revealKey,
@@ -115,48 +202,36 @@ function NativePacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
   const visitId = revealVisitId ?? 0;
   const streamingNow = streaming === true;
 
-  const [session, setSession] = useState(() =>
-    createNativeRevealSession({
-      rowKey,
-      visitId,
-      target: markdown,
-      streaming: streamingNow,
-      animateInitial: animateInitialReveal === true,
-      reduceMotion,
-      resumeOffset: resolveSameVisitResumeOffset({
-        revealKey,
-        revealVisitId,
-        targetLength: markdown.length,
+  const [controller] = useState(() =>
+    createNativeRevealController(
+      createNativeRevealSession({
+        rowKey,
+        visitId,
+        target: markdown,
+        streaming: streamingNow,
+        animateInitial: animateInitialReveal === true,
+        reduceMotion,
+        resumeOffset: resolveSameVisitResumeOffset({
+          revealKey,
+          revealVisitId,
+          targetLength: markdown.length,
+        }),
+        revision: 1,
       }),
-      revision: 1,
-    }),
+    ),
   );
+  const [, bumpCompletion] = useReducer((count: number) => count + 1, 0);
 
-  const synced =
-    session.rowKey !== rowKey || session.visitId !== visitId
-      ? createNativeRevealSession({
-          rowKey,
-          visitId,
-          target: markdown,
-          streaming: streamingNow,
-          animateInitial: animateInitialReveal === true,
-          reduceMotion,
-          resumeOffset: resolveSameVisitResumeOffset({
-            revealKey,
-            revealVisitId,
-            targetLength: markdown.length,
-          }),
-          revision: session.revision + 1,
-        })
-      : syncNativeRevealSession(session, {
-          target: markdown,
-          streaming: streamingNow,
-          reduceMotion,
-        });
-
-  if (synced !== session) {
-    setSession(synced);
-  }
+  const synced = controller.sync({
+    rowKey,
+    visitId,
+    revealKey,
+    revealVisitId,
+    target: markdown,
+    streaming: streamingNow,
+    animateInitial: animateInitialReveal === true,
+    reduceMotion,
+  });
 
   const revealing = !reduceMotion && synced.revealing;
   const complete = !revealing;
@@ -176,7 +251,9 @@ function NativePacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
         visitId: revealVisitId,
       });
     }
-    setSession((prev) => applyNativeRevealComplete(prev, event));
+    if (controller.complete(event)) {
+      bumpCompletion();
+    }
   };
 
   // Keep scroll smoothing armed and reply actions hidden through both streaming and tail reveal,
@@ -268,36 +345,29 @@ function JsPacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
   } = props;
   const revealVisitId = useContext(HaloRevealVisitContext);
   const streamingNow = streaming === true;
-  const [stored, setStored] = useState(() => ({
-    key: revealKey,
-    visitId: revealVisitId,
-    state: initialRevealState({
-      revealKey,
-      revealVisitId,
-      target: markdown,
-      streaming: streamingNow,
-      animateInitial: animateInitialReveal === true,
-      reduceMotion,
+  const [controller] = useState(() =>
+    createJsRevealController({
+      key: revealKey,
+      visitId: revealVisitId,
+      state: initialRevealState({
+        revealKey,
+        revealVisitId,
+        target: markdown,
+        streaming: streamingNow,
+        animateInitial: animateInitialReveal === true,
+        reduceMotion,
+      }),
     }),
-  }));
-  const reveal =
-    stored.key !== revealKey || stored.visitId !== revealVisitId
-      ? initialRevealState({
-          revealKey,
-          revealVisitId,
-          target: markdown,
-          streaming: streamingNow,
-          animateInitial: animateInitialReveal === true,
-          reduceMotion,
-        })
-      : syncRevealTarget(stored.state, {
-          target: markdown,
-          streaming: streamingNow,
-          reduceMotion,
-        });
-  if (stored.key !== revealKey || stored.visitId !== revealVisitId || reveal !== stored.state) {
-    setStored({ key: revealKey, visitId: revealVisitId, state: reveal });
-  }
+  );
+  const [, bumpFrame] = useReducer((count: number) => count + 1, 0);
+  const reveal = controller.sync({
+    revealKey,
+    revealVisitId,
+    target: markdown,
+    streaming: streamingNow,
+    animateInitial: animateInitialReveal === true,
+    reduceMotion,
+  });
   const revealing = !reduceMotion && reveal.revealedOffset < reveal.target.length;
   const revealedOffset = reveal.revealedOffset;
   const complete = revealedOffset >= markdown.length;
@@ -314,14 +384,11 @@ function JsPacedEnrichedMarkdown(props: PacedEnrichedMarkdownProps) {
       if (clock.pending < REVEAL_TICK_MS) return;
       const dt = clock.pending;
       clock.pending = 0;
-      setStored((current) => {
-        const next = advanceRevealState(current.state, dt);
-        return next === current.state ? current : { ...current, state: next };
-      });
+      if (controller.advance(dt)) bumpFrame();
     };
     clock.frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(clock.frame);
-  }, [revealing]);
+  }, [controller, revealing]);
 
   const fallbackActivityKey = useId();
   const activityKey = revealKey ?? fallbackActivityKey;

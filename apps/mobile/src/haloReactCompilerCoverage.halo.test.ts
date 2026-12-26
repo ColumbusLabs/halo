@@ -91,6 +91,24 @@ function cachedCalls(ast: AstNode, callee: string): boolean[] {
   return cached;
 }
 
+// Names of functions called directly inside `ownerName`.
+function callsInside(ast: AstNode, ownerName: string): Set<string> {
+  const names = new Set<string>();
+  walkAst(ast, (node, ancestors) => {
+    if (
+      node.type !== "CallExpression" ||
+      !isAstNode(node.callee) ||
+      node.callee.type !== "Identifier"
+    )
+      return;
+    const owner = ancestors.findLast((ancestor) => ancestor.type === "FunctionDeclaration");
+    if (owner && isNamed(owner.id, ownerName) && typeof node.callee.name === "string") {
+      names.add(node.callee.name);
+    }
+  });
+  return names;
+}
+
 describe("Halo React Compiler coverage", () => {
   // An uncached style set re-renders every mounted feed row on each streamed update.
   it("caches the chat text styles", () => {
@@ -99,5 +117,26 @@ describe("Halo React Compiler coverage", () => {
     expect(allocatesCompilerCache(feed, "useMarkdownStyles")).toBe(true);
     expect(allocatesCompilerCache(halo, "useHaloMarkdownStyles")).toBe(true);
     expect(cachedCalls(halo, "withHaloMarkdownStyles")).toEqual([true]);
+  });
+
+  it("isolates keyboard/project subscriptions out of HaloChatsScreen and caches drawer & reveal hooks", () => {
+    const chats = compileLikeMetro("src/features/chats/HaloChatsScreen.tsx");
+    const sidebar = compileLikeMetro("src/features/threads/ThreadNavigationSidebar.halo.tsx");
+    const history = compileLikeMetro("src/features/threads/use-drawer-history.ts");
+    const paced = compileLikeMetro("src/native/PacedEnrichedMarkdown.halo.tsx");
+    expect(allocatesCompilerCache(chats, "HaloChatsScreen")).toBe(true);
+    expect(allocatesCompilerCache(chats, "HaloChatsBottomBar")).toBe(true);
+    const chatsScreenCalls = callsInside(chats, "HaloChatsScreen");
+    expect(chatsScreenCalls.has("useKeyboardState")).toBe(false);
+    expect(chatsScreenCalls.has("useProjects")).toBe(false);
+    expect(callsInside(chats, "HaloChatsBottomBar").has("useKeyboardState")).toBe(true);
+
+    expect(allocatesCompilerCache(sidebar, "useHaloThreadNavigationDrawer")).toBe(true);
+    expect(cachedCalls(sidebar, "sortHomeProjectScopes")).toEqual([true]);
+    expect(cachedCalls(sidebar, "drawerProjectItems")).toEqual([true]);
+    expect(cachedCalls(sidebar, "chronologicalDrawerItems")).toEqual([true]);
+    expect(allocatesCompilerCache(history, "useDrawerHistory")).toBe(true);
+    expect(allocatesCompilerCache(paced, "NativePacedEnrichedMarkdown")).toBe(true);
+    expect(allocatesCompilerCache(paced, "JsPacedEnrichedMarkdown")).toBe(true);
   });
 });

@@ -47,7 +47,7 @@ final class HaloLiveDotsView: ExpoView {
       dot.transform = CATransform3DMakeScale(still.scale, still.scale, 1)
     }
     CATransaction.commit()
-    if animatedSize != bounds.size { updateAnimations() }
+    if animating && animatedSize != bounds.size { updateAnimations() }
   }
 
   private var designScale: CGFloat {
@@ -78,12 +78,14 @@ final class HaloLiveDotsView: ExpoView {
     let period = HaloLiveDotsMotion.period
     // Every indicator shares one phase, so a remount or a second chat doesn't restart the loop.
     let loopStart = floor(CACurrentMediaTime() / period) * period
+    let cachedPositions = bounds.origin == .zero
+      ? HaloLiveDotsMotion.positionValues(for: bounds.size)
+      : nil
     for (index, dot) in dots.enumerated() {
-      let samples = HaloLiveDotsMotion.table[index]
       let position = CAKeyframeAnimation(keyPath: "position")
-      position.values = samples.map { NSValue(cgPoint: point($0)) }
+      position.values = cachedPositions?[index] ?? HaloLiveDotsMotion.table[index].map { NSValue(cgPoint: point($0)) }
       let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-      scale.values = samples.map { NSNumber(value: Double($0.scale)) }
+      scale.values = HaloLiveDotsMotion.scaleValues[index]
       for animation in [position, scale] {
         animation.keyTimes = HaloLiveDotsMotion.keyTimes
         animation.calculationMode = .linear
@@ -145,6 +147,42 @@ enum HaloLiveDotsMotion {
     let count = frameCount / 2
     return (0...count).map { NSNumber(value: Double($0) / Double(count)) }
   }()
+
+  /// Size-independent scale keyframes shared by every dot indicator.
+  static let scaleValues: [[NSNumber]] = table.map { samples in
+    samples.map { NSNumber(value: Double($0.scale)) }
+  }
+
+  private struct PositionCacheKey: Hashable {
+    let halfWidth: Int
+    let halfHeight: Int
+  }
+
+  private static let maxPositionCacheEntries = 16
+  @MainActor private static var positionValuesCache: [PositionCacheKey: [[NSValue]]] = [:]
+
+  /// Cached position keyframes per quantized indicator size (18pt, 14pt, 13pt, etc.).
+  @MainActor
+  static func positionValues(for size: CGSize) -> [[NSValue]] {
+    let key = PositionCacheKey(
+      halfWidth: Int((size.width * 2).rounded()),
+      halfHeight: Int((size.height * 2).rounded())
+    )
+    if let cached = positionValuesCache[key] {
+      return cached
+    }
+    let scale = min(size.width, size.height) / designBox
+    let midX = size.width / 2
+    let midY = size.height / 2
+    let built: [[NSValue]] = table.map { samples in
+      samples.map { NSValue(cgPoint: CGPoint(x: midX + $0.x * scale, y: midY + $0.y * scale)) }
+    }
+    if positionValuesCache.count >= maxPositionCacheEntries {
+      positionValuesCache.removeAll(keepingCapacity: true)
+    }
+    positionValuesCache[key] = built
+    return built
+  }
 
   private static func sample(_ x: CGFloat, _ y: CGFloat, _ diameter: CGFloat) -> Sample {
     Sample(x: x, y: y, scale: diameter / layerDiameter)

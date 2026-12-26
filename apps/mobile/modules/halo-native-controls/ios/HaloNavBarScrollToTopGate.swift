@@ -10,6 +10,9 @@ final class HaloNavBarScrollToTopGate: UIGestureRecognizer, UIGestureRecognizerD
 
   private static let releaseRestoreDelay: TimeInterval = 0.18
   private static let safetyRestoreDelay: TimeInterval = 0.6
+  private static let headerItemWrapperClass: AnyClass? = NSClassFromString("RNSStackHeaderItemWrapperView")
+  private static let headerItemComponentClass: AnyClass? = NSClassFromString("RNSStackHeaderItemComponentView")
+  private static let headerSubviewClass: AnyClass? = NSClassFromString("RNSScreenStackHeaderSubview")
 
   private var suppressedScrollViews: [WeakScrollView] = []
   private var restoreWorkItem: DispatchWorkItem?
@@ -100,10 +103,11 @@ final class HaloNavBarScrollToTopGate: UIGestureRecognizer, UIGestureRecognizerD
         insideNavBar = true
         break
       }
-      let className = NSStringFromClass(type(of: candidate))
-      if className == "RNSStackHeaderItemWrapperView"
-        || className == "RNSStackHeaderItemComponentView"
-        || className == "RNSScreenStackHeaderSubview" {
+      if let wrapperClass = Self.headerItemWrapperClass, candidate.isKind(of: wrapperClass) {
+        insideCustomHeaderItem = true
+      } else if let componentClass = Self.headerItemComponentClass, candidate.isKind(of: componentClass) {
+        insideCustomHeaderItem = true
+      } else if let subviewClass = Self.headerSubviewClass, candidate.isKind(of: subviewClass) {
         insideCustomHeaderItem = true
       }
       current = candidate.superview
@@ -137,6 +141,7 @@ final class HaloNavBarScrollToTopGate: UIGestureRecognizer, UIGestureRecognizerD
   }
 
   private func collectScrollViews(in root: UIView, visit: (UIScrollView) -> Void) {
+    guard !root.isHidden, root.alpha > 0.01 else { return }
     if let scrollView = root as? UIScrollView {
       visit(scrollView)
     }

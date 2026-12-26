@@ -68,12 +68,22 @@ interface LiveChild {
   readonly orderMs: number;
 }
 
+// `chatsNeedingAgentDetail` and `liveAgentRowsByParent` run back-to-back on the same threads array.
+const shellLiveChildrenCache = new WeakMap<
+  ReadonlyArray<EnvironmentThreadShell>,
+  ReadonlyArray<LiveChild>
+>();
+
 /**
  * Running agents the shells name: a delegated task runs its own turns, and a chat that paused on
  * its agents lists them as pending work. A provider's own subagent runs no turn of its own, so
  * while its chat's turn still runs only that chat's detail names it.
  */
-function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): LiveChild[] {
+function shellLiveChildren(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<LiveChild> {
+  const cached = shellLiveChildrenCache.get(threads);
+  if (cached !== undefined) return cached;
   const children: LiveChild[] = [];
   for (const thread of threads) {
     if (thread.lineage.parentThreadId !== null && runsItself(thread)) {
@@ -98,6 +108,7 @@ function shellLiveChildren(threads: ReadonlyArray<EnvironmentThreadShell>): Live
       });
     }
   }
+  shellLiveChildrenCache.set(threads, children);
   return children;
 }
 
@@ -132,31 +143,34 @@ export function liveAgentRowsByParent(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   detail: DetailSubagents = new Map(),
 ): ReadonlyMap<string, ReadonlyArray<LiveAgentRow>> {
-  const children = shellLiveChildren(threads);
-  for (const [parentKey, subagents] of detail) {
-    const parent = threads.find(
-      (thread) => scopedThreadKey(thread.environmentId, thread.id) === parentKey,
-    );
-    if (parent === undefined) continue;
-    for (const subagent of subagents) {
-      if (subagent.childThreadId === null || !isOrchestrationV2WorkActive(subagent.status)) {
-        continue;
-      }
-      children.push({
-        environmentId: parent.environmentId,
-        threadId: subagent.childThreadId,
-        parentThreadId: parent.id,
-        title: subagent.title ?? (subagent.prompt.trim() || undefined),
-        model: subagent.model ?? undefined,
-        orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
-      });
-    }
-  }
-  if (children.length === 0) return NO_LIVE_AGENTS;
-
+  const shellChildren = shellLiveChildren(threads);
+  if (shellChildren.length === 0 && detail.size === 0) return NO_LIVE_AGENTS;
   const shellsByKey = new Map(
     threads.map((thread) => [scopedThreadKey(thread.environmentId, thread.id), thread] as const),
   );
+  let children: ReadonlyArray<LiveChild> = shellChildren;
+  if (detail.size > 0) {
+    const merged: LiveChild[] = [...shellChildren];
+    for (const [parentKey, subagents] of detail) {
+      const parent = shellsByKey.get(parentKey);
+      if (parent === undefined) continue;
+      for (const subagent of subagents) {
+        if (subagent.childThreadId === null || !isOrchestrationV2WorkActive(subagent.status)) {
+          continue;
+        }
+        merged.push({
+          environmentId: parent.environmentId,
+          threadId: subagent.childThreadId,
+          parentThreadId: parent.id,
+          title: subagent.title ?? (subagent.prompt.trim() || undefined),
+          model: subagent.model ?? undefined,
+          orderMs: DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt),
+        });
+      }
+    }
+    children = merged;
+  }
+  if (children.length === 0) return NO_LIVE_AGENTS;
   const byParent = new Map<string, Array<{ row: LiveAgentRow; orderMs: number }>>();
   const placed = new Set<string>();
   for (const child of children) {

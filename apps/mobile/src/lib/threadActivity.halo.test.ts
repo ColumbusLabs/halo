@@ -1,3 +1,4 @@
+import { recordProjectionArrayReplacement } from "@t3tools/client-runtime/state/orchestration-v2-projection";
 import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
@@ -10,6 +11,8 @@ import {
   buildThreadFeed,
   createThreadFeedCache,
   deriveThreadFeedPresentation,
+  failedFeedRunIds,
+  threadFeedCompactionLabels,
   type ThreadFeedLatestRun,
 } from "./threadActivity";
 import { m } from "../i18n/haloMessages.halo";
@@ -232,4 +235,207 @@ it("keeps a pending secret request below replies that arrive after it", () => {
 
   expect(order("pending")).toEqual(["reply", "secret"]);
   expect(order("saved").at(-1)).toBe("reply");
+});
+
+describe("incremental streaming feed caches", () => {
+  it("matches uncached presentation, failed run IDs, and compaction labels across streaming deltas and transitions", () => {
+    const feedCache = createThreadFeedCache();
+    const presCache = createThreadFeedCache();
+    const run1 = RunId.make("run-1");
+    const run2 = RunId.make("run-2");
+    const makeUser = (
+      id: string,
+      msgId: string,
+      rId: RunId,
+      second: number,
+      ordinal: number,
+      text: string,
+    ) =>
+      projected({
+        ...base(id, second, ordinal),
+        runId: rId,
+        type: "user_message",
+        messageId: MessageId.make(msgId),
+        createdBy: "user",
+        creationSource: "mobile",
+        inputIntent: "turn_start",
+        text,
+        attachments: [],
+      });
+    const makeAssistant = (
+      id: string,
+      msgId: string,
+      rId: RunId,
+      second: number,
+      ordinal: number,
+      text: string,
+      streaming: boolean,
+    ) =>
+      projected({
+        ...base(id, second, ordinal),
+        runId: rId,
+        status: streaming ? "running" : "completed",
+        completedAt: streaming ? null : DateTime.makeUnsafe(at(second)),
+        type: "assistant_message",
+        messageId: MessageId.make(msgId),
+        text,
+        streaming,
+      });
+
+    const initialRows: OrchestrationV2ProjectedTurnItem[] = [
+      makeUser("u1", "msg-u1", run1, 1, 0, "First prompt"),
+      command("c1", 2, 1),
+      makeAssistant("a1", "msg-a1", run1, 3, 2, "First done", false),
+      makeUser("u2", "msg-u2", run2, 4, 3, "Second prompt"),
+      makeAssistant("a2", "msg-a2", run2, 5, 4, "Hel", true),
+    ];
+    const runningRun2: ThreadFeedLatestRun = {
+      runId: run2,
+      status: "running",
+      startedAt: at(4),
+      completedAt: null,
+    };
+
+    const feed0 = buildThreadFeed(initialRows, { cache: feedCache, locale: "en" });
+    const pres0 = deriveThreadFeedPresentation(
+      feed0,
+      runningRun2,
+      new Set(),
+      new Set(),
+      at(4),
+      false,
+      presCache,
+      undefined,
+      undefined,
+      "en",
+    );
+    const labels0 = threadFeedCompactionLabels(feed0);
+    expect(labels0.size).toBe(0);
+    expect(failedFeedRunIds(feed0, runningRun2, presCache).size).toBe(0);
+
+    // Stream replacement at tail with projection replacement hint.
+    const rows1 = initialRows.slice();
+    rows1[4] = makeAssistant("a2", "msg-a2", run2, 6, 4, "Hello world", true);
+    recordProjectionArrayReplacement(initialRows, rows1, 4);
+
+    const feed1 = buildThreadFeed(rows1, { cache: feedCache, locale: "en" });
+    const pres1 = deriveThreadFeedPresentation(
+      feed1,
+      runningRun2,
+      new Set(),
+      new Set(),
+      at(4),
+      false,
+      presCache,
+      undefined,
+      undefined,
+      "en",
+    );
+    const freshFeed1 = buildThreadFeed(rows1, { locale: "en" });
+    const freshPres1 = deriveThreadFeedPresentation(
+      freshFeed1,
+      runningRun2,
+      new Set(),
+      new Set(),
+      at(4),
+      false,
+      undefined,
+      undefined,
+      undefined,
+      "en",
+    );
+    expect(pres1.map((row) => row.id)).toEqual(freshPres1.map((row) => row.id));
+    expect(pres1.at(-2)).toMatchObject({ type: "message", message: { text: "Hello world" } });
+    // Reuses the shared empty compaction map when no compaction items exist.
+    expect(threadFeedCompactionLabels(feed1)).toBe(labels0);
+    expect(pres0.length).toBeGreaterThan(0);
+
+    // Transition to failed run + top-level error item updates failedFeedRunIds accurately.
+    const failedRun2: ThreadFeedLatestRun = {
+      runId: run2,
+      status: "failed",
+      startedAt: at(4),
+      completedAt: at(8),
+    };
+    const errorItem = projected({
+      ...base("err2", 8, 5),
+      runId: run2,
+      status: "failed",
+      type: "error",
+      failure: { class: "provider_error", message: "boom" },
+    } as OrchestrationV2TurnItem);
+    const rows2 = [...rows1, errorItem];
+    const feed2 = buildThreadFeed(rows2, { cache: feedCache, locale: "en" });
+    deriveThreadFeedPresentation(
+      feed2,
+      failedRun2,
+      new Set(),
+      new Set(),
+      null,
+      false,
+      presCache,
+      undefined,
+      undefined,
+      "en",
+    );
+    expect([...failedFeedRunIds(feed2, failedRun2, presCache)]).toEqual([run2]);
+
+    // Idle compaction arriving later invalidates the empty-compaction fast path.
+    const run3 = RunId.make("run-3");
+    const idlePrompt = projected({
+      ...base("u3", 9, 6),
+      runId: run3,
+      type: "user_message",
+      messageId: MessageId.make("msg-u3"),
+      createdBy: "user",
+      creationSource: "mobile",
+      inputIntent: "turn_start",
+      text: "/compact",
+      attachments: [],
+      idleCompaction: "beforeCacheExpires",
+    });
+    const compactionItem = projected({
+      ...base("cmp3", 10, 7),
+      runId: run3,
+      type: "compaction",
+      summary: "Compacted",
+    } as OrchestrationV2TurnItem);
+    const rows3 = [...rows2, idlePrompt, compactionItem];
+    const feed3 = buildThreadFeed(rows3, { cache: feedCache, locale: "en" });
+    const labels3 = threadFeedCompactionLabels(feed3);
+    expect(labels3.size).toBe(1);
+  });
+
+  it("still retains assistant replies correctly in zen visibility mode", () => {
+    const cache = createThreadFeedCache();
+    const rows = [
+      prompt,
+      reply(3, "Progress note"),
+      command("c1", 4, 2),
+      projected({
+        ...base("final", 6, 10),
+        type: "assistant_message",
+        messageId: MessageId.make("message-final"),
+        text: "Final answer",
+        streaming: false,
+      }),
+    ];
+    const feed = buildThreadFeed(rows, { cache, locale: "en" });
+    const zenRows = deriveThreadFeedPresentation(
+      feed,
+      completedRun,
+      new Set(),
+      new Set(),
+      null,
+      false,
+      cache,
+      { toolCallVisibility: "zen", revealedMessageId: null },
+      undefined,
+      "en",
+    );
+    const assistantTexts = zenRows.flatMap((entry) =>
+      entry.type === "message" && entry.message.role === "assistant" ? [entry.message.text] : [],
+    );
+    expect(assistantTexts).toEqual(["Final answer"]);
+  });
 });

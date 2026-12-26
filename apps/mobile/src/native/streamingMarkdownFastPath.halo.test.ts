@@ -52,4 +52,46 @@ describe("extractStreamingLinkUrls", () => {
       "t3-context://ctx-1",
     ]);
   });
+
+  it("matches full-scan behavior across incremental chunks, multi-line constructs, and prefix edits", () => {
+    // Indented nested list marker splits across chunks: true while incomplete (`    -`), false once ` item` arrives.
+    expect(markdownNeedsBlockCollection("Intro\n    -")).toBe(true);
+    expect(markdownNeedsBlockCollection("Intro\n    - item")).toBe(false);
+    expect(markdownNeedsBlockCollection("Intro\n    1.")).toBe(true);
+    expect(markdownNeedsBlockCollection("Intro\n    1. item")).toBe(false);
+
+    // Multi-line reference link definition spanning newlines.
+    expect(markdownNeedsBlockCollection("See [ref]\n\n[ref\n")).toBe(false);
+    expect(markdownNeedsBlockCollection("See [ref]\n\n[ref\n]: https://example.com")).toBe(true);
+
+    // Split fence & URL tokens across chunk boundaries within a single long prose line.
+    const longProse = "Plain streaming words without special syntax. ".repeat(40);
+    expect(markdownNeedsBlockCollection(longProse + "``")).toBe(false);
+    expect(markdownNeedsBlockCollection(longProse + "```")).toBe(true);
+
+    expect(markdownNeedsBlockCollection(longProse + "www")).toBe(false);
+    expect(markdownNeedsBlockCollection(longProse + "www.example.com")).toBe(true);
+
+    // Incremental link extraction preserves exact order and handles shrinking/edited prefixes.
+    const chunks = [
+      "Start prose\n",
+      "Start prose\nSee [one](https://a.test) and <https://b.test>",
+      "Start prose\nSee [one](https://a.test) and <https://b.test>\nMore plain text",
+      "Start prose\nSee [one](https://a.test) and <https://b.test>\nMore plain text\nBare t3-thread://t1 and [two](https://c.test)",
+    ];
+    for (const chunk of chunks) {
+      expect(extractStreamingLinkUrls(chunk)).toEqual(
+        extractStreamingLinkUrls(` ${chunk}`.slice(1)),
+      );
+    }
+    expect(extractStreamingLinkUrls(chunks.at(-1)!)).toEqual([
+      "https://a.test",
+      "https://c.test",
+      "https://b.test",
+      "t3-thread://t1",
+    ]);
+    // Prefix edit/shrink falls back to a full scan cleanly.
+    expect(extractStreamingLinkUrls("Replaced [only](https://z.test)")).toEqual(["https://z.test"]);
+    expect(markdownNeedsBlockCollection("Replaced plain text")).toBe(false);
+  });
 });

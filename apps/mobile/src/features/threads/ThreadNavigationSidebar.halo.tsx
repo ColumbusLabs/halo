@@ -92,6 +92,7 @@ function isOriginalSidebarListItem(item: HaloSidebarListItem): item is SidebarLi
 }
 
 export const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
+const EMPTY_DRAWER_SCOPES: ReadonlyArray<HomeProjectScope> = [];
 
 /** A hidden list stops its live activity animations. */
 export function HaloThreadNavigationSidebarColumn(props: {
@@ -314,15 +315,22 @@ export function useHaloThreadNavigationDrawer(input: {
       maintainVisibleContentPosition.shouldRestorePosition(item, index, listItems),
   };
 
-  const drawerScopes = showProjects
-    ? sortHomeProjectScopes({
-        scopes: input.projectScopes.filter((scope) => !scope.archived),
-        threads: input.threads,
-        pendingTasks: input.pendingTasks,
-        projectSortOrder: "updated_at",
-      })
-    : [];
-  const drawerScopeByKey = new Map(drawerScopes.map((scope) => [scope.key, scope]));
+  const drawerScopes = useMemo(
+    () =>
+      showProjects
+        ? sortHomeProjectScopes({
+            scopes: input.projectScopes.filter((scope) => !scope.archived),
+            threads: input.threads,
+            pendingTasks: input.pendingTasks,
+            projectSortOrder: "updated_at",
+          })
+        : EMPTY_DRAWER_SCOPES,
+    [showProjects, input.projectScopes, input.threads, input.pendingTasks],
+  );
+  const drawerScopeByKey = useMemo(
+    () => new Map(drawerScopes.map((scope) => [scope.key, scope] as const)),
+    [drawerScopes],
+  );
   const drawerHistory = useDrawerHistory({
     visible: props.visible && showProjects,
     scopes: drawerScopes,
@@ -332,37 +340,6 @@ export function useHaloThreadNavigationDrawer(input: {
     items: threadListItems,
     catalog: input.olderSettledCatalog,
   });
-
-  const isSelectedChat = (item: ThreadListRowItem) =>
-    item.type === "list-thread" &&
-    scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) ===
-      input.selectedThreadKey;
-  let items: readonly HaloSidebarListItem[] = listItems;
-  if (showProjects) {
-    items = drawerProjectItems(
-      drawerScopes,
-      threadListItems,
-      expandedProjects,
-      showAll,
-      isSelectedChat,
-      drawerHistory.history,
-    );
-  } else if (browseDrawer) {
-    items = [
-      ...chronologicalDrawerItems(
-        threadListItems,
-        new Date(now),
-        organization === "priority",
-        collapsedDrawerSections,
-        showAll,
-        isSelectedChat,
-      ),
-      ...threadListItems.filter(
-        (item) =>
-          item.type === "list-snoozed-shelf" || (item.type === "list-thread" && item.item.snoozed),
-      ),
-    ];
-  }
   // Browsing the iPhone chat list shows each chat's running agents under it; search does not.
   const liveAgents = useLiveAgentRows(
     phoneDrawer &&
@@ -370,31 +347,83 @@ export function useHaloThreadNavigationDrawer(input: {
       props.searchQuery.trim() === "",
     onScreen,
   );
-  items = withLiveAgentRows(items, liveAgents, (item) => {
-    const thread =
-      item.type === "list-thread"
-        ? item
-        : (item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread") &&
-            item.item.type === "list-thread"
-          ? item.item
-          : null;
-    if (thread === null) return null;
-    const shell = thread.item.thread;
-    return {
-      key: scopedThreadKey(shell.environmentId, shell.id),
-      title: shell.title,
-      indented: item.type === "drawer-project-thread",
-    };
-  });
-  const shortcutItems = browseDrawer
-    ? items.flatMap((item) =>
-        item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread"
-          ? [item.item]
-          : isThreadListRowItem(item)
-            ? [item]
-            : [],
-      )
-    : threadListItems;
+
+  const items = useMemo<readonly HaloSidebarListItem[]>(() => {
+    const isSelectedChat = (item: ThreadListRowItem) =>
+      item.type === "list-thread" &&
+      scopedThreadKey(item.item.thread.environmentId, item.item.thread.id) ===
+        input.selectedThreadKey;
+    let baseItems: readonly HaloSidebarListItem[] = listItems;
+    if (showProjects) {
+      baseItems = drawerProjectItems(
+        drawerScopes,
+        threadListItems,
+        expandedProjects,
+        showAll,
+        isSelectedChat,
+        drawerHistory.history,
+      );
+    } else if (browseDrawer) {
+      baseItems = [
+        ...chronologicalDrawerItems(
+          threadListItems,
+          new Date(now),
+          organization === "priority",
+          collapsedDrawerSections,
+          showAll,
+          isSelectedChat,
+        ),
+        ...threadListItems.filter(
+          (item) =>
+            item.type === "list-snoozed-shelf" ||
+            (item.type === "list-thread" && item.item.snoozed),
+        ),
+      ];
+    }
+    return withLiveAgentRows(baseItems, liveAgents, (item) => {
+      const thread =
+        item.type === "list-thread"
+          ? item
+          : (item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread") &&
+              item.item.type === "list-thread"
+            ? item.item
+            : null;
+      if (thread === null) return null;
+      const shell = thread.item.thread;
+      return {
+        key: scopedThreadKey(shell.environmentId, shell.id),
+        title: shell.title,
+        indented: item.type === "drawer-project-thread",
+      };
+    });
+  }, [
+    listItems,
+    showProjects,
+    browseDrawer,
+    drawerScopes,
+    threadListItems,
+    expandedProjects,
+    showAll,
+    input.selectedThreadKey,
+    drawerHistory.history,
+    now,
+    organization,
+    collapsedDrawerSections,
+    liveAgents,
+  ]);
+  const shortcutItems = useMemo(
+    () =>
+      browseDrawer
+        ? items.flatMap((item) =>
+            item.type === "drawer-project-thread" || item.type === "drawer-chrono-thread"
+              ? [item.item]
+              : isThreadListRowItem(item)
+                ? [item]
+                : [],
+          )
+        : threadListItems,
+    [browseDrawer, items, threadListItems],
+  );
 
   const { canPin, togglePin } = useProjectPin();
   const dateBucketLabel = (bucket: DrawerDateBucket) => {

@@ -103,6 +103,15 @@ final class HaloFeedScrollSmootherView: ExpoView, UIScrollViewDelegate {
 
   private func attachIfNeeded() {
     guard window != nil else { return }
+    if let component = observedScrollComponent,
+       let scrollView = observedScrollView,
+       let containerView = observedContainerView,
+       component.isDescendant(of: self),
+       scrollView.isDescendant(of: component),
+       containerView.isDescendant(of: scrollView)
+    {
+      return
+    }
     guard let target = resolveScrollTarget() else { return }
     if observedScrollComponent === target.component
       && observedScrollView === target.scrollView

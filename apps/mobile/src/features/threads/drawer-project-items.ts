@@ -118,7 +118,8 @@ function chronoRow(item: ProjectThread): DrawerProjectItem {
 }
 
 /** Pending drafts lead, then chats newest first. */
-function sortProjectThreads(items: ReadonlyArray<ProjectThread>): ProjectThread[] {
+function sortProjectThreads(items: ReadonlyArray<ProjectThread>): ReadonlyArray<ProjectThread> {
+  if (items.length <= 1) return items;
   const pending: ProjectThread[] = [];
   const unpinned: { readonly item: ProjectThread; readonly at: number; readonly index: number }[] =
     [];
@@ -241,7 +242,8 @@ export function drawerProjectItems(
     rows.push({ type: "drawer-section-label", key: `drawer-section:${name}`, section: name });
     rows.push(...sectionChatRows(`drawer-section:${name}`, chats, showAll, keepVisible));
     for (const scope of group) {
-      const items = sortProjectThreads(threadsByScope.get(scope.key) ?? []);
+      const rawItems = threadsByScope.get(scope.key);
+      const count = rawItems?.length ?? 0;
       const open = expanded.has(scope.key);
       rows.push({
         type: "drawer-project",
@@ -250,11 +252,11 @@ export function drawerProjectItems(
         title: scope.title,
         pinned: scope.pinned,
         expanded: open,
-        count: items.length,
+        count,
       });
       if (open) {
         const historyCount = history?.counts.get(scope.key) ?? 0;
-        if (items.length === 0 && historyCount === 0) {
+        if (count === 0 && historyCount === 0) {
           rows.push({
             type: "drawer-project-empty",
             key: `drawer-project-empty:${scope.key}`,
@@ -262,6 +264,7 @@ export function drawerProjectItems(
           });
           continue;
         }
+        const items = rawItems ? sortProjectThreads(rawItems) : [];
         const all = showAll.has(scope.key);
         const { visible, hiddenCount } = all
           ? { visible: items, hiddenCount: 0 }
@@ -304,18 +307,35 @@ export function drawerProjectItems(
   return rows;
 }
 
-export function drawerDateBucket(timestamp: number, now: Date): DrawerDateBucket {
-  if (!Number.isFinite(timestamp)) return { kind: "older" };
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return { kind: "older" };
+const BUCKET_TODAY: DrawerDateBucket = { kind: "today" };
+const BUCKET_YESTERDAY: DrawerDateBucket = { kind: "yesterday" };
+const BUCKET_WEEK: DrawerDateBucket = { kind: "week" };
+const BUCKET_MONTH: DrawerDateBucket = { kind: "month" };
+const BUCKET_OLDER: DrawerDateBucket = { kind: "older" };
+
+const MAX_DATE_EPOCH_MS = 8_640_000_000_000_000;
+
+function createDrawerDateBucketer(now: Date): (timestamp: number) => DrawerDateBucket {
   const year = now.getFullYear();
   const month = now.getMonth();
   const day = now.getDate();
-  if (timestamp >= new Date(year, month, day).getTime()) return { kind: "today" };
-  if (timestamp >= new Date(year, month, day - 1).getTime()) return { kind: "yesterday" };
-  if (timestamp >= new Date(year, month, day - 7).getTime()) return { kind: "week" };
-  if (timestamp >= new Date(year, month, day - 30).getTime()) return { kind: "month" };
-  return { kind: "calendar", year: date.getFullYear(), month: date.getMonth() };
+  const todayStart = new Date(year, month, day).getTime();
+  const yesterdayStart = new Date(year, month, day - 1).getTime();
+  const weekStart = new Date(year, month, day - 7).getTime();
+  const monthStart = new Date(year, month, day - 30).getTime();
+  return (timestamp: number): DrawerDateBucket => {
+    if (!Number.isFinite(timestamp) || Math.abs(timestamp) > MAX_DATE_EPOCH_MS) return BUCKET_OLDER;
+    if (timestamp >= todayStart) return BUCKET_TODAY;
+    if (timestamp >= yesterdayStart) return BUCKET_YESTERDAY;
+    if (timestamp >= weekStart) return BUCKET_WEEK;
+    if (timestamp >= monthStart) return BUCKET_MONTH;
+    const date = new Date(timestamp);
+    return { kind: "calendar", year: date.getFullYear(), month: date.getMonth() };
+  };
+}
+
+export function drawerDateBucket(timestamp: number, now: Date): DrawerDateBucket {
+  return createDrawerDateBucketer(now)(timestamp);
 }
 
 function bucketKey(bucket: DrawerDateBucket) {
@@ -397,8 +417,9 @@ export function chronologicalDrawerItems(
     readonly bucket: DrawerDateBucket;
     readonly items: ProjectThread[];
   }[] = [];
+  const bucketOf = createDrawerDateBucketer(now);
   for (const { item, at } of dated) {
-    const bucket = drawerDateBucket(at, now);
+    const bucket = bucketOf(at);
     const key = `drawer-date:${bucketKey(bucket)}`;
     const current = buckets.at(-1);
     if (current?.key === key) current.items.push(item);
