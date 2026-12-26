@@ -102,22 +102,9 @@ function openingFence(line: string): Fence | null {
   return { marker: run[0]!, length: run.length };
 }
 
-function closesFence(line: string, fence: Fence): boolean {
-  const trimmed = line.trim();
-  if (trimmed.length < fence.length) return false;
+function isFenceRun(trimmed: string, fence: Fence): boolean {
   for (const char of trimmed) if (char !== fence.marker) return false;
   return true;
-}
-
-function lineCanNeverCloseFence(line: string, fence: Fence): boolean {
-  const markerCode = fence.marker.charCodeAt(0);
-  for (let i = 0; i < line.length; i++) {
-    const code = line.charCodeAt(i);
-    if (code !== 0x20 && code !== 0x09 && code !== 0x0d && code !== markerCode) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isTableRow(line: string): boolean {
@@ -312,15 +299,18 @@ export function computeRevealStops(text: string): ReadonlyArray<RevealStop> {
       checkpoint = { start: index, stopCount: stops.length, fence, mode: "line" };
     }
     if (fence) {
-      if (closesFence(line, fence)) {
+      const trimmed = line.trim();
+      const markerOnly = isFenceRun(trimmed, fence);
+      if (markerOnly && trimmed.length >= fence.length) {
         push(nextLine, true);
         fence = null;
         index = nextLine;
         continue;
       }
       // Blank code lines go with the line after them.
-      if (line.trim().length > 0) {
-        const canCheckpointCode = lineCanNeverCloseFence(line, fence);
+      if (trimmed.length > 0) {
+        // An incomplete closing fence can still grow into a match on the next append.
+        const canCheckpointCode = !markerOnly;
         let chunkStart = index;
         let cursor = index;
         while (cursor < nextLine) {

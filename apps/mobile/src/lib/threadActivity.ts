@@ -481,7 +481,9 @@ const EMPTY_COMPACTION_LABELS: ReadonlyMap<string, { title: string; compacting: 
 const EMPTY_RUN_ID_SET: ReadonlySet<RunId> = new Set();
 
 interface ThreadFeedBuildMetadata {
-  readonly previousFeed: ReadonlyArray<ThreadFeedEntry> | null;
+  // A reference to the preceding array here would keep the entire stream alive.
+  readonly id: symbol;
+  readonly previousId: symbol | undefined;
   readonly firstChangedIndex: number;
   readonly hasCompactionOrResume: boolean;
 }
@@ -2196,7 +2198,9 @@ function presentationRestart(
   const firstChanged = firstChangedIndex(
     previous.feed,
     feed,
-    meta?.previousFeed === previous.feed ? meta.firstChangedIndex : 0,
+    meta?.previousId !== undefined && meta.previousId === feedBuildMetadata.get(previous.feed)?.id
+      ? meta.firstChangedIndex
+      : 0,
   );
   let index = previous.restarts.length - 1;
   while (index >= 0 && previous.restarts[index]!.entry > firstChanged) index -= 1;
@@ -4126,7 +4130,9 @@ export function buildThreadFeed(
   );
   const feed = prefix.length === 0 ? grouped : prefix.concat(grouped);
   feedBuildMetadata.set(feed, {
-    previousFeed: restart !== null && previous !== null ? previous.feed : null,
+    id: Symbol(),
+    previousId:
+      restart !== null && previous !== null ? feedBuildMetadata.get(previous.feed)?.id : undefined,
     firstChangedIndex: restart !== null ? prefix.length : 0,
     hasCompactionOrResume,
   });

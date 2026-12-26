@@ -2,6 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { computeRevealStops } from "./revealStops.halo.ts";
 
+// Fill the prefix cache with unrelated entries before comparing two independent scans.
+function flushCache() {
+  for (let i = 0; i < 12; i++) computeRevealStops(String.fromCharCode(0xe000 + i));
+}
+
 function revealedChunks(text: string): string[] {
   const stops = computeRevealStops(text);
   return stops.map((stop, index) => text.slice(index === 0 ? 0 : stops[index - 1]!.end, stop.end));
@@ -119,11 +124,13 @@ describe("computeRevealStops", () => {
     // The blank line has no newline yet, so it is scanned as a line of its own.
     ["word\n  ", "word\n  \nnext"],
   ])("resumes %j into %j as a fresh scan does", (previous, next) => {
-    computeRevealStops("\u0000");
+    flushCache();
     const fresh = computeRevealStops(next);
-    computeRevealStops("\u0000");
+    flushCache();
     computeRevealStops(previous);
-    expect(computeRevealStops(next)).toEqual(fresh);
+    const resumed = computeRevealStops(next);
+    expect(resumed).not.toBe(fresh);
+    expect(resumed).toEqual(fresh);
   });
 
   it("resumes to the same stops as a fresh scan however the text is split", () => {
@@ -169,13 +176,13 @@ describe("computeRevealStops", () => {
         const fragment = fragments[random(fragments.length)]!;
         const next =
           text + (random(4) === 0 ? fragment.slice(0, 1 + random(fragment.length)) : fragment);
-        computeRevealStops("\u0000");
+        flushCache();
         const fresh = computeRevealStops(next);
-        computeRevealStops("\u0000");
+        flushCache();
         computeRevealStops(text);
         const resumed = computeRevealStops(next);
         comparisons++;
-        if (JSON.stringify(resumed) !== JSON.stringify(fresh)) {
+        if (resumed === fresh || JSON.stringify(resumed) !== JSON.stringify(fresh)) {
           mismatches.push({ previous: text, next });
         }
         text = next;
@@ -185,28 +192,30 @@ describe("computeRevealStops", () => {
   });
 
   it("resumes interleaved concurrent streams identically to fresh scans", () => {
-    const flushCache = () => {
-      for (let i = 0; i < 12; i++) computeRevealStops(`\u0000flush-${i}`);
-    };
     const streams = [
       "## Alpha\n\nHere is a long single-line paragraph with [a link](https://example.com/a) and `inline code` followed by more prose words to trigger intra-line checkpoints.\n\n```ts\nconst veryLongCodeLine = firstArgument + secondArgument + thirdArgument + fourthArgument;\n```\nDone A",
       "- [ ] task one with `short` span and [docs](https://example.com/b) and unclosed [bracket then more words and still more words\nNext B",
       "> quoted line with ![img](pic (1).png) and 日本語 words and `unclosed backtick followed by more than forty characters of prose text after it to clear the lookahead window` end C",
+      "~~~ts\n" + " ".repeat(40) + "\u00a0~~~\nDone",
     ];
-    const maxLen = Math.max(...streams.map((s) => s.length));
-    const latest: Array<ReturnType<typeof computeRevealStops>> = [];
+    const fresh = streams.map((stream) => {
+      flushCache();
+      // Each shorter prefix forces a fresh scan without a matching cache entry.
+      return Array.from({ length: stream.length }, (_, i) =>
+        computeRevealStops(stream.slice(0, stream.length - i)),
+      ).reverse();
+    });
 
     flushCache();
-    for (let len = 5; len <= maxLen + 5; len += 5) {
-      for (let s = 0; s < streams.length; s++) {
-        const text = streams[s]!.slice(0, Math.min(len, streams[s]!.length));
-        latest[s] = computeRevealStops(text);
+    const maxLen = Math.max(...streams.map((s) => s.length));
+    for (let len = 1; len <= maxLen; len++) {
+      for (const [index, stream] of streams.entries()) {
+        if (len > stream.length) continue;
+        const resumed = computeRevealStops(stream.slice(0, len));
+        const expected = fresh[index]![len - 1];
+        expect(resumed).not.toBe(expected);
+        expect(resumed).toEqual(expected);
       }
-    }
-
-    for (let s = 0; s < streams.length; s++) {
-      flushCache();
-      expect(latest[s]).toEqual(computeRevealStops(streams[s]!));
     }
   });
 
@@ -216,7 +225,7 @@ describe("computeRevealStops", () => {
       "alpha beta gamma DELTA epsilon [link](https://example.com/old) zeta eta theta more";
     computeRevealStops(before);
     const afterEdit = computeRevealStops(edited);
-    for (let i = 0; i < 12; i++) computeRevealStops(`\u0000edit-${i}`);
+    flushCache();
     expect(afterEdit).toEqual(computeRevealStops(edited));
   });
 });

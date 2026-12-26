@@ -33,8 +33,6 @@ interface BlockCollectionScan {
   readonly completeEnd: number;
   /** Start offset of an unclosed `^\s*[` reference-definition candidate in completed lines, or `-1`. */
   readonly pendingRefBracketStart: number;
-  /** True if the incomplete tail line starts with spaces/tabs/`[` that could match line-start rules. */
-  readonly tailLineHasLineStartCandidate: boolean;
 }
 
 interface LinkExtractionScan {
@@ -52,7 +50,7 @@ let lastBlockAppendedFrom: string | null = null;
 let lastLinkScan: LinkExtractionScan | null = null;
 
 function lineHasLineStartCandidate(text: string, lineStart: number): boolean {
-  if (lineStart >= text.length) return false;
+  if (lineStart >= text.length) return true;
   const first = text.charCodeAt(lineStart);
   if (first === 0x09 /* \t */ || first === 0x5b /* [ */) return true;
   if (first !== 0x20 /* space */) return false;
@@ -125,7 +123,6 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
           matchedInCompletedLines: true,
           completeEnd: lastBlockScan.completeEnd,
           pendingRefBracketStart: -1,
-          tailLineHasLineStartCandidate: false,
         };
         return true;
       }
@@ -137,7 +134,7 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
         sameIncompleteLine &&
         !lastBlockScan.result &&
         lastBlockScan.pendingRefBracketStart === -1 &&
-        !lastBlockScan.tailLineHasLineStartCandidate
+        !lineHasLineStartCandidate(lastBlockScan.text, completeEnd)
       ) {
         const inlineStart = Math.max(
           completeEnd,
@@ -166,18 +163,12 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
               lastBlockScan.pendingRefBracketStart,
             )
           : lastBlockScan.pendingRefBracketStart;
-      const tailLineHasLineStartCandidate = matchedInCompletedLines
-        ? false
-        : sameIncompleteLine
-          ? lastBlockScan.tailLineHasLineStartCandidate
-          : lineHasLineStartCandidate(markdown, completeEnd);
       lastBlockScan = {
         text: markdown,
         result,
         matchedInCompletedLines,
         completeEnd,
         pendingRefBracketStart,
-        tailLineHasLineStartCandidate,
       };
       return result;
     }
@@ -199,11 +190,28 @@ export function markdownNeedsBlockCollection(markdown: string): boolean {
     matchedInCompletedLines,
     completeEnd,
     pendingRefBracketStart,
-    tailLineHasLineStartCandidate: matchedInCompletedLines
-      ? false
-      : lineHasLineStartCandidate(markdown, completeEnd),
   };
   return result;
+}
+
+// A link title may start after any amount of whitespace, including newlines. Keep
+// the destination with a blank or quoted continuation until the title line closes.
+function completedLinkBoundary(markdown: string): number {
+  let end = markdown.length;
+  let start =
+    lastBlockScan?.text === markdown && !lastBlockScan.matchedInCompletedLines
+      ? lastBlockScan.completeEnd
+      : markdown.lastIndexOf("\n") + 1;
+  while (start > 0) {
+    const first = markdown.slice(start, end).trimStart()[0];
+    if (first !== undefined && first !== '"' && first !== "'") break;
+    end = start - 1;
+    const previousStart = end === 0 ? 0 : markdown.lastIndexOf("\n", end - 1) + 1;
+    const previous = markdown.slice(previousStart, end);
+    if (previous.trim() && !previous.includes("](")) break;
+    start = previousStart;
+  }
+  return start;
 }
 
 function scanChunkLinks(
@@ -290,20 +298,15 @@ export function extractStreamingLinkUrls(markdown: string): ReadonlyArray<string
   if (markdown.length === 0 || !markdownNeedsBlockCollection(markdown)) {
     return EMPTY_URLS;
   }
+  if (lastLinkScan?.text === markdown) return lastLinkScan.result;
+  const completeEnd = completedLinkBoundary(markdown);
   if (lastLinkScan !== null) {
-    if (lastLinkScan.text === markdown) return lastLinkScan.result;
     if (
       (lastBlockScan !== null &&
         lastBlockScan.text === markdown &&
         lastBlockAppendedFrom === lastLinkScan.text) ||
       markdown.startsWith(lastLinkScan.text)
     ) {
-      const completeEnd =
-        lastBlockScan !== null &&
-        lastBlockScan.text === markdown &&
-        !lastBlockScan.matchedInCompletedLines
-          ? lastBlockScan.completeEnd
-          : markdown.lastIndexOf("\n") + 1;
       let completedInline = lastLinkScan.completedInline;
       let completedAngle = lastLinkScan.completedAngle;
       let completedBare = lastLinkScan.completedBare;
@@ -358,7 +361,6 @@ export function extractStreamingLinkUrls(markdown: string): ReadonlyArray<string
       return result;
     }
   }
-  const completeEnd = markdown.lastIndexOf("\n") + 1;
   const completedInlineArr: string[] = [];
   const completedAngleArr: string[] = [];
   const completedBareArr: string[] = [];

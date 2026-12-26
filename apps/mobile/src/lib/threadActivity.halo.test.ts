@@ -350,6 +350,32 @@ describe("incremental streaming feed caches", () => {
     expect(threadFeedCompactionLabels(feed1)).toBe(labels0);
     expect(pres0.length).toBeGreaterThan(0);
 
+    // If presentation skips a build, the next tail delta must not hide that build's earlier edit.
+    const revised = rows1.slice();
+    revised[2] = makeAssistant("a1", "msg-a1", run1, 3, 2, "First revised", false);
+    buildThreadFeed(revised, { cache: feedCache, locale: "en" });
+    const continued = revised.slice();
+    continued[4] = makeAssistant("a2", "msg-a2", run2, 7, 4, "Hello world!", true);
+    recordProjectionArrayReplacement(revised, continued, 4);
+    const resumed = deriveThreadFeedPresentation(
+      buildThreadFeed(continued, { cache: feedCache, locale: "en" }),
+      runningRun2,
+      new Set(),
+      new Set(),
+      at(4),
+      false,
+      presCache,
+      undefined,
+      undefined,
+      "en",
+    );
+    expect(resumed).toContainEqual(
+      expect.objectContaining({
+        type: "message",
+        message: expect.objectContaining({ text: "First revised" }),
+      }),
+    );
+
     // Transition to failed run + top-level error item updates failedFeedRunIds accurately.
     const failedRun2: ThreadFeedLatestRun = {
       runId: run2,

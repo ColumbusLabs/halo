@@ -73,23 +73,38 @@ describe("extractStreamingLinkUrls", () => {
     expect(markdownNeedsBlockCollection(longProse + "www.example.com")).toBe(true);
 
     // Incremental link extraction preserves exact order and handles shrinking/edited prefixes.
-    const chunks = [
-      "Start prose\n",
-      "Start prose\nSee [one](https://a.test) and <https://b.test>",
-      "Start prose\nSee [one](https://a.test) and <https://b.test>\nMore plain text",
-      "Start prose\nSee [one](https://a.test) and <https://b.test>\nMore plain text\nBare t3-thread://t1 and [two](https://c.test)",
+    const mixed =
+      "Start prose\nSee [one](https://a.test) and <https://b.test>\nMore plain text\nBare t3-thread://t1 and [two](https://c.test)";
+    const titled = 'See [doc](docs.md\n  "Docs") [guide](<guide file.md>\n\n  "Guide")';
+    const examples = [
+      "Start prose\n    const value = 1",
+      "Start prose\n\tconst value = 1",
+      "Start prose\n  [ref]: notes.md",
+      mixed,
+      titled,
     ];
-    for (const chunk of chunks) {
-      expect(extractStreamingLinkUrls(chunk)).toEqual(
-        extractStreamingLinkUrls(` ${chunk}`.slice(1)),
-      );
+    const scan = (text: string) => ({
+      collect: markdownNeedsBlockCollection(text),
+      links: extractStreamingLinkUrls(text),
+    });
+    for (const text of examples) {
+      // Descending prefixes cannot reuse either single-entry cache.
+      scan("[reset](reset.md)");
+      const fresh = Array.from({ length: text.length }, (_, i) =>
+        scan(text.slice(0, text.length - i)),
+      ).reverse();
+      scan("[reset](reset.md)");
+      for (let end = 1; end <= text.length; end++) {
+        expect(scan(text.slice(0, end))).toEqual(fresh[end - 1]);
+      }
     }
-    expect(extractStreamingLinkUrls(chunks.at(-1)!)).toEqual([
+    expect(extractStreamingLinkUrls(mixed)).toEqual([
       "https://a.test",
       "https://c.test",
       "https://b.test",
       "t3-thread://t1",
     ]);
+    expect(extractStreamingLinkUrls(titled)).toEqual(["docs.md", "guide file.md"]);
     // Prefix edit/shrink falls back to a full scan cleanly.
     expect(extractStreamingLinkUrls("Replaced [only](https://z.test)")).toEqual(["https://z.test"]);
     expect(markdownNeedsBlockCollection("Replaced plain text")).toBe(false);
