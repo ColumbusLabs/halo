@@ -7,6 +7,7 @@ import {
   getEnvironmentSpeechModels,
   getEnvironmentSpeechStatus,
   installEnvironmentSpeechModel,
+  makeBackgroundVoiceRouteAtom,
   prewarmEnvironmentSpeech,
   removeEnvironmentSpeechModel,
   requireCloudSpeechKey,
@@ -298,6 +299,11 @@ export const voiceRouteAtom = Atom.make((get) => {
       ),
   };
 }).pipe(Atom.withLabel("nitro:voice-route"));
+
+export const backgroundVoiceRouteAtom = makeBackgroundVoiceRouteAtom(
+  voiceGrantAtom,
+  voiceRouteAtom,
+);
 
 export const voiceStatusAtom = Atom.family((environmentId: EnvironmentId) =>
   connectionAtomRuntime

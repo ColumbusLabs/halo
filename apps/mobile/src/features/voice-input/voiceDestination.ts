@@ -10,6 +10,7 @@ import {
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
 } from "@t3tools/contracts/speech";
 import {
+  makeBackgroundVoiceRouteAtom,
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
@@ -276,11 +277,15 @@ export const voiceSpeechBenchmarksAtom = Atom.family((id: EnvironmentId) =>
   speechAtom(id, (prepared) => getEnvironmentSpeechModels(prepared, true)),
 );
 
+const environmentGrantAtom = Atom.make((get) =>
+  get(geminiVoiceRouteAtom) ? null : get(voiceGrantAtom),
+);
+
 // null selects on-device; a grant with no usable transcriber must never fall back.
 export const voiceRouteAtom = Atom.make((get) => {
   const gemini = get(geminiVoiceRouteAtom);
   if (gemini) return gemini;
-  const grant = get(voiceGrantAtom);
+  const grant = get(environmentGrantAtom);
   if (!grant) return null;
   const cloud = grant.destination.kind === "cloud" ? grant.destination : undefined;
   const connectionAtom = (cloud ? cloudVoiceConnectionAtom : voiceConnectionAtom)(
@@ -293,8 +298,18 @@ export const voiceRouteAtom = Atom.make((get) => {
       connection &&
       environmentTranscriber(
         connection,
-        () => registry.get(voiceGrantAtom) === grant && registry.get(connectionAtom) === connection,
+        () =>
+          registry.get(environmentGrantAtom) === grant &&
+          registry.get(connectionAtom) === connection,
         cloud,
       ),
   };
 });
+
+const backgroundEnvironmentRouteAtom = makeBackgroundVoiceRouteAtom(
+  environmentGrantAtom,
+  voiceRouteAtom,
+);
+export const backgroundVoiceRouteAtom = Atom.make(
+  (get) => get(geminiVoiceRouteAtom) ?? get(backgroundEnvironmentRouteAtom),
+);

@@ -2,7 +2,12 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { chooseVoiceDestination, voiceGrantAtom, voiceRouteAtom } from "./voiceDestination";
+import {
+  backgroundVoiceRouteAtom,
+  chooseVoiceDestination,
+  voiceGrantAtom,
+  voiceRouteAtom,
+} from "./voiceDestination";
 import {
   disableGeminiVoice,
   enableGeminiVoice,
@@ -125,15 +130,23 @@ it("routes to Gemini ahead of any environment, with no connection needed", async
   try {
     chooseVoiceDestination(EnvironmentId.make("desk"));
     expect(appAtomRegistry.get(voiceRouteAtom)?.transcriber).not.toBeNull();
+    const environment = appAtomRegistry.get(backgroundVoiceRouteAtom)!.transcriber!;
 
     saveGeminiKey("AIzaTestKey");
     // A saved key alone never turns Gemini on.
     expect(appAtomRegistry.get(geminiVoiceAtom)?.enabled).toBe(false);
 
     chooseVoiceDestination(null);
+    expect(appAtomRegistry.get(backgroundVoiceRouteAtom)).toBeNull();
     enableGeminiVoice();
     expect(appAtomRegistry.get(voiceGrantAtom)).toBeNull();
     const route = appAtomRegistry.get(voiceRouteAtom);
+    expect(appAtomRegistry.get(backgroundVoiceRouteAtom)).toBe(route);
+    await expect(
+      environment.prepare({ signal: new AbortController().signal }),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+    });
     await expect(
       route!.transcriber!.prepare({ signal: new AbortController().signal }),
     ).resolves.toMatchObject({ locale: "auto" });

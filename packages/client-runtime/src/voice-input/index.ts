@@ -1,3 +1,4 @@
+export { makeBackgroundVoiceRouteAtom } from "./backgroundDictation.halo.ts";
 export {
   VoiceInputController,
   resolveVoiceInputState,

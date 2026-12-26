@@ -115,6 +115,7 @@ export type VoiceRecordingHandler = (
 
 export type VoiceInputControllerDependencies = {
   readonly recorder: VoiceRecorder;
+  readonly allowBackgroundDictation?: boolean;
   readonly recordingDurationMillis?: () => number | undefined;
   /** Chosen once per recording. A file attachment bypasses all transcription services. */
   readonly getRecordingHandler?: () => VoiceRecordingHandler | null;
@@ -602,6 +603,12 @@ export class VoiceInputController {
   }
 
   appMovedToBackground(): Promise<void> | void {
+    if (
+      this.dependencies.allowBackgroundDictation &&
+      this.state.phase === "recording" &&
+      !this.recordingHandler
+    )
+      return;
     return this.interruptRecording(
       this.state.phase === "preparing"
         ? translatableMessage(msg("Voice input stopped when the app moved to the background."))

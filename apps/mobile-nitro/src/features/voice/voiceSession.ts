@@ -25,7 +25,12 @@ import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import { whenLaunchSettled } from "../../platform/startupTrace.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { dictationEnabledAtom, getNativeVoice, voiceRouteAtom } from "../../state/voice.ts";
+import {
+  backgroundVoiceRouteAtom,
+  dictationEnabledAtom,
+  getNativeVoice,
+  voiceRouteAtom,
+} from "../../state/voice.ts";
 import {
   type MicrophoneEntry,
   microphoneOrder,
@@ -34,6 +39,8 @@ import {
 } from "./microphonePriority.ts";
 import { resolvePendingVoiceSend } from "./voiceInputPresentation.ts";
 
+const allowBackgroundDictation = Platform.OS === "ios";
+const sessionRouteAtom = allowBackgroundDictation ? backgroundVoiceRouteAtom : voiceRouteAtom;
 const LEVEL_COUNT = 128;
 const METERING_INTERVAL_MS = 80;
 const NO_SPEECH_NOTE_MS = 2_500;
@@ -281,7 +288,7 @@ class GlobalVoiceSession {
 
   private ensureController(): VoiceInputController {
     if (this.controller !== null) return this.controller;
-    this.unsubscribeRoute = appAtomRegistry.subscribe(voiceRouteAtom, () => {
+    this.unsubscribeRoute = appAtomRegistry.subscribe(sessionRouteAtom, () => {
       if (!this.snapshot.rawAudio) this.controller?.cancel();
     });
     this.unsubscribeRawAudio = appAtomRegistry.subscribe(rawAudioEnabledAtom, (enabled) => {
@@ -305,12 +312,13 @@ class GlobalVoiceSession {
     });
     this.controller = new VoiceInputController({
       retryFailedRecording: true,
+      allowBackgroundDictation,
       recorder: this.recorder,
       recordingDurationMillis: () => getNativeVoice().sampleRecording()?.durationMillis,
       canStart: () => canStartVoice(this.snapshot.rawAudio),
       getRecordingHandler: () => this.target?.recordingHandler ?? null,
       getTranscriber: () => {
-        const route = appAtomRegistry.get(voiceRouteAtom);
+        const route = appAtomRegistry.get(sessionRouteAtom);
         if (route !== null) return route.transcriber;
         return isLocalAppleSpeechAvailable() ? appleTranscriber : null;
       },

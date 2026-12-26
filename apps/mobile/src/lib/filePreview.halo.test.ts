@@ -859,10 +859,21 @@ describe("ThreadInlineFilePreview playback", () => {
       recording = acquireAudioSession("recording");
     });
     expect(audio.player.pause).toHaveBeenCalledOnce();
-    await activateAudioSession(recording);
+    await activateAudioSession(recording, { backgroundRecording: true });
+    expect(audio.setAudioMode).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        allowsRecording: true,
+        allowsBackgroundRecording: true,
+        shouldPlayInBackground: false,
+      }),
+    );
     await act(async () => play.click());
     expect(audio.played).toHaveBeenCalledTimes(2);
     await releaseAudioSession(recording);
+    expect(audio.setAudioMode).toHaveBeenLastCalledWith({
+      allowsRecording: false,
+      allowsBackgroundRecording: false,
+    });
     await act(async () => play.click());
     expect(audio.played).toHaveBeenCalledTimes(3);
     expect(audio.enabled).toBe(true);

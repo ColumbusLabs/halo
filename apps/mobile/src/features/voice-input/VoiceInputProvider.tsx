@@ -32,6 +32,7 @@ import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { VoiceInputSession } from "./voiceInputSession";
 import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import {
+  backgroundVoiceRouteAtom,
   cloudVoiceKeysAtom,
   voiceGrantAtom,
   voiceRouteAtom,
@@ -45,6 +46,9 @@ import {
   activateAudioSession,
   releaseAudioSession,
 } from "../../lib/audioSession";
+
+const allowBackgroundDictation = Platform.OS === "ios";
+const sessionRouteAtom = allowBackgroundDictation ? backgroundVoiceRouteAtom : voiceRouteAtom;
 
 // The native constructor expects platform-flattened options, as built by useAudioRecorder.
 const { ios: IOS_RECORDING_OPTIONS, android: ANDROID_RECORDING_OPTIONS } =
@@ -171,11 +175,12 @@ export const voiceInputAtom = Atom.make((get) => {
   const session: VoiceInputSession = new VoiceInputSession({
     recorder,
     retryFailedRecording: true,
+    allowBackgroundDictation,
     recordingDurationMillis: () => recorder.getStatus()?.durationMillis,
     canStart: (rawAudio) =>
       rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
     getTranscriber: () => {
-      const route = registry.get(voiceRouteAtom);
+      const route = registry.get(sessionRouteAtom);
       if (route) return route.transcriber;
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
@@ -201,6 +206,7 @@ export const voiceInputAtom = Atom.make((get) => {
         // iOS doNotMix adds ~800 ms to AVAudioSession.setActive(true) even when idle.
         await activateAudioSession(token, {
           allowBluetoothRecording: !builtInMicFirst,
+          backgroundRecording: allowBackgroundDictation && !session.getSnapshot().rawAudio,
           mixWithOthers: Platform.OS === "ios",
         });
       } catch (error) {
@@ -222,7 +228,7 @@ export const voiceInputAtom = Atom.make((get) => {
     publishAudioLevels: (levels) => audioLevels.set(levels),
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
-  get.subscribe(voiceRouteAtom, () => {
+  get.subscribe(sessionRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });
   get.subscribe(rawAudioChoiceAtom, (enabled) => {
