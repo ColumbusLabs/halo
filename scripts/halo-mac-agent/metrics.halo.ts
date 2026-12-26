@@ -181,11 +181,12 @@ export function createMacMetricsSampler(options?: CreateMacMetricsSamplerOptions
     if (request === null) {
       request = sampleBase();
       inFlight = request;
-      request.finally(() => {
+      const clear = () => {
         if (inFlight === request) {
           inFlight = null;
         }
-      });
+      };
+      void request.then(clear, clear);
     }
     const { base } = await request;
     return {

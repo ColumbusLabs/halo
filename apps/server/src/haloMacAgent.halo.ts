@@ -34,11 +34,12 @@ function readHostProbeCoalesced() {
   if (inFlightHostProbe !== null) return inFlightHostProbe;
   const request = Promise.all([readDarwinMemoryPressure(), inspectMacApps(), sampleHostServices()]);
   inFlightHostProbe = request;
-  request.finally(() => {
+  const clear = () => {
     if (inFlightHostProbe === request) {
       inFlightHostProbe = null;
     }
-  });
+  };
+  void request.then(clear, clear);
   return request;
 }
 

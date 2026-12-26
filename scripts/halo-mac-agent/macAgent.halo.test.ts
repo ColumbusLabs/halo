@@ -176,6 +176,35 @@ describe("halo-mac-agent apps & metrics", () => {
     expect(first.sampledAt).toBe(second.sampledAt);
   });
 
+  it("clears in-flight coalesced state cleanly on rejection without unhandled rejections", async () => {
+    let attempts = 0;
+    const sampler = createMacMetricsSampler({
+      services: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error("transient services error");
+        }
+        return {
+          agentVersion: HALO_MAC_AGENT_VERSION,
+          pushWatcher: {
+            installed: true,
+            running: true,
+            pid: 456,
+            lastExitCode: 0,
+            lastSynchronizedAt: null,
+            lastLogLine: null,
+            lastLogAt: null,
+            bundleCommit: null,
+          },
+        };
+      },
+    });
+    await expect(sampler("Mac A")).rejects.toThrow("transient services error");
+    const recovered = await sampler("Mac A");
+    expect(attempts).toBe(2);
+    expect(recovered.services?.pushWatcher.pid).toBe(456);
+  });
+
   it("validates strict app allowlist and actions", () => {
     expect(isHaloMacAppId("chatgpt")).toBe(true);
     expect(isHaloMacAppId("antigravity")).toBe(true);
