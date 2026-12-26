@@ -30,6 +30,7 @@ import { serverEnvironment } from "../../state/server.ts";
 import { environmentThreadShells, projectAtomOrNone } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { HALO_THREAD_ACTIVITY_ICON } from "../home/haloThreadStatus.halo.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
 import type { SubagentRowTone } from "./threadAgentsPresentation.ts";
 
@@ -49,12 +50,6 @@ const SEGMENT_LAYOUT = {
   flexShrink: 1,
 } as const;
 const DOT_LAYOUT = { width: 8, height: 8 } as const;
-const HALO_LAYOUT = {
-  width: 14,
-  height: 14,
-  alignItems: "center",
-  justifyContent: "center",
-} as const;
 
 export function toneColor(theme: Theme, tone: SubagentRowTone): string {
   switch (tone) {
@@ -69,21 +64,16 @@ export function toneColor(theme: Theme, tone: SubagentRowTone): string {
   }
 }
 
-/** apps/mobile's SubagentStatusDot in a sheet: a still, translucent ring marks a running agent. */
 export function SubagentStatusDot(props: { readonly tone: SubagentRowTone }) {
   const theme = useTheme();
-  const dot = (
+  if (props.tone === "working") {
+    return <Icon name={HALO_THREAD_ACTIVITY_ICON} size={14} color={theme.working} />;
+  }
+  return (
     <View
       layout={DOT_LAYOUT}
       style={{ background: toneColor(theme, props.tone), cornerRadius: 4 }}
     />
-  );
-  return props.tone === "working" ? (
-    <View layout={HALO_LAYOUT} style={{ background: theme.workingHalo, cornerRadius: 7 }}>
-      {dot}
-    </View>
-  ) : (
-    dot
   );
 }
 

@@ -32,7 +32,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
@@ -380,7 +384,7 @@ it("pops out the dragged remote chat only when released outside the window", asy
   vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
   vi.mocked(useConnectedEnvironmentIds).mockReturnValue([remote.environmentId]);
   vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([remote.environmentId]));
-  vi.mocked(useEnvironmentScope).mockReturnValue(true);
+  vi.mocked(useEnvironmentScope).mockReturnValue(false);
   vi.mocked(readThreadShell).mockReturnValue(thread);
   vi.mocked(popOutThread).mockImplementation(() => {});
   for (const fn of [
@@ -422,10 +426,17 @@ it("pops out the dragged remote chat only when released outside the window", asy
   const row = screen.getByText("Thread 1").first();
   await expect.element(row).toBeVisible();
   await drag(row.element(), 0);
-  __setClientSettingsForTests({ ...enabled, threadPopoutWindowsEnabled: false });
+  const toggle = (enabled: boolean) =>
+    act(() => persistClientSettingsPatch({ threadPopoutWindowsEnabled: enabled }, async () => {}));
+  await toggle(false);
   await drag(row.element(), -1);
   expect(popOutThread).not.toHaveBeenCalled();
-  __setClientSettingsForTests(enabled);
+  const selection = useThreadSelectionStore.getState();
+  stack.defer(selection.clearSelection);
+  await toggle(true);
+  await act(() => {
+    selection.toggleThread("remote:another", "remote:other");
+  });
   await drag(row.element(), -1);
   expect(popOutThread).toHaveBeenCalledExactlyOnceWith(ref, expect.any(Function), "drag");
 

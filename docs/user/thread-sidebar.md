@@ -144,7 +144,7 @@ In the desktop app, drag a chat, an indented task, or a search result past any e
 
 You can also choose **Pop out into window** from the thread's title menu, its right-click menu in the sidebar, or the command palette. For a keyboard shortcut, bind a key to `thread.popout`.
 
-Pop-outs are on by default. To turn them off, go to **Settings → Labs → Thread pop-out windows**.
+Pop-outs are on by default. If you upgraded from an earlier version, your saved setting still applies. You can turn them on or off in **Settings → Labs → Thread pop-out windows**. For tasks on another machine, connect to that machine directly to open a pop-out.
 
 - A pop-out shows one thread with its thread details, terminal, and right panel. Files, diffs, pull requests, and commands you open or run there stay in that window. It has no thread list.
 - To bring a thread back, choose **Return to main window** from the pop-out's title menu, or **Bring back here** in the main window. Closing the pop-out also returns the thread, and leaves the main window where it is. A running turn and open terminals continue.

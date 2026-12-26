@@ -18,9 +18,10 @@ import { BellIcon, ChevronDownIcon, ListFilterIcon, FolderIcon, HistoryIcon } fr
 import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
-import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
+import { useConnectedEnvironmentIds } from "~/state/environments";
+import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
 import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -495,9 +496,10 @@ function AgentRow(props: {
   const gt = useGT();
   const { agent, parentKey, parentTitle, indented, last } = props.row;
   const popoutsEnabled = useClientSettings((settings) => settings.threadPopoutWindowsEnabled);
+  const connected = useConnectedEnvironmentIds().includes(agent.ref.environmentId);
   const { setNodeRef, listeners } = useDraggable({
     id: agent.key,
-    disabled: !threadPopoutsSupported || !popoutsEnabled,
+    disabled: !threadPopoutsSupported || !popoutsEnabled || !connected,
   });
   const busy = BUSY_STATUSES.has(agent.status);
   const statusText =

@@ -2242,6 +2242,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (
       !thread ||
       contextDragThreads().length !== 1 ||
+      !readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope) ||
       !canMoveThreadWorkspace(thread) ||
       !threadRuntimeCanArchive(thread.runtime)
     ) {
@@ -2319,11 +2320,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     moveThreadContextDragGhost(point, { title, count: threads.length });
     return true;
   };
-  const dropThreadPopout = useStableCallback((point: { x: number; y: number }) =>
-    dropHaloThreadPopout(point, contextDragKeyRef.current, messages),
+  const dropThreadPopout = useStableCallback(
+    (point: { x: number; y: number }, threads: ReadonlyArray<ScopedThreadRef>) =>
+      dropHaloThreadPopout(
+        point,
+        contextDragKeyRef.current,
+        threads,
+        connectedEnvironmentIds,
+        messages,
+      ),
   );
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
-    if (dropThreadPopout(point)) return true;
+    if (dropThreadPopout(point, contextDragThreads())) return true;
     const folderMove = resolveFolderMove(point);
     if (folderMove) {
       const { thread, projectId } = folderMove;
@@ -4207,6 +4215,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key={threadKey}
                           sortableId={threadKey}
                           contextDrag={isContextDrag}
+                          popoutDragEnabled={
+                            HALO_SIDEBAR && threadPopoutsSupported && threadPopoutWindowsEnabled
+                          }
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||

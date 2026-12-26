@@ -1,6 +1,7 @@
 import { View } from "react-native";
 
 import { cn } from "../../lib/cn";
+import { LiveActivityDots } from "./live-activity-dots";
 import type { SubagentRowTone } from "./threadAgentsPresentation";
 
 const TONE_CLASS = {
@@ -24,10 +25,11 @@ export function SubagentStatusDot({
 }: {
   readonly tone: SubagentRowTone;
   readonly placement?: "inline" | "sheet";
-  /** A still, translucent ring that marks a running agent in a list. */
+  /** The larger status slot in the agents list. */
   readonly halo?: boolean;
 }) {
-  const dot = (
+  if (tone === "working") return <LiveActivityDots size={halo ? 14 : 12} />;
+  return (
     <View
       className={cn(
         "shrink-0 rounded-full",
@@ -35,12 +37,5 @@ export function SubagentStatusDot({
         TONE_CLASS[tone],
       )}
     />
-  );
-  return halo && tone === "working" ? (
-    <View className="size-3.5 items-center justify-center rounded-full bg-adaptive-sky-500-a25-400-a25">
-      {dot}
-    </View>
-  ) : (
-    dot
   );
 }
