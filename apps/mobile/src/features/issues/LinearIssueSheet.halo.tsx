@@ -151,15 +151,16 @@ function IssueForm({
   const [error, setError] = useState("");
   const lock = useRef(false);
   const markMutated = () => onMutated?.();
-  const run = async (work: () => Promise<unknown>, close = false, mutated = true) => {
+  const run = async (mode: "read" | "write" | "writeAndClose", work: () => Promise<unknown>) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
+      // Linear may apply a write even if the response times out.
+      if (mode !== "read") markMutated();
       await work();
-      if (mutated) markMutated();
-      if (close) onClose();
+      if (mode === "writeAndClose") onClose();
     } catch (e) {
       setError(describe(e));
     }
@@ -201,7 +202,7 @@ function IssueForm({
       message: detail.title,
       confirmText: label,
       destructive: action !== "restore",
-      onConfirm: () => void run(() => api.lifecycle(detail.id, action), true),
+      onConfirm: () => void run("writeAndClose", () => api.lifecycle(detail.id, action)),
     });
   };
   const archived = Boolean(detail?.archivedAt);
@@ -304,9 +305,8 @@ function IssueForm({
           loading={busy}
           disabled={!title.trim() || !team || !dateValid || !Object.keys(fields).length}
           onPress={() =>
-            void run(
-              () => (detail ? api.update(detail, fields) : api.create({ teamId: team, ...fields })),
-              true,
+            void run("writeAndClose", () =>
+              detail ? api.update(detail, fields) : api.create({ teamId: team, ...fields }),
             )
           }
         />
@@ -362,16 +362,11 @@ function IssueForm({
                 disabled={busy || !comment.trim()}
                 label={gt`Post comment`}
                 onPress={() =>
-                  void run(
-                    async () => {
-                      await api.comment(detail.id, comment.trim());
-                      setComment("");
-                      markMutated();
-                      setComments(await api.comments(detail.id));
-                    },
-                    false,
-                    false,
-                  )
+                  void run("write", async () => {
+                    await api.comment(detail.id, comment.trim());
+                    setComment("");
+                    setComments(await api.comments(detail.id));
+                  })
                 }
               />
             </>
@@ -391,14 +386,10 @@ function IssueForm({
               disabled={busy}
               label={gt`Load more`}
               onPress={() =>
-                void run(
-                  async () => {
-                    const next = await api.comments(detail.id, comments.pageInfo.endCursor);
-                    setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
-                  },
-                  false,
-                  false,
-                )
+                void run("read", async () => {
+                  const next = await api.comments(detail.id, comments.pageInfo.endCursor);
+                  setComments({ ...next, nodes: [...comments.nodes, ...next.nodes] });
+                })
               }
             />
           ) : null}

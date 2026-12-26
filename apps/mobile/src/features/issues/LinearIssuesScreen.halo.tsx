@@ -312,6 +312,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
   };
   const load = async (mode: "more" | "refresh" | "auto" | "filter") => {
     if (activeRequest.current && (mode === "more" || mode === "auto")) return;
+    if (mode === "refresh") lastFetched.current = null;
     const id = ++request.current;
     activeRequest.current = true;
     setLoadState({ key: filterKey, busy: true, error: "" });
