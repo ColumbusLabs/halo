@@ -1,4 +1,10 @@
+import { RegistryContext } from "@effect/atom-react";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  IssueTrackerKind,
+  type IssueTrackerConnection,
+  type IssueTrackerConnectionList,
+} from "@t3tools/contracts/issue";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,9 +13,15 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
+import { issueTrackerEnvironment } from "~/state/issueTrackers";
+import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { SidebarProvider } from "../ui/sidebar";
 import { act, render } from "../../../test/render";
 import { LinearFailure, type LinearClient, type LinearWorkspace } from "./haloLinearApi.halo";
@@ -223,6 +235,170 @@ const WORKSPACE: LinearWorkspace = {
   labels: [],
 };
 const NO_MORE_PAGES = { hasNextPage: false, endCursor: null };
+
+const CONNECTED: IssueTrackerConnection = {
+  tracker: IssueTrackerKind.make("linear"),
+  displayName: "Linear",
+  host: "linear.app",
+  scopeNoun: "team",
+  credential: { label: "Personal API key", helpUrl: null },
+  connected: true,
+  account: "Zach",
+  workspace: "halo",
+  detail: null,
+  scopes: [],
+};
+
+function connections(connection: IssueTrackerConnection, timestamp: number) {
+  return AsyncResult.success<IssueTrackerConnectionList, Error>(
+    { trackers: [connection], bindings: {} },
+    { timestamp },
+  );
+}
+
+async function renderSession(initial = CONNECTED) {
+  await using stack = new AsyncDisposableStack();
+  const registry = stack.adopt(AtomRegistry.make(), (value) => value.dispose());
+  stack.use(
+    vi.spyOn(primaryEnvironmentIdAtom, "read").mockReturnValue(EnvironmentId.make("env-1")),
+  );
+  const query = Atom.make<AsyncResult.AsyncResult<IssueTrackerConnectionList, Error>>(
+    connections(initial, 1),
+  );
+  stack.use(vi.spyOn(issueTrackerEnvironment, "connections").mockReturnValue(query));
+  const refresh = stack.use(vi.spyOn(registry, "refresh"));
+  const list = vi.fn(() =>
+    Response.json({ data: { issues: { nodes: [SUMMARY], pageInfo: NO_MORE_PAGES } } }),
+  );
+  const status = vi.fn(async () => Response.json({ connected: false }));
+  const empty = { nodes: [], pageInfo: NO_MORE_PAGES };
+  stack.use(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/status")) return status();
+      const body = String(init?.body);
+      if (body.includes("HaloIssues")) return list();
+      if (body.includes("HaloWorkspace"))
+        return Response.json({
+          data: {
+            ...WORKSPACE,
+            teams: { ...empty, nodes: [TEAM] },
+            users: empty,
+            projects: empty,
+            workflowStates: { ...empty, nodes: [SUMMARY.state] },
+            issueLabels: empty,
+          },
+        });
+      return Response.json({
+        data: {
+          issue: {
+            ...SUMMARY,
+            description: "",
+            dueDate: null,
+            labelIds: [],
+            url: "",
+            comments: empty,
+          },
+        },
+      });
+    }),
+  );
+  const { router } = makeIssuesTestRouter("/issues");
+  await router.load();
+  const screen = stack.use(
+    await render(
+      <RegistryContext value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext>,
+      { router: false },
+    ),
+  );
+  const publish = (next: AsyncResult.AsyncResult<IssueTrackerConnectionList, Error>) =>
+    act(() => registry.set(query, next));
+  return { screen, list, status, publish, query, registry, refresh, cleanup: stack.move() };
+}
+
+describe("Linear account discovery", () => {
+  it("keeps a draft and filters through a failed probe, then resets for a different default account", async () => {
+    const { screen, publish, cleanup } = await renderSession();
+    await using _ = cleanup;
+    const row = screen.getByRole("button", { name: /Fix the composer/ });
+    const title = screen.getByLabelText("Issue title");
+    const search = screen.getByLabelText("Search Linear issues");
+    await userEvent.click(row);
+    await userEvent.fill(title, "Unsaved draft");
+    await userEvent.fill(search, "composer");
+    await publish(
+      connections({ ...CONNECTED, account: null, workspace: undefined, detail: "Offline" }, 2),
+    );
+    await expect.element(title).toHaveValue("Unsaved draft");
+    await publish(connections(CONNECTED, 3));
+    await expect.element(title).toHaveValue("Unsaved draft");
+    await expect.element(search).toHaveValue("composer");
+
+    await publish(connections({ ...CONNECTED, account: "Someone else" }, 4));
+    await expect.element(title).not.toBeInTheDocument();
+    await expect.element(search).toHaveValue("");
+    await expect.element(row).toBeVisible();
+  });
+
+  it("recovers from a proxy 404 after discovery and bounds automatic retries for persistent 404s", async () => {
+    const { screen, list, publish, refresh, query, cleanup } = await renderSession();
+    await using _ = cleanup;
+    const row = screen.getByRole("button", { name: /Fix the composer/ });
+    const token = screen.getByLabelText("Linear personal API key");
+    await expect.element(row).toBeVisible();
+    list.mockReturnValueOnce(new Response(null, { status: 404 }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await expect.element(token).toBeVisible();
+    expect(refresh).toHaveBeenCalledWith(query);
+    await publish(AsyncResult.waiting(connections(CONNECTED, 1)));
+    await expect.element(token).toBeVisible();
+    await publish(connections(CONNECTED, 2));
+    await expect.element(row).toBeVisible();
+    list.mockImplementation(() => new Response(null, { status: 404 }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await expect.element(token).toBeVisible();
+    await publish(connections(CONNECTED, 3));
+    await expect.element(token).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(5);
+    expect(refresh.mock.calls.filter(([atom]) => atom === query)).toHaveLength(1);
+  });
+
+  it("stays busy until the connect command's list refresh settles and supports retry", async () => {
+    const disconnected = { ...CONNECTED, connected: false, account: null };
+    const { screen, list, status, publish, registry, query, cleanup } =
+      await renderSession(disconnected);
+    await using _ = cleanup;
+    using connect = vi.spyOn(issueTrackerEnvironment.connect, "run").mockImplementation(() =>
+      Effect.sync(() => {
+        registry.set(query, AsyncResult.waiting(registry.get(query)));
+        return CONNECTED;
+      }),
+    );
+    const token = screen.getByLabelText("Linear personal API key");
+    const submit = screen.getByRole("button", { name: /Connect Linear/ });
+    await userEvent.fill(token, "test-key");
+    await userEvent.click(submit);
+    await expect.element(screen.getByRole("status", { name: "Loading" })).toBeVisible();
+    await expect.element(token).toBeDisabled();
+    expect(list).not.toHaveBeenCalled();
+    await publish(AsyncResult.fail(new Error("Account discovery unavailable")));
+    await expect.element(token).toBeEnabled();
+    await expect.element(screen.getByText("Could not connect Linear.")).toBeVisible();
+    const stale = Promise.withResolvers<Response>();
+    status.mockReturnValueOnce(stale.promise);
+    await publish(connections(disconnected, 2));
+    await userEvent.fill(token, "retry-key");
+    await userEvent.click(submit);
+    await act(() => stale.resolve(Response.json({ connected: true })));
+    await expect.element(token).toBeDisabled();
+    expect(list).not.toHaveBeenCalled();
+    await publish(connections(CONNECTED, 3));
+    await expect.element(screen.getByRole("button", { name: /Fix the composer/ })).toBeVisible();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledOnce();
+  });
+});
 
 async function renderList() {
   const workspace = Promise.withResolvers<LinearWorkspace>();

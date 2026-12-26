@@ -289,17 +289,33 @@ function HaloLinearIssuesWorkspace({
       linearPrimary ??
       null);
 
-  // The proxy alone knows the credential. Never carry a workspace or a pending read
-  // across visits or a change to the account advertised by the server.
+  // A failed credential probe leaves the stored account connected but omits its identity.
+  // Only a verified change within the same account slot should discard an open editor.
+  const scope = JSON.stringify([
+    environmentId,
+    linearConnection?.connected === true,
+    linearConnection?.accountId,
+  ]);
+  const account = linearConnection?.account;
+  const workspace = linearConnection?.workspace;
+  const [identity, setIdentity] = useState({ scope, account, workspace, revision: 0 });
+  const replaced =
+    scope !== identity.scope ||
+    (account && identity.account && account !== identity.account) ||
+    (workspace && identity.workspace && workspace !== identity.workspace);
+  if (replaced) {
+    setIdentity({ scope, account, workspace, revision: identity.revision + 1 });
+  } else if ((account && !identity.account) || (workspace && !identity.workspace)) {
+    setIdentity({
+      ...identity,
+      account: account ?? identity.account,
+      workspace: workspace ?? identity.workspace,
+    });
+  }
+
   return (
     <HaloLinearSession
-      key={JSON.stringify([
-        environmentId,
-        linearConnection?.connected === true,
-        linearConnection?.accountId,
-        linearConnection?.account,
-        linearConnection?.workspace,
-      ])}
+      key={identity.revision}
       environmentId={environmentId}
       linearConnection={linearConnection}
       connectionsQuery={connectionsQuery}
@@ -331,20 +347,40 @@ function HaloLinearSession({
       ? haloLinearClient({ environmentId, accountId: linearConnection?.accountId ?? null })
       : null,
   );
-  const [proxyStatus, setProxyStatus] = useState<boolean | null>(null);
+  const [proxyStatus, setProxyStatus] = useState<boolean | null | { missingAt: number }>(null);
+  const [connectState, setConnectState] = useState<"saving" | "discovering" | "failed" | null>(
+    null,
+  );
+  const retriedProxyDisconnect = useRef(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const linearConnected = linearConnection?.connected === true;
   const statusRequest = useRef(0);
-  const discoveringAccount = connectionsQuery.data === null && connectionsQuery.isPending;
+  const connecting = connectState === "saving" || connectState === "discovering";
+  const confirmed = !connectionsQuery.isPending && connectionsQuery.isSuccess && linearConnected;
+  if (connectState === "discovering" && !connectionsQuery.isPending) {
+    setConnectState(confirmed ? null : "failed");
+    if (confirmed) setProxyStatus(null);
+  }
+  if (
+    proxyStatus &&
+    typeof proxyStatus === "object" &&
+    confirmed &&
+    !connecting &&
+    connectionsQuery.dataUpdatedAt > proxyStatus.missingAt
+  ) {
+    setProxyStatus(null);
+    setConnectState(null);
+  }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Probe the secret store for an iPhone-synced key when the tracker list refreshes.
   useEffect(() => {
-    if (!api || linearConnected || discoveringAccount) return;
+    if (!api || linearConnected || connecting || connectionsQuery.isPending) return;
     const id = ++statusRequest.current;
     const publishStatus = (connected: boolean) => {
       if (statusRequest.current !== id) return;
       if (!connected) api.clearCache?.();
+      else setConnectState(null);
       setProxyStatus(connected);
     };
     void api.status().then(
@@ -354,24 +390,40 @@ function HaloLinearSession({
     return () => {
       statusRequest.current++;
     };
+  }, [
+    api,
+    linearConnected,
+    connecting,
+    connectionsQuery.isPending,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A refreshed tracker list can signal a new iPhone key even if Linear is still absent.
-  }, [api, linearConnected, discoveringAccount, connectionsQuery.dataUpdatedAt]);
+    connectionsQuery.dataUpdatedAt,
+  ]);
 
-  const isConnected = proxyStatus ?? linearConnected;
+  const isConnected = proxyStatus === true || (proxyStatus === null && linearConnected);
   const checkingConnection =
     environmentId !== null &&
+    !connecting &&
     !linearConnected &&
     proxyStatus === null &&
     connectionsQuery.isPending;
 
-  const resetConnection = () => {
+  const handleProxyDisconnect = useStableCallback(() => {
+    if (disconnecting || !isConnected) return;
     statusRequest.current++;
     api?.clearCache?.();
-    setProxyStatus(false);
-  };
+    setProxyStatus({ missingAt: connectionsQuery.dataUpdatedAt });
+    // A proxy that keeps returning 404 must not trigger an endless refresh/remount cycle.
+    if (!retriedProxyDisconnect.current && !connectionsQuery.isPending) {
+      retriedProxyDisconnect.current = true;
+      connectionsQuery.refresh();
+    }
+  });
 
   const handleConnect = async (token: string): Promise<string | null> => {
     if (!environmentId) return gt`Connect a server environment first.`;
+    statusRequest.current++;
+    if (!linearConnected) setProxyStatus(false);
+    setConnectState("saving");
     const result = await connectTracker({
       environmentId,
       input: { tracker: LINEAR_KIND, token },
@@ -380,9 +432,11 @@ function HaloLinearSession({
       // The command refreshes connections. Mounting before it returns the account would
       // load the default account first, then repeat both queries for the selected account.
       api?.clearCache?.();
-      if (linearConnected) setProxyStatus(null);
+      retriedProxyDisconnect.current = false;
+      setConnectState("discovering");
       return null;
     }
+    setConnectState(null);
     const failure = squashAtomCommandFailure(result);
     return issueTrackerConnectFailure(failure) ?? gt`Could not connect Linear.`;
   };
@@ -401,7 +455,9 @@ function HaloLinearSession({
     setDisconnecting(false);
     setDisconnectOpen(false);
     if (result._tag === "Success") {
-      resetConnection();
+      statusRequest.current++;
+      api?.clearCache?.();
+      setProxyStatus(false);
       return;
     }
     const failure = squashAtomCommandFailure(result);
@@ -442,14 +498,13 @@ function HaloLinearSession({
               environmentId={environmentId}
               connectionsData={connectionsQuery.data}
               onRequestDisconnect={() => setDisconnectOpen(true)}
-              onDisconnectedByServer={() => {
-                resetConnection();
-                connectionsQuery.refresh();
-              }}
+              onDisconnectedByServer={handleProxyDisconnect}
             />
           ) : (
             <HaloLinearConnectCard
               hasEnvironment={environmentId !== null}
+              busy={connecting}
+              discoveryFailed={connectState === "failed"}
               onConnect={handleConnect}
               onSwitchToTrackers={onSwitchToTrackers}
             />
@@ -484,27 +539,29 @@ function HaloLinearSession({
 
 function HaloLinearConnectCard({
   hasEnvironment,
+  busy,
+  discoveryFailed,
   onConnect,
   onSwitchToTrackers,
 }: {
   readonly hasEnvironment: boolean;
+  readonly busy: boolean;
+  readonly discoveryFailed: boolean;
   readonly onConnect: (token: string) => Promise<string | null>;
   readonly onSwitchToTrackers: () => void;
 }) {
   const gt = useGT();
   const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failureMessage, setFailureMessage] = useState("");
+  const error = discoveryFailed ? gt`Could not connect Linear.` : failureMessage;
 
   const submit = async () => {
     const trimmed = token.trim();
     if (busy || !trimmed) return;
-    setBusy(true);
-    setError("");
+    setFailureMessage("");
     const failure = await onConnect(trimmed);
-    setBusy(false);
     if (failure) {
-      setError(failure);
+      setFailureMessage(failure);
     } else {
       setToken("");
     }
