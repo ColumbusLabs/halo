@@ -27,7 +27,7 @@ import type {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -276,6 +276,7 @@ async function requestMacAppAction(
 
 async function verifyAndSavePairing(
   next: SavedMacAgentCredentials,
+  replaceKey?: MacTargetKey,
 ): Promise<
   | { readonly ok: true; readonly status: HaloMacStatus; readonly savedKey: MacTargetKey }
   | { readonly ok: false; readonly error: string }
@@ -288,11 +289,16 @@ async function verifyAndSavePairing(
         label: next.label ?? status.hostname,
         source: "manual",
       },
-      { select: true },
+      { select: true, ...(replaceKey ? { replaceKey } : {}) },
     );
     return { ok: true, status, savedKey: macCredentialKey(saved) };
   } catch (error) {
-    return { ok: false, error: describeMacAgentError(error) };
+    return {
+      ok: false,
+      error: isMacAgentRequestError(error)
+        ? describeMacAgentError(error)
+        : m(msg("Could not save settings")),
+    };
   }
 }
 
@@ -412,6 +418,15 @@ export function useMacControl() {
   const pendingManualRefreshRef = useRef(false);
   const busyActionRef = useRef<MacControlBusyAction | null>(null);
   const mountedRef = useRef(true);
+  const [changingTarget, setChangingTarget] = useState(false);
+  const changingTargetRef = useRef(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Only switching Macs cancels an action. Closing Halo itself restarts polling.
+  useLayoutEffect(() => {
+    busyActionRef.current = busyAction;
+  }, [busyAction]);
+
   const selectionGuardRef = useRef(createMacSelectionGuard());
   const reconnectTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
@@ -449,10 +464,9 @@ export function useMacControl() {
         options && "overrideCredentials" in options
           ? (options.overrideCredentials ?? null)
           : credentials;
-      let manualRun = Boolean(options?.manual);
 
       inFlightRef.current = true;
-      if (manualRun) setRefreshing(true);
+      if (options?.manual) setRefreshing(true);
 
       while (true) {
         const { epoch, signal } = guard.beginPoll();
@@ -467,14 +481,14 @@ export function useMacControl() {
 
         if (!pendingManualRefreshRef.current) break;
         pendingManualRefreshRef.current = false;
-        manualRun = true;
+
         currentCreds = credentials;
       }
 
       if (guard.isCurrent(startEpoch)) {
         inFlightRef.current = false;
         setLoading(false);
-        if (manualRun) setRefreshing(false);
+        setRefreshing(false);
       }
     },
     [connectedEnvironmentId, credentials, credentialsLoaded],
@@ -487,7 +501,6 @@ export function useMacControl() {
       guard.invalidate();
       inFlightRef.current = false;
       pendingManualRefreshRef.current = false;
-      busyActionRef.current = null;
       return;
     }
     const initial = setTimeout(() => {
@@ -500,21 +513,29 @@ export function useMacControl() {
       guard.invalidate();
       inFlightRef.current = false;
       pendingManualRefreshRef.current = false;
-      busyActionRef.current = null;
       clearTimeout(initial);
       clearInterval(interval);
     };
   }, [appActive, credentialsLoaded, isFocused, pollOnce]);
 
   const selectTarget = useCallback((key: MacTargetKey) => {
-    void selectMacTargetKey(key);
+    if (changingTargetRef.current) return;
+    changingTargetRef.current = true;
+    setChangingTarget(true);
+    setStorageError(null);
+    void selectMacTargetKey(key)
+      .catch(() => {
+        setStorageError(m(msg("Could not save settings")));
+      })
+      .finally(() => {
+        changingTargetRef.current = false;
+        setChangingTarget(false);
+      });
   }, []);
 
   const triggerAppAction = useCallback(
     async (appId: HaloMacAppId, action: HaloMacAppAction) => {
-      if (busyActionRef.current !== null) return;
-      const guard = selectionGuardRef.current;
-      const epoch = guard.currentEpoch();
+      if (changingTargetRef.current || busyActionRef.current !== null) return;
       const targetCreds = credentials;
       const targetConnectedEnvId = connectedEnvironmentId;
       const targetEnvId = selectedTarget?.environmentId ?? null;
@@ -527,7 +548,7 @@ export function useMacControl() {
       setError(null);
 
       const outcome = await requestMacAppAction(targetCreds, targetConnectedEnvId, appId, action);
-      if (!mountedRef.current || !guard.isCurrent(epoch)) return;
+      if (!mountedRef.current || busyActionRef.current !== nextBusy) return;
       busyActionRef.current = null;
       setBusyAction(null);
       if (!outcome.completed) {
@@ -546,7 +567,6 @@ export function useMacControl() {
         setActionNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
         const targetEnvIds = macTargetReconnectEnvironmentIds({
           targetEnvironmentId: targetEnvId,
-          knownEnvironmentIds: connections.connectedEnvironments.map((env) => env.environmentId),
         });
         scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
       }
@@ -557,7 +577,6 @@ export function useMacControl() {
     },
     [
       connectedEnvironmentId,
-      connections.connectedEnvironments,
       credentials,
       pollOnce,
       retryEnvironment,
@@ -568,20 +587,37 @@ export function useMacControl() {
   const savePairing = useCallback(
     async (
       next: SavedMacAgentCredentials,
+      edit: boolean,
     ): Promise<{ readonly ok: boolean; readonly error?: string }> => {
-      const result = await verifyAndSavePairing(next);
+      if (changingTargetRef.current) return { ok: false };
+      changingTargetRef.current = true;
+      setChangingTarget(true);
+      setStorageError(null);
+      const result = await verifyAndSavePairing(
+        next,
+        edit && credentials ? macCredentialKey(credentials) : undefined,
+      );
+      changingTargetRef.current = false;
+      setChangingTarget(false);
       if (!result.ok) return result;
       if (!mountedRef.current) return { ok: true };
       setVerifiedSeed({ key: result.savedKey, status: result.status });
       return { ok: true };
     },
-    [],
+    [credentials],
   );
 
   const forgetPairing = useCallback(async () => {
     if (!selectedTarget?.credentials) return;
     const keepSelectedKey = selectedTarget.connectedEnvironmentId !== null;
-    await forgetMacAgentCredentials(selectedTarget.key, { keepSelectedKey });
+    if (changingTargetRef.current) return;
+    setStorageError(null);
+    try {
+      await forgetMacAgentCredentials(selectedTarget.key, { keepSelectedKey });
+    } catch {
+      setStorageError(m(msg("Could not save settings")));
+      return;
+    }
     if (!mountedRef.current) return;
     if (keepSelectedKey) {
       setStatus(null);
@@ -602,6 +638,8 @@ export function useMacControl() {
     targets,
     selectedTarget,
     selectTarget,
+    changingTarget,
+    storageError,
     credentials,
     credentialsLoaded,
     suggestedTailscaleUrl,

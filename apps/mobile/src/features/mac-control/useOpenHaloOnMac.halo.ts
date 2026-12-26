@@ -155,13 +155,9 @@ export function useOpenHaloOnMac(
       return;
     }
     setNotice(m(msg("Launching Halo on your Mac. Reconnecting…")));
-    const targetEnvIds = environmentId
-      ? [environmentId]
-      : connections.connectedEnvironments.length === 1
-        ? [connections.connectedEnvironments[0]!.environmentId]
-        : [];
+    const targetEnvIds = environmentId ? [environmentId] : [];
     scheduleHaloReconnect(targetEnvIds, retryEnvironment, reconnectTimersRef);
-  }, [available, connections.connectedEnvironments, credentials, environmentId, retryEnvironment]);
+  }, [available, credentials, environmentId, retryEnvironment]);
 
   return { available, busy, notice, error, open };
 }

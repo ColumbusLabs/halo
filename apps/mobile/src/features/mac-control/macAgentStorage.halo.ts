@@ -236,7 +236,7 @@ export function loadMacAgentRecord(): Promise<StoredMacAgentRecord | null> {
 
 export function saveMacAgentCredentials(
   credentials: SavedMacAgentCredentials,
-  options?: { readonly select?: boolean },
+  options?: { readonly select?: boolean; readonly replaceKey?: MacTargetKey },
 ): Promise<SavedMacAgentCredentials> {
   return enqueueMutation(async () => {
     const normalized = normalizeSavedMacAgentCredentials(credentials);
@@ -249,7 +249,7 @@ export function saveMacAgentCredentials(
     }
     const tokenHash = await hashMacAgentToken(normalized.token);
     const select = options?.select ?? normalized.source !== "auto";
-    const result = upsertManualMacAgentEntry(base, normalized, tokenHash, { select });
+    const result = upsertManualMacAgentEntry(base, normalized, tokenHash, { ...options, select });
     if (result.changed) {
       await persistRecord(result.record);
     }
@@ -280,7 +280,7 @@ export function syncMacAgentCredentials(credentials: SavedMacAgentCredentials): 
 export function selectMacTargetKey(selectedKey: MacTargetKey | null): Promise<void> {
   return enqueueMutation(async () => {
     const base = await loadMacAgentRecord();
-    if (!base) return;
+    if (!base) throw new Error("Mac agent storage is unavailable.");
     const result = selectMacTargetInRecord(base, selectedKey);
     if (!result.changed) return;
     await persistRecord(result.record);

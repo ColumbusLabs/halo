@@ -366,7 +366,7 @@ describe("haloMacControl.halo", () => {
         }),
       ).toBeNull();
 
-      // Single environment on LAN (no conflicting Tailscale host) + 1 unbound manual is allowed.
+      // A sole LAN connection does not prove which Mac owns the manual pairing.
       expect(
         resolveMacAgentCredentialsForEnvironment({
           entries: [MACBOOK_MANUAL],
@@ -374,7 +374,7 @@ describe("haloMacControl.halo", () => {
           environmentUrls: ["http://192.168.1.5:3773"],
           knownEnvironmentCount: 1,
         }),
-      ).toEqual(MACBOOK_MANUAL);
+      ).toBeNull();
     });
   });
 
@@ -551,21 +551,26 @@ describe("haloMacControl.halo", () => {
       expect(
         macTargetReconnectEnvironmentIds({
           targetEnvironmentId: STUDIO_ENV,
-          knownEnvironmentIds: [MACBOOK_ENV, STUDIO_ENV],
         }),
       ).toEqual([STUDIO_ENV]);
-      expect(
-        macTargetReconnectEnvironmentIds({
-          targetEnvironmentId: null,
-          knownEnvironmentIds: [MACBOOK_ENV, STUDIO_ENV],
-        }),
-      ).toEqual([]);
-      expect(
-        macTargetReconnectEnvironmentIds({
-          targetEnvironmentId: null,
-          knownEnvironmentIds: [MACBOOK_ENV],
-        }),
-      ).toEqual([MACBOOK_ENV]);
+      expect(macTargetReconnectEnvironmentIds({ targetEnvironmentId: null })).toEqual([]);
     });
+  });
+  it("edits a URL in place without stealing another pairing or losing the bound environment", () => {
+    const record = { ...emptyRecord(), entries: [MACBOOK_MANUAL, STUDIO_AUTO] };
+    for (const entry of record.entries) {
+      const replaceKey = macCredentialKey(entry);
+      const next = { ...MACBOOK_MANUAL, baseUrl: "https://new.tail1234.ts.net/_halo-mac" };
+      const updated = upsertManualMacAgentEntry(record, next, "hash", { replaceKey });
+      expect(updated.record.entries).toHaveLength(2);
+      expect(updated.entry.environmentId).toBe(entry.environmentId);
+      expect(updated.record.entries.some((item) => item.baseUrl === entry.baseUrl)).toBe(false);
+      expect(updated.record.selectedKey).toBe(macCredentialKey(updated.entry));
+    }
+    expect(() =>
+      upsertManualMacAgentEntry(record, MACBOOK_MANUAL, "hash", {
+        replaceKey: macCredentialKey(STUDIO_AUTO),
+      }),
+    ).toThrow();
   });
 });

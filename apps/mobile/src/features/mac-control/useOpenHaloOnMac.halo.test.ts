@@ -172,14 +172,14 @@ describe("shouldOfferOpenHaloOnMac", () => {
     ).toBe(false);
   });
 
-  it("offers the button for a sole manual pairing with no environmentId bound when unambiguous", () => {
+  it("does not guess a named environment for a sole manual pairing", () => {
     expect(
       shouldOfferOpenHaloOnMac({
         credentialsState: readyState(MANUAL_CREDENTIALS),
         environmentId: OTHER_ENV_ID,
         phase: "error",
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       shouldOfferOpenHaloOnMac({
         credentialsState: readyState(MANUAL_CREDENTIALS),

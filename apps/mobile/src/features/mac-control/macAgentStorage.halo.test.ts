@@ -79,6 +79,19 @@ describe("macAgentStorage.halo", () => {
     appAtomRegistry.set(macAgentCredentialsAtom, { status: "loading" });
   });
 
+  it("keeps the previous selection on a failed Keychain write and allows retry", async () => {
+    await selectMacTargetKey("env:macbook");
+    const gate = Promise.withResolvers<void>();
+    mocks.setGate = gate.promise;
+    const failed = expect(selectMacTargetKey("env:studio")).rejects.toThrow("locked");
+    gate.reject(new Error("locked"));
+    await failed;
+    expect((await loadMacAgentRecord())?.selectedKey).toBe("env:macbook");
+    mocks.setGate = null;
+    await selectMacTargetKey("env:studio");
+    expect((await loadMacAgentRecord())?.selectedKey).toBe("env:studio");
+  });
+
   it("migrates a legacy single-credential Keychain record in place preserving install marker, dismissal hashes, and manual MacBook", async () => {
     const macbookToken = "macbook-manual-token-0123456789abcdef";
     const dismissedHash = await hashMacAgentToken("old-dismissed-token-0123456789");

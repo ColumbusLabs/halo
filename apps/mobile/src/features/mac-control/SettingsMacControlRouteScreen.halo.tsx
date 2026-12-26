@@ -17,7 +17,6 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { cn } from "../../lib/cn";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
@@ -142,6 +141,7 @@ function MacPairingSection(props: {
   readonly suggestedTailscaleUrl: string | null;
   readonly savePairing: (
     next: SavedMacAgentCredentials,
+    edit: boolean,
   ) => Promise<{ readonly ok: boolean; readonly error?: string }>;
   readonly forgetPairing: () => Promise<void>;
 }) {
@@ -199,7 +199,7 @@ function MacPairingSection(props: {
     }
     setPairingBusy(true);
     setPairingError(null);
-    const result = await props.savePairing(parsed);
+    const result = await props.savePairing(parsed, pairingMode === "edit");
     if (!mountedRef.current) return;
     setPairingBusy(false);
     if (result.ok) {
@@ -394,7 +394,9 @@ export function SettingsMacControlRouteScreen() {
           : gt`Not paired`;
 
   const controlsDisabled =
-    mac.status === null || (mac.source !== "tailscale-agent" && mac.source !== "halo-server");
+    mac.changingTarget ||
+    mac.status === null ||
+    (mac.source !== "tailscale-agent" && mac.source !== "halo-server");
 
   const activeTargetKey = mac.selectedTarget?.key ?? "empty";
 
@@ -421,35 +423,31 @@ export function SettingsMacControlRouteScreen() {
       >
         {/* Mac selector when multiple Macs are paired or connected */}
         {mac.targets.length > 1 && mac.selectedTarget ? (
-          mac.targets.length <= 3 ? (
-            <SegmentedControl
-              options={mac.targets.map((target) => ({
-                value: target.key,
-                label: target.label,
-                accessibilityLabel: target.label,
-              }))}
-              selected={mac.selectedTarget.key}
-              onSelect={mac.selectTarget}
-              role="tab"
+          <SettingsSection>
+            <SettingsSelectRow
+              label={gt`Mac`}
+              value={mac.selectedTarget.label}
+              actions={
+                mac.changingTarget
+                  ? []
+                  : mac.targets.map((target) => ({
+                      id: target.key,
+                      title: target.label,
+                      state:
+                        target.key === mac.selectedTarget?.key ? ("on" as const) : ("off" as const),
+                    }))
+              }
+              onSelect={(id) => {
+                const match = mac.targets.find((target) => target.key === id);
+                if (match) mac.selectTarget(match.key);
+              }}
             />
-          ) : (
-            <SettingsSection>
-              <SettingsSelectRow
-                label={gt`Mac`}
-                value={mac.selectedTarget.label}
-                actions={mac.targets.map((target) => ({
-                  id: target.key,
-                  title: target.label,
-                  state:
-                    target.key === mac.selectedTarget?.key ? ("on" as const) : ("off" as const),
-                }))}
-                onSelect={(id) => {
-                  const match = mac.targets.find((target) => target.key === id);
-                  if (match) mac.selectTarget(match.key);
-                }}
-              />
-            </SettingsSection>
-          )
+          </SettingsSection>
+        ) : null}
+        {mac.storageError ? (
+          <Text textRole="footnote" className="text-danger-foreground">
+            {mac.storageError}
+          </Text>
         ) : null}
 
         {/* Host connection card */}

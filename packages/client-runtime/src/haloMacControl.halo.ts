@@ -222,7 +222,7 @@ export function upsertManualMacAgentEntry(
   record: StoredMacAgentRecord,
   incoming: SavedMacAgentCredentials,
   tokenHash: string,
-  options?: { readonly select?: boolean },
+  options?: { readonly select?: boolean; readonly replaceKey?: MacTargetKey },
 ): {
   readonly record: StoredMacAgentRecord;
   readonly entry: SavedMacAgentCredentials;
@@ -236,22 +236,26 @@ export function upsertManualMacAgentEntry(
   const dismissedTokenHashes = record.dismissedTokenHashes.filter((hash) => hash !== tokenHash);
   const dismissedChanged = dismissedTokenHashes.length !== record.dismissedTokenHashes.length;
 
+  const editIndex = options?.replaceKey
+    ? record.entries.findIndex((entry) => macCredentialKey(entry) === options.replaceKey)
+    : -1;
+  const urlMatchIndex = record.entries.findIndex((entry) => entry.baseUrl === normalized.baseUrl);
+  if (
+    options?.replaceKey &&
+    (editIndex < 0 || (urlMatchIndex >= 0 && urlMatchIndex !== editIndex))
+  ) {
+    throw new Error("Mac pairing has changed or the URL is already paired.");
+  }
   const envMatchIndex = normalized.environmentId
     ? record.entries.findIndex((entry) => entry.environmentId === normalized.environmentId)
     : -1;
-  const urlMatchIndex = record.entries.findIndex((entry) => entry.baseUrl === normalized.baseUrl);
-  const primaryIndex = envMatchIndex !== -1 ? envMatchIndex : urlMatchIndex;
-  const primary = primaryIndex !== -1 ? record.entries[primaryIndex]! : undefined;
-  const secondaryIndex =
-    envMatchIndex !== -1 && urlMatchIndex !== -1 && envMatchIndex !== urlMatchIndex
-      ? urlMatchIndex
-      : -1;
-  const secondary = secondaryIndex !== -1 ? record.entries[secondaryIndex]! : undefined;
-
+  const primaryIndex =
+    editIndex >= 0 ? editIndex : envMatchIndex >= 0 ? envMatchIndex : urlMatchIndex;
+  const primary = record.entries[primaryIndex];
+  const secondaryIndex = urlMatchIndex !== primaryIndex ? urlMatchIndex : -1;
+  const secondary = record.entries[secondaryIndex];
   const preservedEnvId =
-    normalized.environmentId ??
-    (primary && primary.baseUrl === normalized.baseUrl ? primary.environmentId : undefined) ??
-    (secondary && secondary.baseUrl === normalized.baseUrl ? secondary.environmentId : undefined);
+    primary?.environmentId ?? normalized.environmentId ?? secondary?.environmentId;
   const preservedLabel = normalized.label ?? primary?.label ?? secondary?.label;
   const nextEntry: SavedMacAgentCredentials = {
     baseUrl: normalized.baseUrl,
@@ -677,18 +681,6 @@ export function resolveMacAgentCredentialsForEnvironment(input: {
       }
     }
 
-    // Never guess an unbound credential when multiple credentials or multiple environments exist,
-    // or when the environment's Tailscale hostname contradicts the credential's Tailscale hostname.
-    if (entries.length === 1) {
-      const sole = entries[0]!;
-      if (sole.environmentId !== undefined) return null;
-      if (knownEnvironmentCount !== undefined && knownEnvironmentCount > 1) return null;
-      const soleHost = extractTailscaleHostname(sole.baseUrl);
-      if (soleHost && envTailscaleHosts.size > 0 && !envTailscaleHosts.has(soleHost)) {
-        return null;
-      }
-      return sole;
-    }
     return null;
   }
 
@@ -892,13 +884,6 @@ export async function runMacTargetAppAction(input: {
 
 export function macTargetReconnectEnvironmentIds(input: {
   readonly targetEnvironmentId: EnvironmentId | null;
-  readonly knownEnvironmentIds: readonly EnvironmentId[];
 }): readonly EnvironmentId[] {
-  if (input.targetEnvironmentId) {
-    return [input.targetEnvironmentId];
-  }
-  if (input.knownEnvironmentIds.length === 1) {
-    return [input.knownEnvironmentIds[0]!];
-  }
-  return [];
+  return input.targetEnvironmentId ? [input.targetEnvironmentId] : [];
 }
