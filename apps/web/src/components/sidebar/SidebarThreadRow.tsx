@@ -1925,6 +1925,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       variantAction === "unsnooze"
         ? props.snoozeSupported
         : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
+    const heading = (
+      <>
+        {draftIndicator}
+        {title}
+        {outline ? (
+          // The title keeps most of the line: a long machine name truncates first.
+          <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">{titleLineItems}</span>
+        ) : multiline ? (
+          titleLineItems
+        ) : null}
+        {pinIndicator}
+        {hostPressureIcon}
+        {multiline || !shows("terminals") ? null : terminalStatusIcon}
+        {multiline || !shows("issues") ? null : issueBadge}
+      </>
+    );
     return (
       <li
         data-thread-item={threadKey}
@@ -2025,26 +2041,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
-            {draftIndicator}
             {priority ? (
               <HaloPriorityTitle layout={priority} machine={props.environmentMachine}>
-                {title}
+                {heading}
               </HaloPriorityTitle>
             ) : (
-              title
+              heading
             )}
-            {outline ? (
-              // The title keeps most of the line: a long machine name truncates first.
-              <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
-                {titleLineItems}
-              </span>
-            ) : multiline ? (
-              titleLineItems
-            ) : null}
-            {pinIndicator}
-            {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>

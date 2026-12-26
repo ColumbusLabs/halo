@@ -19,7 +19,7 @@ export function haloPriorityLayout(props: {
     projectName,
     environmentLabel: props.environmentLabel,
     accessibleContext: [props.environmentLabel, projectName].filter(Boolean).join(", "),
-    surface: cn("flex items-center gap-1.5 px-2.5", hasContext ? "h-12 pt-5" : "h-8"),
+    surface: cn("flex items-center gap-1.5 px-2.5", hasContext ? "h-12 pt-6" : "h-8"),
     offscreen: hasContext
       ? "[contain-intrinsic-size:auto_--spacing(12)]"
       : "[contain-intrinsic-size:auto_--spacing(8)]",
@@ -54,10 +54,10 @@ export function HaloPriorityTitle(props: {
 
   return (
     <>
-      <span className="absolute inset-x-2.5 top-1.5 flex h-5 min-w-0 items-center leading-5">
+      <span className="absolute inset-x-2.5 top-1 flex h-5 min-w-0 items-center gap-1.5 leading-5">
         {props.children}
       </span>
-      <span className="flex min-w-0 basis-0 grow-[100] items-center gap-2 overflow-hidden text-xs text-sidebar-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-xs text-sidebar-muted-foreground">
         {environmentLabel ? (
           <span className={cn("flex min-w-0 items-center gap-1", projectName && "max-w-[45%]")}>
             <EnvironmentMachineIcon aria-hidden kind={props.machine} className="size-3 shrink-0" />
