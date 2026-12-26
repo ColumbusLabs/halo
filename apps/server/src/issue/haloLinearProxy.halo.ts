@@ -113,10 +113,17 @@ function isCacheableGraphqlResponse(status: number, text: string): boolean {
 
 interface ProxyCacheState {
   readonly readCache: Map<string, CachedReadEntry>;
-  readonly inFlightReads: Map<string, Deferred.Deferred<Option.Option<UpstreamResponse>>>;
-  readonly inFlightTokens: Map<string, Deferred.Deferred<string | null>>;
+  readonly inFlightReads: Map<
+    string,
+    Deferred.Deferred<SingleflightOutcome<Option.Option<UpstreamResponse>>>
+  >;
+  readonly inFlightTokens: Map<string, Deferred.Deferred<SingleflightOutcome<string | null>>>;
   readonly mutationGenerations: Map<string, number>;
 }
+
+type SingleflightOutcome<A> =
+  | { readonly _tag: "done"; readonly value: A }
+  | { readonly _tag: "aborted" };
 
 function makeProxyCacheState(): ProxyCacheState {
   return {
@@ -257,27 +264,38 @@ const resolveStoredLinearTokenCoalesced = Effect.fn(
   accountId: IssueTrackerAccountId | null | undefined,
 ) {
   const key = accountId ?? "";
-  const existing = cacheState.inFlightTokens.get(key);
-  if (existing !== undefined) {
-    return yield* Deferred.await(existing);
+  while (true) {
+    const existing = cacheState.inFlightTokens.get(key);
+    if (existing !== undefined) {
+      const outcome = yield* Deferred.await(existing);
+      if (outcome._tag === "done") return outcome.value;
+      continue;
+    }
+    const deferred = yield* Deferred.make<SingleflightOutcome<string | null>>();
+    cacheState.inFlightTokens.set(key, deferred);
+    return yield* resolveStoredLinearToken(bindings, accountId).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
+          reason: cause._tag,
+        }).pipe(Effect.as(null)),
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (cacheState.inFlightTokens.get(key) === deferred) {
+            cacheState.inFlightTokens.delete(key);
+          }
+          Deferred.doneUnsafe(
+            deferred,
+            Exit.succeed(
+              Exit.isSuccess(exit)
+                ? { _tag: "done" as const, value: exit.value }
+                : { _tag: "aborted" as const },
+            ),
+          );
+        }),
+      ),
+    );
   }
-  const deferred = yield* Deferred.make<string | null>();
-  cacheState.inFlightTokens.set(key, deferred);
-  return yield* resolveStoredLinearToken(bindings, accountId).pipe(
-    Effect.catch((cause) =>
-      Effect.logWarning("Failed to read stored Linear credential for Halo proxy", {
-        reason: cause._tag,
-      }).pipe(Effect.as(null)),
-    ),
-    Effect.onExit((exit) =>
-      Effect.sync(() => {
-        if (cacheState.inFlightTokens.get(key) === deferred) {
-          cacheState.inFlightTokens.delete(key);
-        }
-        Deferred.doneUnsafe(deferred, Exit.isSuccess(exit) ? exit : Exit.succeed(null));
-      }),
-    ),
-  );
 });
 
 const jsonResponse = (body: unknown, status: number) =>
@@ -407,31 +425,39 @@ const makeGraphqlRoute = (
             );
           };
 
-          let upstreamResult: Option.Option<UpstreamResponse>;
+          let upstreamResult: Option.Option<UpstreamResponse> = Option.none();
           if (mutation) {
             invalidateTokenCache(cacheState, tokenFp);
             upstreamResult = yield* executeUpstream();
             invalidateTokenCache(cacheState, tokenFp);
           } else {
             const cacheKey = `${tokenFp}\0${apiUrl}\0${query.trim()}\0${operationName ?? ""}\0${canonicalizeJson(variables ?? null)}`;
-            const now = yield* Clock.currentTimeMillis;
-            const cached = bypassCache ? null : getCachedRead(cacheState, cacheKey, now);
-            if (cached !== null) {
-              return HttpServerResponse.text(cached, {
-                status: 200,
-                contentType: "application/json",
-                headers: NO_STORE_HEADERS,
-              });
-            }
+            while (true) {
+              const now = yield* Clock.currentTimeMillis;
+              const cached = bypassCache ? null : getCachedRead(cacheState, cacheKey, now);
+              if (cached !== null) {
+                return HttpServerResponse.text(cached, {
+                  status: 200,
+                  contentType: "application/json",
+                  headers: NO_STORE_HEADERS,
+                });
+              }
 
-            const existingInFlight = bypassCache
-              ? undefined
-              : cacheState.inFlightReads.get(cacheKey);
-            if (existingInFlight !== undefined) {
-              upstreamResult = yield* Deferred.await(existingInFlight);
-            } else {
+              const existingInFlight = bypassCache
+                ? undefined
+                : cacheState.inFlightReads.get(cacheKey);
+              if (existingInFlight !== undefined) {
+                const awaited = yield* Deferred.await(existingInFlight);
+                if (awaited._tag === "done") {
+                  upstreamResult = awaited.value;
+                  break;
+                }
+                continue;
+              }
+
               const startedGeneration = cacheState.mutationGenerations.get(tokenFp) ?? 0;
-              const deferred = yield* Deferred.make<Option.Option<UpstreamResponse>>();
+              const deferred =
+                yield* Deferred.make<SingleflightOutcome<Option.Option<UpstreamResponse>>>();
               if (!bypassCache) {
                 cacheState.inFlightReads.set(cacheKey, deferred);
               }
@@ -442,9 +468,11 @@ const makeGraphqlRoute = (
                     if (cacheState.inFlightReads.get(cacheKey) === deferred) {
                       cacheState.inFlightReads.delete(cacheKey);
                     }
-                    const outcome = Exit.isSuccess(exit)
-                      ? exit.value
-                      : Option.none<UpstreamResponse>();
+                    if (!Exit.isSuccess(exit)) {
+                      Deferred.doneUnsafe(deferred, Exit.succeed({ _tag: "aborted" as const }));
+                      return;
+                    }
+                    const outcome = exit.value;
                     if (
                       Option.isSome(outcome) &&
                       (cacheState.mutationGenerations.get(tokenFp) ?? 0) === startedGeneration &&
@@ -459,10 +487,14 @@ const makeGraphqlRoute = (
                         expiresAt: completedAt + ttlMs,
                       });
                     }
-                    Deferred.doneUnsafe(deferred, Exit.succeed(outcome));
+                    Deferred.doneUnsafe(
+                      deferred,
+                      Exit.succeed({ _tag: "done" as const, value: outcome }),
+                    );
                   }),
                 ),
               );
+              break;
             }
           }
 

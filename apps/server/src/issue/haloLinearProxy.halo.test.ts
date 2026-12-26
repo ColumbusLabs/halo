@@ -787,6 +787,46 @@ it.layer(layerBase)("Halo Linear HTTP proxy", (it) => {
         yield* invoke({ query: "query HaloIssues { issues { nodes { id } } }" }, mockClient);
         yield* invoke({ query: "query HaloIssues { issues { nodes { id } } }" }, mockClient);
         expect(upstreamCalls).toBe(7);
+
+        // 7. Interrupting a leader read does not cause a coalesced follower to fail with 502.
+        nextPayload = {
+          status: 200,
+          body: { data: { issue: { id: "iss-retry" } } },
+        };
+        const interruptGate = yield* Deferred.make<void>();
+        const interruptStarted = yield* Deferred.make<void>();
+        let interruptCalls = 0;
+        const retryClient = HttpClient.make((req) =>
+          Effect.gen(function* () {
+            interruptCalls += 1;
+            if (interruptCalls === 1) {
+              yield* Deferred.succeed(interruptStarted, undefined);
+              yield* Deferred.await(interruptGate);
+            }
+            return HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify(nextPayload.body), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+          }),
+        );
+        const abortQuery = {
+          query: "query HaloIssue($id:String!) { issue(id:$id) { id } }",
+          variables: { id: "iss-retry" },
+        };
+        const leaderFiber = yield* Effect.forkChild(invoke(abortQuery, retryClient));
+        yield* Deferred.await(interruptStarted);
+        const followerFiber = yield* Effect.forkChild(invoke(abortQuery, retryClient));
+        yield* Effect.yieldNow;
+        yield* Fiber.interrupt(leaderFiber);
+        const followerRes = yield* Fiber.join(followerFiber);
+        expect(followerRes.status).toBe(200);
+        expect(yield* Effect.promise(() => followerRes.json())).toEqual({
+          data: { issue: { id: "iss-retry" } },
+        });
+        expect(interruptCalls).toBe(2);
       }),
   );
 });

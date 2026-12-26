@@ -258,6 +258,7 @@ function LinearList({ api, onDisconnect }: { api: LinearClient; onDisconnect: ()
     const targetPages = loadedKey === filterKey ? loadedPages.current : 1;
     if (
       mode === "auto" &&
+      filters.sort === "updatedAt" &&
       targetPages > 1 &&
       loadedKey === filterKey &&
       firstPageMatchesExisting(page.nodes, items)
