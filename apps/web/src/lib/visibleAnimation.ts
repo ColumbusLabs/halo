@@ -1,4 +1,4 @@
-import { isDocumentVisible, subscribeDocumentVisibility } from "./windowVisibility.halo";
+import { isWindowInView, subscribeWindowInView } from "./documentActivity";
 
 interface ObservedAnimation {
   element: HTMLElement | SVGElement;
@@ -19,19 +19,20 @@ function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver |
 
   const view =
     doc.defaultView ?? (typeof window !== "undefined" && doc === window.document ? window : null);
+  if (view === null) return null;
   const IntersectionObserverCtor =
-    view?.IntersectionObserver ??
+    view.IntersectionObserver ??
     (typeof IntersectionObserver !== "undefined" ? IntersectionObserver : undefined);
   if (typeof IntersectionObserverCtor === "undefined") return null;
 
   const animations = new Map<Element, ObservedAnimation>();
   const reducedMotion =
-    typeof view?.matchMedia === "function"
+    typeof view.matchMedia === "function"
       ? view.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
   const updateAnimation = (animation: ObservedAnimation) => {
-    const running = animation.intersecting && isDocumentVisible(doc) && !reducedMotion?.matches;
+    const running = animation.intersecting && isWindowInView(view) && !reducedMotion?.matches;
     animation.element.style.setProperty(
       "--visible-animation-state",
       running ? "running" : "paused",
@@ -57,7 +58,7 @@ function getOrCreateDocumentObserver(doc: Document): DocumentAnimationObserver |
   });
 
   reducedMotion?.addEventListener("change", updateAnimations);
-  const unsubscribeVisibility = subscribeDocumentVisibility(doc, updateAnimations);
+  const unsubscribeVisibility = subscribeWindowInView(updateAnimations, view);
 
   const state: DocumentAnimationObserver = {
     animations,

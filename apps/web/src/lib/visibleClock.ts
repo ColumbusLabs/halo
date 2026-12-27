@@ -1,6 +1,6 @@
 import type { ClockStore } from "@t3tools/client-runtime/clock";
 
-import { isDocumentVisible, subscribeDocumentVisibility } from "./windowVisibility.halo";
+import { isWindowInView, subscribeWindowInView } from "./documentActivity";
 
 const cache = new WeakMap<ClockStore<unknown>, WeakMap<Window, ClockStore<unknown>>>();
 
@@ -21,7 +21,7 @@ export function visibleClock<A>(clock: ClockStore<A>, view: Window): ClockStore<
   const store: ClockStore<A> = {
     getSnapshot: clock.getSnapshot,
     subscribe: (listener) => {
-      const visible = () => isDocumentVisible(view.document);
+      const visible = () => isWindowInView(view);
       let stop = visible() ? clock.subscribe(listener) : undefined;
       const sync = () => {
         if (visible() && stop === undefined) {
@@ -32,9 +32,9 @@ export function visibleClock<A>(clock: ClockStore<A>, view: Window): ClockStore<
           stop = undefined;
         }
       };
-      const unsubscribeVisibility = subscribeDocumentVisibility(view.document, sync);
+      const unsubscribe = subscribeWindowInView(sync, view);
       return () => {
-        unsubscribeVisibility();
+        unsubscribe();
         stop?.();
       };
     },

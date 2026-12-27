@@ -110,7 +110,7 @@ import {
 } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { msg, plural, part, type Msg } from "gt-react-native";
-import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
+import { runStopReasonLabel, systemNoticeLabel } from "@t3tools/client-runtime/contract-labels";
 import { m } from "../i18n/haloMessages.halo";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -877,7 +877,7 @@ function itemSummary(
   resolve: MessageResolver,
 ): string {
   if (item.type === "notification") return formatNotificationSummary(item, resolve);
-  if (item.type === "system_notice") return item.message;
+  if (item.type === "system_notice") return systemNoticeLabel(item.message, resolve);
   if (item.type === "compaction") return contextCompactionLabel(item, resolve);
   const title =
     (item.type === "dynamic_tool"
@@ -1000,7 +1000,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: MessageResolver): s
     case "run_interrupt_result":
       return item.message ? runStopReasonLabel(item.message, resolve) : null;
     case "system_notice":
-      return item.message || null;
+      return systemNoticeLabel(item.message, resolve) || null;
     case "error":
       return item.failure.message;
     case "compaction":
@@ -1115,7 +1115,9 @@ function toWorkLogEntry(
 export function formatItemFullDetail(
   row: OrchestrationV2ProjectedTurnItem,
   item: OrchestrationV2TurnItem,
+  resolve: MessageResolver = m,
 ): string {
+  if (item.type === "system_notice") return systemNoticeLabel(item.message, resolve);
   return JSON.stringify(
     {
       visibility: row.visibility,
@@ -1144,7 +1146,7 @@ export function formatItemCopyText(
       ? collectToolFilePaths(item).join("\n") || null
       : item.type === "notification"
         ? item.detail?.trim() || null
-        : formatItemFullDetail(row, item);
+        : formatItemFullDetail(row, item, resolve);
   return [summary, detail, fullDetail]
     .filter(
       (value, index, values): value is string => Boolean(value) && values.indexOf(value) === index,
@@ -1319,7 +1321,7 @@ function toFeedActivity(
         ? readPaths.join("\n") || null
         : item.type === "notification"
           ? item.detail?.trim() || null
-          : formatItemFullDetail(row, item),
+          : formatItemFullDetail(row, item, resolve),
   );
   const getCopyText = memoizeValue(() =>
     item.type === "proposed_plan"
@@ -1581,8 +1583,12 @@ export function messageFoldRunId(
   feed: ReadonlyArray<ThreadFeedEntry>,
   entryId: string,
   presented: ReadonlyArray<{ readonly type: string; readonly runId?: RunId | null }>,
-  // Matches upstream's signature; Halo's folds keep subagent wakes in their own run.
+  // Match upstream's signature; Halo's folds keep subagent wakes in their own run.
   _latestRun: ThreadFeedLatestRun | null = null,
+  _display?: Pick<
+    ThreadFeedDisplay,
+    "toolCallVisibility" | "foldBackgroundUpdates" | "hasSubagents"
+  >,
 ): RunId | null {
   let runlessKey: RunId | null = null;
   const lastSteerIdByRunId = new Map<RunId, string>();
@@ -1637,6 +1643,7 @@ function feedEntryToTurnFoldReplyEntries(entry: ThreadFeedEntry): TurnFoldReplyE
         kind: "assistant",
         id: entry.id,
         text: entry.message.text,
+        hasAttachments: entry.message.attachments.length > 0,
         phase: assistantItem?.phase,
         delivery: assistantItem?.delivery,
       },
@@ -2392,6 +2399,8 @@ export interface ThreadFeedDisplay {
     | ReadonlyArray<{ readonly id: ThreadId; readonly environmentId: EnvironmentId }>
     | undefined;
   readonly toolCallVisibility: ToolCallVisibility;
+  /** Upstream's Labs toggle folds replaced replies. Halo keeps every reply, so it stays unread. */
+  readonly foldBackgroundUpdates?: boolean;
   readonly revealedMessageId: MessageId | null;
   /** The running step of a run's todo list, which the feed itself drops. */
   readonly activePlanStep?: ThreadFeedPlanStep | null;

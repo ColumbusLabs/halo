@@ -224,15 +224,16 @@ describe("Halo streaming minimap refresh", () => {
 
     const scrollNode = listRef.current!.getScrollableNode()!;
 
-    // Steady streaming at the bottom must skip per-frame getBoundingClientRect reads on the scroll viewport.
+    // Steady streaming at the bottom must skip per-frame getBoundingClientRect reads on the scroll
+    // viewport. Only the initial bottom pin, which can land during the first chunk, may read it once.
     const rectSpy = vi.spyOn(scrollNode, "getBoundingClientRect");
-    await screen.rerender(
-      <MessagesTimeline
-        {...baseTimelineProps(makeTurnEntries(`${initialTail} appended chunk one`))}
-      />,
-    );
-    await vi.waitFor(() => expect(container.textContent).toContain("appended chunk one"));
-    expect(rectSpy).not.toHaveBeenCalled();
+    let tail = initialTail;
+    for (const text of ["chunk one", "chunk two", "chunk three", "chunk four"]) {
+      tail += `\n\nNew ${text}`;
+      await screen.rerender(<MessagesTimeline {...baseTimelineProps(makeTurnEntries(tail))} />);
+      await vi.waitFor(() => expect(container.textContent).toContain(text));
+    }
+    expect(rectSpy.mock.calls.length).toBeLessThanOrEqual(1);
     rectSpy.mockRestore();
 
     // Scroll up to the first turn while still streaming: minimap moves to turn 1 and enables Next turn.

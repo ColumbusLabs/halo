@@ -663,6 +663,28 @@ it("stays quiet for finished turns but still alerts approvals when only notifyin
   expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
 });
 
+it("asks for input when a run ended on blocked tool calls, also through the browser fallback", async () => {
+  await using app = setup();
+  state.onlyWhenNeeded = true;
+  state.reply = "I could not run the command.";
+  app.installDesktopBridges({
+    platform: "darwin",
+    showMacNotification: vi.fn().mockResolvedValue(false),
+  });
+  app.start();
+  const blocked = toV2ThreadShell({
+    ...thread,
+    latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+  });
+  state.shells.set("one", {
+    status: "live",
+    snapshot: Option.some({ threads: [{ ...blocked, latestRunPermissionDenied: true }] }),
+  });
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  expect(TestNotification.sent[0]!.title).toBe("Test thread");
+  expect(TestNotification.sent[0]!.options.body).toBe("Input needed");
+});
+
 it("gives a macOS replacement banner its own tag, so closing the previous one keeps it", async () => {
   await using app = setup();
   using _bridge = stubGlobal("desktopBridge", {

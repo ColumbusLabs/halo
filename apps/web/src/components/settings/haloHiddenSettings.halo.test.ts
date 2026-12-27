@@ -16,6 +16,7 @@ describe("haloHiddenSettings", () => {
       "thread-groups",
       "thread-group-tint",
       "mobile-app",
+      "fold-background-updates",
     ]) {
       expect(isHaloHiddenSettingId(id, { hasCloudConfig: true })).toBe(true);
       expect(isHaloSettingVisible(id, { hasCloudConfig: true })).toBe(false);
@@ -49,7 +50,9 @@ describe("haloHiddenSettings", () => {
     expect(ids.has("thread-groups")).toBe(false);
     expect(ids.has("thread-group-tint")).toBe(false);
     expect(ids.has("mobile-app")).toBe(false);
+    expect(ids.has("fold-background-updates")).toBe(false);
     expect(ids.has("guest-links")).toBe(false);
+    expect(ids.has("shared-threads")).toBe(false);
     expect(ids.has("connect-device-approval")).toBe(false);
     expect(ids.has("model-presets")).toBe(true);
 
