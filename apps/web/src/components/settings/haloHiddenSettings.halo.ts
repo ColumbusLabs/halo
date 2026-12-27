@@ -10,11 +10,16 @@ const HALO_SIDEBAR_HIDDEN_SETTING_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Official T3 Code rows that do not apply to Halo builds. */
-const HALO_ALWAYS_HIDDEN_SETTING_IDS: ReadonlySet<string> = new Set(["mobile-app"]);
+const HALO_ALWAYS_HIDDEN_SETTING_IDS: ReadonlySet<string> = new Set([
+  "mobile-app",
+  // Halo keeps every reply on screen (haloTurnFolds.halo.ts), so there is nothing to fold.
+  "fold-background-updates",
+]);
 
 /** T3 Connect rows hidden whenever Connect/relay is not configured. */
 const HALO_CLOUD_ONLY_SETTING_IDS: ReadonlySet<string> = new Set([
   "guest-links",
+  "shared-threads",
   "connect-device-approval",
 ]);
 
