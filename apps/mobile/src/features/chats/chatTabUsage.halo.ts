@@ -25,6 +25,7 @@ import {
   visibleHttpQuotaAccounts,
   visiblePoolWindows,
 } from "../usage/usageLimitsPreferences";
+import type { LastOpenedChatModel } from "./lastOpenedChatModel.halo";
 
 const FIVE_HOUR_WINDOW_MINS = 300;
 const WEEKLY_WINDOW_MINS = 10_080;
@@ -74,6 +75,7 @@ export interface ChatTabUsageThread {
 export interface SelectChatTabHeaderUsageInput {
   readonly presentations: ReadonlyMap<EnvironmentId, ChatTabUsagePresentation>;
   readonly threads: ReadonlyArray<ChatTabUsageThread>;
+  readonly lastOpenedChatModel?: LastOpenedChatModel | null | undefined;
   readonly stickyModelSelection?: ModelSelection | null | undefined;
   readonly preferredEnvironmentId?: EnvironmentId | null | undefined;
   readonly providerOrder?: readonly string[] | undefined;
@@ -163,11 +165,16 @@ function latestThreadSelectionByEnvironment(
 
 /**
  * Resolves the single usage ring percentage and background refresh targets for the mobile Chats tab:
- * checks the active/recent model on the primary environment (then ordered environments with threads),
+ * starts with the last opened chat's model so leaving a chat keeps its provider, then checks the
+ * active/recent model on the primary environment (then ordered environments with threads),
  * and falls back across ordered subscription limit sections when no model-specific window is ready.
  */
 export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): ChatTabUsageResult {
-  const ordered = orderEnvironments(input.presentations, input.preferredEnvironmentId);
+  const lastOpened = input.lastOpenedChatModel;
+  const ordered = orderEnvironments(
+    input.presentations,
+    lastOpened?.environmentId ?? input.preferredEnvironmentId,
+  );
   const latestThreadSelections = latestThreadSelectionByEnvironment(input.threads);
   const refreshIds = new Set<EnvironmentId>();
 
@@ -182,6 +189,7 @@ export function selectChatTabHeaderUsage(input: SelectChatTabHeaderUsageInput): 
 
     const providerIds = new Set(providers.map((provider) => provider.instanceId));
     const candidates = [
+      lastOpened?.environmentId === env.environmentId ? lastOpened : null,
       input.stickyModelSelection ?? null,
       latestThreadSelections.get(env.environmentId) ?? null,
       serverConfig.settings?.haloModelPresets?.find((preset) => preset.isDefault)?.selection ??

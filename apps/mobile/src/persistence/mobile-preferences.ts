@@ -34,6 +34,10 @@ import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriorit
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import { sanitizeUsageLimitsPreferences } from "../features/usage/usageLimitsPreferences";
 import { sanitizeChatTabExpansionPreferences } from "../features/chats/chatTabExpansion";
+import {
+  sanitizeLastOpenedChatModel,
+  type LastOpenedChatModel,
+} from "../features/chats/lastOpenedChatModel.halo";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -234,6 +238,7 @@ export interface Preferences {
   readonly hiddenUsageLimitWindows?: readonly string[];
   readonly chatTabCollapsedSections?: readonly string[];
   readonly chatTabExpandedProjects?: readonly string[];
+  readonly lastOpenedChatModel?: LastOpenedChatModel;
 }
 
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
@@ -638,6 +643,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.hiddenUsageLimitWindows = usageLimitsPrefs.hiddenUsageLimitWindows;
   }
   Object.assign(preferences, sanitizeChatTabExpansionPreferences(parsed));
+  Object.assign(preferences, sanitizeLastOpenedChatModel(parsed));
   return preferences;
 }
 

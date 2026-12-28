@@ -55,6 +55,7 @@ import {
 } from "./ThreadGitControls";
 import { ThreadHeaderTitle } from "./ThreadHeaderTitle";
 import { ThreadHeaderUsageRing } from "./ThreadHeaderUsageRing";
+import { useRememberOpenedChatModel } from "../chats/useRememberOpenedChatModel.halo";
 import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
 import { haloThreadHeaderMenus } from "./threadHeader.halo";
 
@@ -101,6 +102,7 @@ export function ThreadHeader(props: {
     hiddenUsageLimitWindows && hiddenUsageLimitWindows.length > 0
       ? new Set(hiddenUsageLimitWindows)
       : undefined;
+  useRememberOpenedChatModel(environmentId, props.modelSelection);
   const effectiveProviders = props.providers ?? serverConfig?.providers;
   const effectiveUsageLimitSources = props.usageLimitSources ?? serverConfig?.usageLimitSources;
   const usage = selectModelHeaderUsageWindow(effectiveProviders, props.modelSelection, now, {

@@ -152,6 +152,49 @@ describe("selectChatTabHeaderUsage", () => {
     });
   });
 
+  it("keeps the last opened chat's provider and environment over the last picked model", () => {
+    const result = selectChatTabHeaderUsage({
+      presentations: new Map([
+        [envA, makePresentation({ providers: [codexProvider] })],
+        [envB, makePresentation({ providers: [codexProvider, claudeProvider] })],
+      ]),
+      threads: [
+        {
+          environmentId: envB,
+          modelSelection: { instanceId: codexId, model: "gpt-5.4" },
+          updatedAt: FRESH,
+          archivedAt: null,
+        },
+      ],
+      stickyModelSelection: { instanceId: codexId, model: "gpt-5.4" },
+      preferredEnvironmentId: envA,
+      lastOpenedChatModel: {
+        environmentId: envB,
+        instanceId: claudeId,
+        model: "claude-sonnet-4-6",
+      },
+      now: NOW,
+    });
+
+    expect(result.usage).toEqual({ percent: 60, windowLabel: "5-hour", driver: "claudeAgent" });
+  });
+
+  it("uses the last picked model once the last opened chat's provider is gone", () => {
+    const result = selectChatTabHeaderUsage({
+      presentations: new Map([[envA, makePresentation({ providers: [codexProvider] })]]),
+      threads: [],
+      stickyModelSelection: { instanceId: codexId, model: "gpt-5.4" },
+      lastOpenedChatModel: {
+        environmentId: envA,
+        instanceId: claudeId,
+        model: "claude-sonnet-4-6",
+      },
+      now: NOW,
+    });
+
+    expect(result.usage).toEqual({ percent: 75, windowLabel: "5-hour", driver: "codex" });
+  });
+
   it("falls back to most recent non-archived thread, then default Halo preset, then defaultModelSelection", () => {
     const presentations = new Map([
       [

@@ -31,6 +31,7 @@ export function HaloChatsUsageRing(props: { readonly onPress: () => void }) {
   const { usage, refreshEnvironmentIds } = selectChatTabHeaderUsage({
     presentations,
     threads,
+    lastOpenedChatModel: saved?.lastOpenedChatModel,
     stickyModelSelection,
     preferredEnvironmentId: saved?.lastThreadProject
       ? EnvironmentId.make(saved.lastThreadProject.environmentId)
