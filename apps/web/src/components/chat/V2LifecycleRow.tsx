@@ -62,7 +62,7 @@ import {
   MessageSquareIcon,
 } from "lucide-react";
 
-import { HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
+import { HaloSubagentStatusIcon } from "./HaloSubagentStatusIcon.halo";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -724,7 +724,15 @@ function SubagentTimelineLink(props: {
             ) : settled || liveStatus === "idle" ? (
               <CircleStopIcon aria-hidden className="size-3.5" />
             ) : (
-              <HaloWorkingStatusIcon className="size-3.5" label={statusLabel} />
+              <HaloSubagentStatusIcon
+                environmentId={props.parentRef.environmentId}
+                providerInstanceId={props.providerInstanceId}
+                driver={props.driver}
+                remote={remote}
+                threadId={threadId}
+                agent={agent}
+                label={statusLabel}
+              />
             )}
           </>
         )}

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import * as DateTime from "effect/DateTime";
 import { part, plural, useGT, useMessages } from "gt-react-native";
+import type { ComponentProps } from "react";
 import { Pressable } from "react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -10,10 +11,11 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { AppText as Text } from "../../components/ui/AppText";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import { useQuietThreadShellSelector } from "../../state/entities";
 import { environmentThreadDetails } from "../../state/threads";
+import { HaloSubagentStatusDot } from "./HaloSubagentStatusDot.halo";
 import { subagentCardElapsed } from "./subagent-card-presentation";
 import { SubagentProviderMark, useSubagentProvider } from "./SubagentRow";
-import { SubagentStatusDot } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { useVisibleElapsedClock } from "./use-visible-second-clock";
 import { subagentThreadTarget } from "@t3tools/client-runtime/state/thread-subagents";
@@ -26,6 +28,26 @@ import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 type SubagentItem = Extract<OrchestrationV2TurnItem, { type: "subagent" }>;
 function AgentMark({ environmentId, item }: { environmentId: EnvironmentId; item: SubagentItem }) {
   return <SubagentProviderMark provider={useSubagentProvider(environmentId, item)} size={16} />;
+}
+
+function AgentStatusDot(props: {
+  readonly environmentId: EnvironmentId;
+  readonly agent: SubagentItem & { readonly model: string | null };
+  readonly tone: ComponentProps<typeof HaloSubagentStatusDot>["tone"];
+}) {
+  const { agent } = props;
+  const childModel = useQuietThreadShellSelector(
+    agent.childThreadId === null ? null : scopeThreadRef(props.environmentId, agent.childThreadId),
+    (shell) => shell?.modelSelection.model ?? null,
+  );
+  return (
+    <HaloSubagentStatusDot
+      model={agent.model ?? childModel}
+      provider={useSubagentProvider(props.environmentId, agent)}
+      tone={props.tone}
+      placement="sheet"
+    />
+  );
 }
 
 function AgentElapsed({
@@ -76,6 +98,7 @@ export function ThreadSubagentGroup(props: {
       completedAt: live?.completedAt ?? item.completedAt,
       result: live?.result ?? item.result,
       progress: live?.progress ?? item.progress,
+      model: live?.executedModel ?? live?.model ?? null,
     };
   });
   const reach = useLinkedThreadReach(props.environmentId, agents);
@@ -144,7 +167,11 @@ export function ThreadSubagentGroup(props: {
             </Text>
             <AgentElapsed environmentId={props.environmentId} agent={agent} />
             <Text className="text-xs text-foreground-muted">{presentation.statusLabel}</Text>
-            <SubagentStatusDot tone={presentation.tone} placement="sheet" />
+            <AgentStatusDot
+              environmentId={props.environmentId}
+              agent={agent}
+              tone={presentation.tone}
+            />
           </WorkLogPressable>
         );
       })}

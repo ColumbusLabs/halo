@@ -27,6 +27,7 @@ import {
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HaloSubagentAccent } from "./HaloSubagentStatusIcon.halo";
 import { HaloWorkingStatusIcon } from "./HaloWorkingDots.halo";
 import { cn } from "~/lib/utils";
 import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
@@ -182,7 +183,13 @@ export function SubagentTooltipContent(props: {
                   : "text-muted-foreground",
           )}
         >
-          <StatusIcon aria-hidden className="size-3 shrink-0" />
+          <HaloSubagentAccent
+            model={modelSlug ?? props.model}
+            driver={driver}
+            providerAccentColor={props.provider?.accentColor}
+          >
+            <StatusIcon aria-hidden className="size-3 shrink-0" />
+          </HaloSubagentAccent>
           {props.status === "idle"
             ? gt({ context: "subagent status" })`idle`
             : props.status === "pending"

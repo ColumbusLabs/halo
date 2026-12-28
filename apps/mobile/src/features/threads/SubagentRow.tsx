@@ -23,7 +23,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
-import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
+import { HaloSubagentStatusDot } from "./HaloSubagentStatusDot.halo";
+import { SUBAGENT_TONE_TEXT_CLASS } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { haloCompactSubagentLabels } from "./subagentCompactMetadata.halo";
 
@@ -61,11 +62,17 @@ export function SubagentRow(props: {
     messages,
     props.workflowMember,
   );
+  const provider = useSubagentProvider(props.environmentId, props.subagent);
   const detail = presentation.detail;
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">
-        <SubagentStatusDot tone={presentation.tone} placement="sheet" />
+        <HaloSubagentStatusDot
+          model={props.subagent.model}
+          provider={provider}
+          tone={presentation.tone}
+          placement="sheet"
+        />
       </View>
       <View className="min-w-0 flex-1 gap-1">
         <View className="min-h-5 flex-row items-center gap-2">
