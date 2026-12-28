@@ -2313,6 +2313,7 @@ function ScheduledTaskEditorForm({
                 modelOptionsByInstance={modelOptionsByInstance}
                 isComposerOwned={false}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                settingLabel={gt`Model`}
                 onInstanceModelChange={(instanceId, model) => {
                   if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
                     return;

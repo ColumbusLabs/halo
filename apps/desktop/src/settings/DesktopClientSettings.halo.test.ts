@@ -23,11 +23,16 @@ it.effect("defaults desktop pop-outs to on and preserves a saved opt-out", () =>
     );
     assert.deepEqual(result, { ...DEFAULT_CLIENT_SETTINGS, threadPopoutWindowsEnabled: false });
 
-    for (const invalid of [
-      '{"settings":null}',
-      '{"settings":[]}',
-      '{"threadPopoutWindowsEnabled":null}',
-    ]) {
+    const unreadable = yield* decodeClientSettingsJson(
+      '{"threadPopoutWindowsEnabled":null,"fontSizeCode":19,"fontSizeInterface":17}',
+    );
+    assert.deepEqual(unreadable, {
+      ...DEFAULT_CLIENT_SETTINGS,
+      fontSizeInterface: 17,
+      threadPopoutWindowsEnabled: true,
+    });
+
+    for (const invalid of ['{"settings":null}', '{"settings":[]}']) {
       assert.isTrue(yield* Effect.isFailure(decodeClientSettingsJson(invalid)));
     }
   }),

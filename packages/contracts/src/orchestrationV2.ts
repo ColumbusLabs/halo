@@ -179,6 +179,13 @@ export const OrchestrationV2ThreadReference = Schema.Struct({
 });
 export type OrchestrationV2ThreadReference = typeof OrchestrationV2ThreadReference.Type;
 
+/** The thread in a linked environment that moved here and continues as this one. */
+export const OrchestrationV2MovedFrom = Schema.Struct({
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+});
+export type OrchestrationV2MovedFrom = typeof OrchestrationV2MovedFrom.Type;
+
 /**
  * The workflow run a thread is an agent step of, with the step's name. `environmentId` is where
  * the run lives, which is another environment for a step that runs through a link.
@@ -634,6 +641,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   launchedFrom: Schema.optional(OrchestrationV2ThreadReference),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
+  movedFrom: Schema.optional(OrchestrationV2MovedFrom),
   /** Local branches from a previous move. The original child threads stay on the source. */
   movedSubagentBranches: Schema.optional(Schema.Array(GitRefName)),
   lineage: OrchestrationV2AppThreadLineage,
@@ -2856,6 +2864,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   /** A scheduled task sent this thread's first prompt. Absent from older servers. */
   automationThread: Schema.optional(Schema.Boolean),
+  movedFrom: Schema.optional(OrchestrationV2MovedFrom),
   latestRunId: Schema.NullOr(RunId),
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2972,6 +2981,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   workflowRun: OrchestrationV2ThreadShell.fields.workflowRun,
   handoff: OrchestrationV2ThreadShell.fields.handoff,
   automationThread: OrchestrationV2ThreadShell.fields.automationThread,
+  movedFrom: OrchestrationV2ThreadShell.fields.movedFrom,
   latestRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.latestRunId),
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,

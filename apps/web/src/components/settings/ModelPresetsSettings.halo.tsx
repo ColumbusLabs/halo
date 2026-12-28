@@ -378,7 +378,7 @@ export function ModelPresetsSettings({
               modelOptionsByInstance={modelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
               triggerLabel={gt`Choose model`}
-              triggerAriaLabel={gt`Add preset`}
+              settingLabel={gt`Add preset`}
               disabled={disabled}
               onInstanceModelChange={(instanceId, model) =>
                 applyChange({

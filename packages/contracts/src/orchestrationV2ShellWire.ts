@@ -76,6 +76,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   workflowRun: "keep",
   handoff: "keep",
   automationThread: "keep",
+  movedFrom: "keep",
   latestRunId: "null",
   latestRunRequestedAt: "null",
   latestRunStartedAt: "null",

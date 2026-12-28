@@ -108,7 +108,7 @@ it("clears optimistic presets and warns when an older server drops the preset pa
   await using screen = await render(<ModelPresetsSettings environmentId={environmentId} />);
   await expect.element(screen.getByText("No presets yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add preset" }).click();
+  await page.getByRole("button", { name: "Add preset: Choose model" }).click();
   await page.getByRole("option", { name: /Alpha/ }).click();
 
   await expect.poll(() => mocks.updateSettings.mock.calls.length).toBe(1);
@@ -140,7 +140,7 @@ it("seeds default reasoning when adding a preset and omits standard traits from 
   mocks.addToast.mockReset();
 
   await using _screen = await render(<ModelPresetsSettings environmentId={environmentId} />);
-  await page.getByRole("button", { name: "Add preset" }).click();
+  await page.getByRole("button", { name: "Add preset: Choose model" }).click();
   await page.getByRole("option", { name: /Beta/ }).click();
 
   await expect.poll(() => mocks.updateSettings.mock.calls.length).toBe(1);

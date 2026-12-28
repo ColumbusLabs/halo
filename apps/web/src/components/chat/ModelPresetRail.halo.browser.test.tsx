@@ -71,7 +71,7 @@ function Picker() {
         lockedProvider={null}
         instanceEntries={entries}
         modelOptionsByInstance={new Map([[instanceId, entries[0]!.models]])}
-        triggerAriaLabel="Choose model"
+        triggerLabel="Choose model"
         onInstanceModelChange={() => {}}
         haloPresetRail={{
           current: selection,

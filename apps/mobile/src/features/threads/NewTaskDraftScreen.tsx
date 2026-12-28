@@ -20,6 +20,7 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
@@ -62,6 +63,7 @@ import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContex
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
 import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
+import { shownConnectionPhaseAtom } from "../../state/threads";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
@@ -107,6 +109,8 @@ import {
   newTaskDraftChrome,
   useHaloNewChatAutoFocus,
 } from "./NewTaskDraftScreen.halo";
+
+const NO_CONNECTION_PHASE_ATOM = Atom.make(undefined);
 
 /** Names the group a group draft's thread joins; a machine with Thread groups off joins none. */
 function DraftGroupNote(props: {
@@ -179,6 +183,12 @@ export function NewTaskDraftScreen(props: {
     selectedProject?.environmentId ?? null,
   );
   const environmentConnected = connectionState === "connected";
+  const showsOffline =
+    useAtomValue(
+      selectedProject === null
+        ? NO_CONNECTION_PHASE_ATOM
+        : shownConnectionPhaseAtom(selectedProject.environmentId),
+    ) !== "connected";
   const canOperate = useEnvironmentScope(
     selectedProject?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -862,6 +872,7 @@ export function NewTaskDraftScreen(props: {
         placeholder={draftChrome.placeholder}
         environmentLabel={selectedEnvironmentLabel}
         environmentConnected={environmentConnected}
+        showsOffline={showsOffline}
         hasEnvironmentServerConfig={selectedEnvironmentServerConfig !== null}
         locked={isComposerInteractionLocked}
         onChooseEnvironment={chooseEnvironment}
