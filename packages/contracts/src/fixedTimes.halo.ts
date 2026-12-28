@@ -180,7 +180,10 @@ export function splitFixedScheduleTimes(schedule: ScheduledTaskSchedule): {
       schedule.timesOfDay.map((value) => value.padStart(5, "0"));
     return {
       timeOfDay: times[0] ?? "09:00",
-      extraTimesOfDay: times.slice(1).map(createFixedTimeDraftRow),
+      // Stable ids let a live update of the task compare equal and keep its rows mounted.
+      extraTimesOfDay: times
+        .slice(1)
+        .map((value, index) => ({ id: `saved-fixed-time-${index}`, value })),
     };
   }
   return { timeOfDay: "09:00", extraTimesOfDay: [] };

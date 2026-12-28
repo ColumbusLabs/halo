@@ -11,6 +11,7 @@ import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  rebaseTaskDraft,
   scheduleDraftErrors,
   scheduleFromDraft,
   scheduleLabel,
@@ -214,5 +215,31 @@ describe("web fixed_times draft and labels", () => {
         "en-US",
       ),
     ).toBe("Tue at 06:00 EDT");
+  });
+
+  it("takes run times added elsewhere while keeping a local edit", () => {
+    const single = taskToDraft({
+      ...baseTask,
+      schedule: { type: "fixed_time", timeOfDay: "07:37" },
+    });
+    const renamed = rebaseTaskDraft(
+      { base: single, draft: { ...single, title: "Mine" } },
+      baseTask,
+    );
+    expect(renamed.draft.title).toBe("Mine");
+    expect(scheduleFromDraft(renamed.draft)).toEqual(baseTask.schedule);
+
+    const retimed = rebaseTaskDraft(
+      { base: single, draft: { ...single, timeOfDay: "09:00" } },
+      baseTask,
+    );
+    expect(scheduleFromDraft(retimed.draft)).toEqual({ type: "fixed_time", timeOfDay: "09:00" });
+  });
+
+  it("keeps the time rows of an update that leaves the times alone", () => {
+    const opened = taskToDraft(baseTask);
+    const updated = rebaseTaskDraft({ base: opened, draft: opened }, { ...baseTask, title: "New" });
+    expect(updated.draft.title).toBe("New");
+    expect(updated.draft.extraTimesOfDay).toBe(opened.extraTimesOfDay);
   });
 });
