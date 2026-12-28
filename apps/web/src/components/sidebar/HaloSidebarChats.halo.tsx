@@ -159,6 +159,7 @@ export interface HaloSidebarChatsInput {
   /** Every listed chat. */
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly routeThreadKey: string | null;
+  readonly renamingThreadKey: string | null;
   readonly isSearching: boolean;
 }
 
@@ -309,6 +310,7 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     snoozedExpanded,
     threads,
     routeThreadKey,
+    renamingThreadKey,
     isSearching,
   } = input;
 
@@ -377,7 +379,11 @@ export function useHaloSidebarChats(input: HaloSidebarChatsInput) {
     [...activeThreadsStable, ...workingThreads],
     false,
   );
-  const keepVisible = (thread: EnvironmentThreadShell) => haloThreadKey(thread) === routeThreadKey;
+  const keepVisible = (thread: EnvironmentThreadShell) => {
+    const key = haloThreadKey(thread);
+    // A rename ends when its row leaves the list, so other chats never push that row out.
+    return key === routeThreadKey || key === renamingThreadKey;
+  };
   const shortcuts = byProject
     ? []
     : pinCandidates.filter((group) => group.pinned && !group.archived && !group.isScratch);

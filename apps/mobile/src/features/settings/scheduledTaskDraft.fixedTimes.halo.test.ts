@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   markScheduledTaskEditorSaved,
+  rebaseScheduledTaskEditor,
   scheduledTaskEditorHasChanges,
   scheduledTaskEditorSessionAtom,
   startScheduledTaskEditor,
@@ -235,5 +236,25 @@ describe("mobile fixed_times draft", () => {
       null,
     );
     expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.environmentId).toBe(envB);
+  });
+
+  it("takes run times added elsewhere while keeping a local edit", () => {
+    const environmentId = EnvironmentId.make("env-rebase");
+    const single = editDraft({
+      ...multiTask,
+      schedule: { type: "fixed_time", timeOfDay: "07:37" },
+    });
+    startScheduledTaskEditor({ environmentId, environmentLabel: "Mac", draft: single });
+    updateScheduledTaskEditor(
+      (current) => current && { ...current, draft: { ...current.draft, title: "Mine" } },
+      null,
+    );
+    rebaseScheduledTaskEditor(environmentId, multiTask);
+    const draft = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.draft;
+    expect(draft?.title).toBe("Mine");
+    expect(draft && scheduleFromDraft(draft.schedule)).toEqual({
+      type: "fixed_times",
+      timesOfDay: ["07:37", "14:37"],
+    });
   });
 });
