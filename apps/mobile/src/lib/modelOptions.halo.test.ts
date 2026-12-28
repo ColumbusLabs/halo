@@ -95,6 +95,29 @@ describe("mobile model options", () => {
     });
   });
 
+  it("names an account by its provider alone unless a badge tells two apart", () => {
+    const badgeNames = (instanceIds: ReadonlyArray<string>) =>
+      buildModelOptions(
+        {
+          providers: instanceIds.map((instanceId) => ({
+            instanceId,
+            driver: "codex",
+            displayName: "Codex",
+            enabled: true,
+            installed: true,
+            auth: { status: "authenticated" },
+            models: [{ slug: "test", name: "Test", capabilities: null }],
+          })),
+        } as unknown as ServerConfig,
+        null,
+        undefined,
+        null,
+      ).map((option) => option.providerBadge?.displayName);
+
+    expect(badgeNames(["codex_cli"])).toEqual(["Codex"]);
+    expect(badgeNames(["codex", "codex_cli"])).toEqual(["Codex", "Codex Cli"]);
+  });
+
   it("resolves new tasks from draft, project override, mobile default, sticky, environment default, then provider defaults", () => {
     const draft = { instanceId: ProviderInstanceId.make("codex"), model: "draft" };
     const project = { instanceId: ProviderInstanceId.make("codex"), model: "project" };

@@ -242,6 +242,8 @@ export function NewTaskNoModelScreen(props: {
   readonly placeholder: string;
   readonly environmentLabel: string;
   readonly environmentConnected: boolean;
+  /** False while the opened app connects, which is not worth a mark yet. */
+  readonly showsOffline: boolean;
   readonly hasEnvironmentServerConfig: boolean;
   readonly locked: boolean;
   readonly onChooseEnvironment: (() => void) | undefined;
@@ -263,13 +265,13 @@ export function NewTaskNoModelScreen(props: {
             <ThreadHeaderTitle
               title={gt`New thread`}
               environmentLabel={props.environmentLabel}
-              isConnected={props.environmentConnected}
+              isConnected={!props.showsOffline}
               onPress={props.onChooseEnvironment}
               accessibilityHint={!props.locked ? gt`Choose environment` : undefined}
             />
           }
           compactTitle
-          optionsVersion={[props.environmentLabel, props.environmentConnected, !props.locked]}
+          optionsVersion={[props.environmentLabel, props.showsOffline, !props.locked]}
           menus={
             props.checkoutMenuItems.length > 0
               ? [
