@@ -1066,7 +1066,7 @@ final class ComposeTab: UIView, UITabBarDelegate {
       }
       // UIKit sends hinge updates only on devices with a hinge, whatever their bars show.
       addInteraction(UIHingeInteraction { [weak self] _, update in
-        guard let self, update.hinge != nil, !Self.hasHinge else { return }
+        guard let self, HaloHinge.isReal(update.hinge), !Self.hasHinge else { return }
         Self.hasHinge = true
         self.applyPlacement()
       })

@@ -22,7 +22,7 @@ final class T3LayoutMetricsView: ExpoView {
       addInteraction(UIHingeInteraction { [weak self] _, update in
         guard let self, self.window != nil else { return }
         // Capability survives temporary detachment and does not follow the hinge angle.
-        let hasHinge = self.hasHinge == true || update.hinge != nil
+        let hasHinge = self.hasHinge == true || HaloHinge.isReal(update.hinge)
         guard self.hasHinge != hasHinge else { return }
         self.hasHinge = hasHinge
         self.publishMetrics()

@@ -18,6 +18,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { StoreUpdateToast } from "../app-store/StoreUpdateToast";
 import { FabTopContext } from "./FabScrollContext";
+import { useHaloPhoneNoticePosition } from "./haloPhoneNotice.halo";
 import { HostPressurePill, type OpenThread } from "./HostPressurePill";
 import {
   dismissThreadUndoNotice,
@@ -49,6 +50,7 @@ export function ThreadUndoNotice(props: {
   const deviceType = useDeviceType();
   const keyboardHeight = useKeyboardState((keyboard) => keyboard.height);
   const fabTop = use(FabTopContext);
+  const haloPosition = useHaloPhoneNoticePosition();
   const horizontalInsets =
     Platform.OS === "ios"
       ? deviceType === "phone"
@@ -73,7 +75,7 @@ export function ThreadUndoNotice(props: {
     rootMetrics?.hasHinge &&
     rootMetrics.horizontalSizeClass === "compact" &&
     threadsTab?.searchMode === "resting";
-  const bottom =
+  const upstreamBottom =
     Platform.OS === "ios"
       ? foldedResting
         ? // Sit level with the rail's tab pill, which floats inside the bottom safe area.
@@ -98,6 +100,7 @@ export function ThreadUndoNotice(props: {
       : floatingTabsEnabled && keyboardHeight === 0
         ? Math.max(insets.bottom + 12, workspace?.bottomClearance ?? 0)
         : Math.max(insets.bottom, fabTop ?? 0) + 12;
+  const bottom = haloPosition?.bottom ?? upstreamBottom;
   const reportClearance = (measuredHeight?: number) => {
     const height = measuredHeight ?? pillHeight.current;
     props.onClearanceChange(height === null ? 0 : bottom + height + 8);
@@ -144,7 +147,7 @@ export function ThreadUndoNotice(props: {
       key={hasSelectionBar ? "selection-bar" : instance.key}
       collapsable={false}
       className="absolute z-[100]"
-      style={{ bottom, ...horizontalInsets }}
+      style={{ bottom, ...horizontalInsets, ...haloPosition }}
       pointerEvents="box-none"
       // Also fires when the slot moves, such as above the keyboard, so the clearance follows it.
       onLayout={(event) => {

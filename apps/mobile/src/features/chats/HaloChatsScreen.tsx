@@ -148,8 +148,8 @@ export function HaloChatsScreen() {
   const bottomClearance = workspace?.bottomClearance ?? 0;
   const barClearance = bottomClearance + CHAT_BAR_HEIGHT + 16;
   const tabsContextValue = useMemo(
-    () => (workspace ? { ...workspace, bottomClearance: barClearance + 16 } : null),
-    [workspace, barClearance],
+    () => (workspace ? { ...workspace, bottomClearance: bottomClearance + CHAT_BAR_HEIGHT } : null),
+    [workspace, bottomClearance],
   );
   const handleToggleProject = useCallback(
     (key: string) => {
@@ -250,8 +250,7 @@ export function HaloChatsScreen() {
       ) : null}
       <HaloChatListOnScreenContext value={onScreen}>
         <WorkspaceTabsContext
-          // The undo notice and host pill sit above the chat bar; on iPhone they drop 32pt below
-          // the clearance they're given.
+          // The undo notice and host pill sit just above the chat bar.
           value={tabsContextValue}
         >
           <WorkspaceThreadSidebar
