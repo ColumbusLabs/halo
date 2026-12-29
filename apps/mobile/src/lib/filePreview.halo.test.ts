@@ -86,6 +86,7 @@ vi.mock("../features/read-aloud/playback", () => ({
     subscribe: () => () => {},
     isReading: () => false,
     stop: vi.fn(),
+    stopMatching: vi.fn(),
   },
 }));
 vi.mock("@react-navigation/native", () => ({
