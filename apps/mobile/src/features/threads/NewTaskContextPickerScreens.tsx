@@ -235,7 +235,7 @@ export function NewTaskEnvironmentPickerRouteScreen() {
                 ),
               )
               .then((switched) => {
-                if (switched) navigation.goBack();
+                if (switched && navigation.isFocused()) navigation.goBack();
               });
           }}
           onTogglePinned={() => {

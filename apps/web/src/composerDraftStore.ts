@@ -4073,6 +4073,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                         [...accepted, ...replacements.values()]
                           .filter((file) => !isHaloStripOnlyMedia(file))
                           .map(fileContextReference),
+                        options.addition?.later,
                       )
                     : prompt,
                   files: insertInAddedOrder(retained, accepted, options?.addition),

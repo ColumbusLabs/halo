@@ -491,6 +491,8 @@ export function useHaloPresetRail(input: {
     open: boolean,
     details: { readonly reason: string; readonly event?: Event | undefined },
   ) => boolean;
+  /** True when this press opens the rail on release, so the picker must not open on it. */
+  readonly takesPress: (event: { readonly altKey: boolean }) => boolean;
   readonly popover: ReactNode;
 } {
   const { rail, picker, triggerRef } = input;
@@ -561,5 +563,5 @@ export function useHaloPresetRail(input: {
     </Popover>
   ) : null;
 
-  return { intercept, popover };
+  return { intercept, takesPress: (event) => available && !event.altKey, popover };
 }

@@ -190,7 +190,7 @@ describe("mobile file upload limits", () => {
       mocks.size = budget + 1;
     });
     await expect(
-      persistComposerAttachmentFile("content://shared/report", "report", budget),
+      persistComposerAttachmentFile("file:///shared/report", "report", budget),
     ).rejects.toThrow("2 MB");
     expect(mocks.deleted).toHaveBeenCalledExactlyOnceWith(
       "file:///documents/t3-composer-attachments/pick-id-report",
