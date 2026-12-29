@@ -1,3 +1,5 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
@@ -48,9 +50,11 @@ vi.mock("../../state/preferences", () => ({
   saveMobilePreferences: {},
 }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
-vi.mock("./components/IssueTrackerSection", () => ({ IssueTrackerSection: () => null }));
-vi.mock("./components/SourceControlProvidersSection", () => ({
-  SourceControlProvidersSection: () => null,
+vi.mock("./components/IssueTrackerList", () => ({ IssueTrackerList: () => null }));
+vi.mock("./components/SourceControlAccounts", () => ({ ProjectAccountSection: () => null }));
+vi.mock("./components/VersionControlSection", () => ({ VersionControlSection: () => null }));
+vi.mock("./components/SourceControlProviderList", () => ({
+  SourceControlProviderList: () => null,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
@@ -63,7 +67,10 @@ vi.mock("../../state/session", () => ({
         .filter((environmentId) => !mocks.readOnly.has(environmentId)),
     ),
 }));
-vi.mock("../../state/server", () => ({ serverEnvironment: { updateSettings: {} } }));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: { updateSettings: {}, settingsValueAtom: () => null },
+}));
+vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
 vi.mock("../../state/environments", () => ({ useEnvironments: () => ({ environments: [] }) }));
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: () => mocks.updateSettings,
@@ -102,6 +109,12 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
     items: [],
   }),
 }));
+vi.mock("./components/SourceControlWritingSections", () => ({
+  SourceControlWritingSections: () => null,
+}));
+vi.mock("./components/SettingSwitch", () => ({ SettingSwitch: () => null }));
+vi.mock("./components/SettingsSelectRow", () => ({ SettingsSelectRow: () => null }));
+vi.mock("./InstructionsSheet", () => ({ InstructionsSheet: () => null }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
 vi.mock("../../components/ui/ListChoiceRow", () => ({
@@ -181,9 +194,11 @@ vi.mock("./settings-environment-filter", () => ({
       {
         key: "project",
         label: "Project",
-        members: mocks.targets.map((target) => ({
-          project: { environmentId: target.environmentId, id: "project" },
-        })),
+        members: mocks.targets.flatMap(({ environmentId }) =>
+          ["project", "second-checkout"].map((id) => ({
+            project: { environmentId, id, workspaceRoot: `/work/${id}` },
+          })),
+        ),
       },
     ],
     selectedProjectKey: mocks.projectSelected ? "project" : null,
@@ -263,7 +278,12 @@ describe("SettingsServerControlsRouteScreen", () => {
     expect(mocks.updateSettings).toHaveBeenCalledWith({
       environmentId: "local",
       input: {
-        patch: { projectSettingsOverrides: { project: { defaultRuntimeMode: "full-access" } } },
+        patch: {
+          projectSettingsOverrides: {
+            project: { defaultRuntimeMode: "full-access" },
+            "second-checkout": { defaultRuntimeMode: "full-access" },
+          },
+        },
       },
     });
     mocks.readOnly = new Set(["local"]);
@@ -277,7 +297,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.updateSettings.mockReturnValueOnce(pending.promise);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
 
-    act(() => mocks.selects.get("Naming")!("custom"));
+    await act(async () => mocks.selects.get("Naming")!("custom"));
     act(() => mocks.worktree.texts!.field("branchNameInstructions").setText("Use issue IDs."));
     act(() => mocks.worktree.texts!.save());
     expect(mocks.updateSettings).toHaveBeenCalledOnce();
@@ -317,8 +337,8 @@ describe("SettingsServerControlsRouteScreen", () => {
         (button) => button.textContent === label,
       )!;
 
-    act(() => toggle("Agent browser access").click());
-    act(() => toggle("Merged threads").click());
+    await act(async () => toggle("Agent browser access").click());
+    await act(async () => toggle("Merged threads").click());
 
     // Both rewrite the whole project override, so a second write planned now would drop the first.
     expect(mocks.updateSettings).toHaveBeenCalledOnce();
@@ -337,5 +357,70 @@ describe("SettingsServerControlsRouteScreen", () => {
       (button) => button.textContent === "Merged threads",
     )!;
     expect(autoSettle.disabled).toBe(true);
+  });
+
+  it("distinguishes approvals for the same tool in two checkouts on one environment", async () => {
+    const remote = environment("remote", "Remote");
+    const approval = {
+      projectId: ProjectId.make("project"),
+      instanceId: ProviderInstanceId.make("codex"),
+      server: "t3-code-direct",
+      tool: "delegate_task",
+    } as const;
+    const second = { ...approval, projectId: ProjectId.make("second-checkout") };
+    remote.serverConfig.settings.codexMcpToolApprovals = [approval, second];
+    mocks.targets = [environment("local", "Local"), remote];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    const header = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="T3 Code tools, 2 always allowed"]',
+    )!;
+    expect(container.textContent).not.toContain("delegate_task");
+    act(() => header.click());
+    const revoke = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Revoke approval for delegate_task · /work/second-checkout · Codex · Remote"]',
+    )!;
+    await act(async () => revoke.click());
+
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "remote",
+      input: { patch: { revokeCodexMcpToolApprovals: [second] } },
+    });
+  });
+
+  it("resets only visible approvals in one write per environment", async () => {
+    const local = environment("local", "Local");
+    const remote = environment("remote", "Remote");
+    const delegate = {
+      projectId: ProjectId.make("project"),
+      instanceId: ProviderInstanceId.make("codex"),
+      server: "t3-code-direct",
+      tool: "delegate_task",
+    } as const;
+    const schedule = { ...delegate, server: "t3-code", tool: "schedule_task" } as const;
+    local.serverConfig.settings.codexMcpToolApprovals = [
+      delegate,
+      schedule,
+      { ...delegate, projectId: ProjectId.make("another-project") },
+    ];
+    remote.serverConfig.settings.codexMcpToolApprovals = [schedule];
+    mocks.targets = [local, remote];
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    const header = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="T3 Code tools, 3 always allowed"]',
+    )!;
+    act(() => header.click());
+    const reset = container.querySelector<HTMLButtonElement>('button[aria-label="Reset all"]')!;
+    await act(async () => reset.click());
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(2);
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      environmentId: "local",
+      input: { patch: { revokeCodexMcpToolApprovals: [delegate, schedule] } },
+    });
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      environmentId: "remote",
+      input: { patch: { revokeCodexMcpToolApprovals: [schedule] } },
+    });
   });
 });

@@ -1170,7 +1170,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
         undefined,
       );
-      const mac = config.mac as { entitlements: string; extendInfo: Record<string, unknown> };
+      const mac = config.mac as {
+        entitlements: string;
+        extendInfo: Record<string, unknown>;
+        extraResources?: unknown;
+      };
       const feed = [
         { provider: "github", owner: "ColumbusLabs", repo: "halo", releaseType: "release" },
       ];
@@ -1187,6 +1191,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       const entitlements = yield* fs.readFileString(mac.entitlements);
       assert.include(entitlements, "com.apple.security.device.audio-input");
       assert.notInclude(entitlements, "com.apple.application-identifier");
+      // Upstream's Assets.car holds T3's mark, and macOS 26 prefers it to Halo's .icns.
+      assert.notProperty(mac.extendInfo, "CFBundleIconName");
+      assert.isUndefined(mac.extraResources);
       const descriptions = Object.entries(mac.extendInfo).filter(([key]) =>
         key.endsWith("UsageDescription"),
       );
