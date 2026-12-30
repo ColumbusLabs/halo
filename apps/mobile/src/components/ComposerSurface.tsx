@@ -56,11 +56,17 @@ export function useCompactComposerEditor(
     keepExpanded = false,
     lineLimit = 4,
     collapsed = false,
-  }: { keepExpanded?: boolean; lineLimit?: number; collapsed?: boolean } = {},
+    expandedSuggestionHeight = 0,
+  }: {
+    keepExpanded?: boolean;
+    lineLimit?: number;
+    collapsed?: boolean;
+    expandedSuggestionHeight?: number;
+  } = {},
 ) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
   const [compactWidth, setCompactWidth] = useState(0);
-  const contentHeight = hasContent ? contentSize.height : 0;
+  const contentHeight = hasContent ? Math.max(contentSize.height, expandedSuggestionHeight) : 0;
   const rowWidth = useSharedValue(0);
   const editorX = useSharedValue(0);
   const editorWidth = useSharedValue(0);
@@ -76,7 +82,8 @@ export function useCompactComposerEditor(
   const isExpanded =
     keepExpanded ||
     (hasContent &&
-      (contentHeight > text.lineHeight * 1.5 ||
+      (expandedSuggestionHeight > 0 ||
+        contentHeight > text.lineHeight * 1.5 ||
         (compactWidth > 0 && contentSize.width > compactWidth)));
   const compactRowHeight = Math.max(44, minimum);
   const compactBottom = (compactRowHeight - minimum) / 2;
@@ -140,6 +147,7 @@ export function useCompactComposerEditor(
   const containerStyle = useAnimatedStyle(() => ({ height: rowHeight.value }));
   return {
     isExpanded,
+    contentHeight,
     rowHeight,
     containerStyle,
     // The expanded toolbar takes the row the text is leaving; reveal it once the text has lifted.

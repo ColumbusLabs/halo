@@ -15,6 +15,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ReviewDiffPreviewSource } from "@t3tools/contracts/review";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { diffIgnoreWhitespaceAtom } from "../../state/diff-preferences";
 import { useCheckpointDiff } from "../../state/queries";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
@@ -81,6 +82,8 @@ export function useReviewSections(input: {
     messages,
   );
   const { canReadFiles } = fileAccess;
+  const ignoreWhitespace = useAtomValue(diffIgnoreWhitespaceAtom);
+  const whitespaceInput = ignoreWhitespace ? { ignoreWhitespace } : {};
   const { selectedThreadDetailRef, selectedThreadProject } = useThreadSelection();
   const checkpointSummaries = useAtomValue(
     selectedThreadDetailRef === null
@@ -92,7 +95,7 @@ export function useReviewSections(input: {
     canReadFiles && enabled && environmentId !== undefined && gitCwd !== null
       ? reviewEnvironment.diffPreview({
           environmentId,
-          input: { cwd: gitCwd, sourceKind },
+          input: { cwd: gitCwd, sourceKind, ...whitespaceInput },
         })
       : null;
   const gitStatus = useEnvironmentQuery(
@@ -112,7 +115,7 @@ export function useReviewSections(input: {
   const branchPreview = useEnvironmentQuery(statusRevisionedPreview("branch-range"));
   const lastGitSections = useAtomValue(
     environmentId !== undefined && gitCwd !== null
-      ? lastReviewGitSectionsAtom(environmentId, gitCwd)
+      ? lastReviewGitSectionsAtom(environmentId, gitCwd, ignoreWhitespace)
       : NO_GIT_SECTIONS_ATOM,
   );
 
@@ -130,7 +133,7 @@ export function useReviewSections(input: {
 
   const lastTurnDiffs = useAtomValue(
     environmentId !== undefined && threadId !== undefined
-      ? lastReviewTurnDiffsAtom(environmentId, threadId)
+      ? lastReviewTurnDiffsAtom(environmentId, threadId, ignoreWhitespace)
       : NO_TURN_DIFFS_ATOM,
   );
 
@@ -170,7 +173,7 @@ export function useReviewSections(input: {
     fromTurnCount:
       enabled && activeCheckpoint ? Math.max(0, activeCheckpoint.checkpointTurnCount - 1) : null,
     toTurnCount: enabled ? (activeCheckpoint?.checkpointTurnCount ?? null) : null,
-    ignoreWhitespace: false,
+    ignoreWhitespace,
   });
   const activeTurnDiffData = activeTurnDiff.data;
   const activeTurnDiffText = useMemo(
@@ -217,7 +220,7 @@ export function useReviewSections(input: {
       for (const sourceKind of refreshedKinds) {
         reviewEnvironment.markDiffPreviewUserRefresh(atomRegistry, {
           environmentId,
-          input: { cwd: gitCwd, sourceKind },
+          input: { cwd: gitCwd, sourceKind, ...whitespaceInput },
         });
       }
     }

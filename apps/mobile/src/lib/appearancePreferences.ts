@@ -214,12 +214,7 @@ export function resolveComposerTextRole(
   os: string,
 ) {
   if (os !== "ios") return role;
-  // At fractional line heights, the hint can make a one-line suggestion look
-  // multiline to the iOS editor. It then reports zero width and the composer loops.
-  return {
-    fontSize: role.fontSize * fontScale,
-    lineHeight: Math.ceil(role.lineHeight * fontScale),
-  };
+  return { fontSize: role.fontSize * fontScale, lineHeight: role.lineHeight * fontScale };
 }
 
 /** Reading text sits a step above interface body text, so replies read like prose, not UI. */

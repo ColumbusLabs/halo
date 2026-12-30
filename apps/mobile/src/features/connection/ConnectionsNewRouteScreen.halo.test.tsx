@@ -179,6 +179,10 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     expect(address.value).toBe("http://100.64.0.11:3773");
     expect(code.value).toBe("test-pairing-code");
 
+    enter(code, "https://host.example.ts.net:8443/pair#token=other-pairing-code");
+    expect(address.value).toBe("https://host.example.ts.net:8443");
+    expect(code.value).toBe("other-pairing-code");
+
     enter(code, "replacement-code");
     for (const value of ["", "100.64.0.12:3773", "http://100.64.0.12:3773/"]) {
       enter(address, value);
