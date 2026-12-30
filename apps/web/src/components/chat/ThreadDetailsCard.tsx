@@ -2,6 +2,7 @@ import { useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
+  useRef,
   useState,
   type MouseEventHandler,
   type ReactNode,
@@ -20,6 +21,7 @@ import {
 import { observeResize } from "../../lib/observeResize";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { useHaloHoverPeek } from "../../lib/haloHoverPeek.halo";
 
 // Environment and workspace stay visible at compact density so they remain reachable by scrolling
 // without pushing previously compact cards into essential density.
@@ -86,6 +88,15 @@ export function ThreadDetailsCard({
   });
   const contentHeights =
     measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
+  const { peeking, endPeek } = useHaloHoverPeek({
+    id: "details",
+    document: ownerDocument,
+    triggerSelector: "[data-thread-panel-toggle]",
+    panelSelector: "[data-thread-details-card]",
+    enabled: mode === "inline" ? !inlineOpen : !popoverOpen,
+  });
+  // A card shown by hovering leaves the keyboard where it was, when it opens and when it closes.
+  const openedByPeek = useRef(false);
   const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const measureDetailsCard = canvas?.measureDetailsCard;
@@ -170,7 +181,7 @@ export function ThreadDetailsCard({
   return (
     <Popover
       handle={handle}
-      open={mode === "popover" && popoverOpen}
+      open={mode === "popover" && (popoverOpen || peeking)}
       onOpenChange={(open, details) => {
         // Escape during a block drag cancels the drag, which listens on the document.
         if (
@@ -181,6 +192,18 @@ export function ThreadDetailsCard({
         ) {
           details.cancel();
           details.allowPropagation();
+          return;
+        }
+        if (peeking) {
+          if (details.reason === "trigger-press") {
+            details.cancel();
+            openedByPeek.current = false;
+            useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true);
+          } else if (details.reason === "focus-out") {
+            details.cancel();
+          } else {
+            endPeek();
+          }
           return;
         }
         const target =
@@ -196,7 +219,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {placement && (inlineOpen || peeking) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
@@ -224,7 +247,10 @@ export function ThreadDetailsCard({
         {...(mode === "popover" ? detailsArea : {})}
         role="dialog"
         data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
+        finalFocus={() => !openedByPeek.current}
         initialFocus={() => {
+          openedByPeek.current = peeking;
+          if (peeking) return false;
           requestWorkspaceFocus({ area: "details" }, ownerDocument);
           return false;
         }}

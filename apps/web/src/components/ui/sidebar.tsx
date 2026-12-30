@@ -21,6 +21,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { HALO_SIDEBAR_PEEK_SHEET_WIDTH, useHaloSidebarPeek } from "./haloSidebarPeek.halo";
 import { useClientSettings } from "~/hooks/useSettings";
 import {
   getLocalStorageItem,
@@ -340,6 +341,9 @@ function Sidebar({
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const panelAnimationsActive = panelAnimationDurationMs > 0 && !prefersReducedMotion;
   const offcanvasCollapsed = !isMobile && collapsible === "offcanvas" && state === "collapsed";
+  const { peeking, ...peek } = useHaloSidebarPeek(
+    side === "left" && collapsible === "offcanvas" && state === "collapsed",
+  );
 
   const resolvedResizable = resolveSidebarResizable({ collapsible, isMobile, resizable });
   const instanceContextValue: SidebarInstanceContextProps = { side, resizable: resolvedResizable };
@@ -365,16 +369,21 @@ function Sidebar({
     return (
       <SidebarInstanceContext value={instanceContextValue}>
         <Sheet
-          onOpenChange={setOpenMobile}
+          onOpenChange={(open, details) => {
+            peek.onSheetOpenChange(details.reason);
+            setOpenMobile(open);
+          }}
+          modal={!peeking}
           onOpenChangeComplete={(open) => {
             if (!open) setMobileSheetMounted(false);
           }}
-          open={openMobile}
+          open={openMobile || peeking}
         >
           {/* Children stay mounted while closed so their window shortcuts, like thread jumps, keep working. */}
           <SheetPopup
             keepMounted
             layer="navigation"
+            {...peek.sheetProps}
             {...(panelAnimationsActive ? {} : { transitionDurationMs: 0 })}
             className={cn(
               "w-(--sidebar-width) max-w-none bg-sidebar surface-grain p-0 text-sidebar-foreground",
@@ -387,7 +396,7 @@ function Sidebar({
             side={side}
             style={
               {
-                "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+                "--sidebar-width": peeking ? HALO_SIDEBAR_PEEK_SHEET_WIDTH : SIDEBAR_WIDTH_MOBILE,
               } as React.CSSProperties
             }
           >
@@ -418,7 +427,8 @@ function Sidebar({
         className="group peer hidden text-sidebar-foreground md:block"
         data-collapsible={state === "collapsed" ? collapsible : ""}
         data-collapsible-mode={collapsible}
-        inert={offcanvasCollapsed}
+        data-halo-sidebar-peek={peeking ? "" : undefined}
+        inert={offcanvasCollapsed && !peeking}
         data-side={side}
         data-slot="sidebar"
         data-state={state}
@@ -460,7 +470,7 @@ function Sidebar({
           </div>
         </div>
       </div>
-      {offcanvasCollapsed && side === "left" && resolvedResizable?.collapseOnResize && (
+      {offcanvasCollapsed && !peeking && side === "left" && resolvedResizable?.collapseOnResize && (
         <SidebarRestoreHandle options={resolvedResizable} />
       )}
     </SidebarInstanceContext>

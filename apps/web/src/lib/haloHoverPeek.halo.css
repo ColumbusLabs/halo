@@ -1,0 +1,30 @@
+/* A collapsed sidebar shown on hover floats over the chat, under the window controls (z-50). */
+[data-halo-sidebar-peek] [data-slot="sidebar-container"] {
+  left: 0;
+  z-index: 49;
+  box-shadow: 12px 0 32px -12px rgb(0 0 0 / 45%);
+}
+
+/* In a narrow window the sidebar is a sheet. A hover neither dims nor blocks the chat behind it. */
+[data-halo-peek-sidebar] [data-slot="sheet-backdrop"]:has(+ * [data-halo-sidebar-peek]) {
+  display: none;
+}
+
+[data-slot="sheet-viewport"]:has(> [data-halo-sidebar-peek]) {
+  pointer-events: none;
+}
+
+[data-slot="sheet-popup"][data-halo-sidebar-peek],
+[data-slot="sidebar"][data-halo-sidebar-peek] {
+  pointer-events: auto;
+}
+
+/* The window's own toggle stays in place above a peeked sheet, which carries a second one. */
+[data-halo-sidebar-peek] [data-sidebar="trigger"] {
+  visibility: hidden;
+}
+
+/* Electron's drag regions ignore stacking and swallow the mouse moves that end a peek. */
+:is([data-halo-peek-sidebar], [data-halo-peek-details]) .drag-region {
+  -webkit-app-region: initial;
+}

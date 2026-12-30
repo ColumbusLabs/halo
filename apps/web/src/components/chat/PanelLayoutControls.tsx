@@ -85,6 +85,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           : gt`Toggle thread details`
       }
       side="bottom"
+      // Hovering shows the details card itself, which the label would cover.
+      disabled={!threadPanelOpen}
     >
       {threadPanelPresentation === "popover" ? (
         <PopoverTrigger handle={threadPanelPopoverHandle} render={threadPanelToggle} />

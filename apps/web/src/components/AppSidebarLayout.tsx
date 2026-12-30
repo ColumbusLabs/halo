@@ -419,6 +419,8 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
               : gt`Toggle main sidebar`
           }
           side="bottom"
+          // Hovering shows the sidebar itself, which the label would cover.
+          disabled={!isSidebarVisible}
         />
       ) : null}
     </div>
