@@ -6,7 +6,6 @@ const HALO_SIDEBAR_HIDDEN_SETTING_IDS: ReadonlySet<string> = new Set([
   "boring-sidebar",
   "boring-sidebar-multiline",
   "thread-groups",
-  "thread-group-tint",
 ]);
 
 /** Official T3 Code rows that do not apply to Halo builds. */

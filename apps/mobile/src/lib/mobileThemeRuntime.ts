@@ -8,12 +8,7 @@ import {
   MOBILE_BUILT_IN_THEME_IDS,
   type MobileBuiltInThemeId,
 } from "@t3tools/shared/themePalettes";
-import {
-  DEFAULT_MOBILE_THEME_ID,
-  type MobileThemeAppearance,
-  type MobileThemeId,
-  type MobileThemeMode,
-} from "./mobileTheme";
+import type { MobileThemeAppearance, MobileThemeId, MobileThemeMode } from "./mobileTheme";
 
 export type MobileUniwindThemeName =
   | MobileThemeAppearance
@@ -52,9 +47,9 @@ export function getMobileUniwindThemeName(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): MobileUniwindThemeName {
-  return themeId === DEFAULT_MOBILE_THEME_ID || themeId === "material-you"
-    ? appearance
-    : `${themeId}-${appearance}`;
+  // Other themes have no generated stylesheet; their variables are scoped over the default one.
+  const builtIn = MOBILE_BUILT_IN_THEME_IDS.find((id) => id === themeId);
+  return builtIn === undefined ? appearance : `${builtIn}-${appearance}`;
 }
 
 export function createMobileThemeRuntimeOperations(

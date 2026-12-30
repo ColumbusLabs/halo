@@ -19,7 +19,7 @@ import { I18nProvider } from "./I18nProvider";
 import { startI18n, whenLocaleReady } from "./runtime";
 
 // Messages upstream wrote, so their translations are the ones the app ships.
-const SPAWN = msg("Leave blank to let T3 Code spawn the server when needed.");
+const NO_COMMAND = msg("This version of T3 Code has no command with this name.");
 
 function Copy() {
   const gt = useGT();
@@ -31,7 +31,7 @@ function Copy() {
         <T>Keep T3 Code open while the relay client is installed.</T>
       </p>
       <p data-testid="hook">{gt`T3 Code home`}</p>
-      <p data-testid="table">{resolve(SPAWN)}</p>
+      <p data-testid="table">{resolve(NO_COMMAND)}</p>
       <p data-testid="plural">
         {gt`${plural(
           { count },
@@ -60,7 +60,7 @@ it.each([
     expected: {
       jsx: "Keep Halo open while the relay client is installed.",
       hook: "Halo home",
-      table: "Leave blank to let Halo spawn the server when needed.",
+      table: "This version of Halo has no command with this name.",
       plural: "Halo removed 2 hidden characters. Read the prompt before you send it.",
       service: "T3 Connect",
     },
@@ -96,7 +96,7 @@ it("covers messages resolved outside React under the app's provider", async () =
   await setLocale("en");
   const m = await getMessages();
   await vi.waitFor(() =>
-    expect(m(SPAWN)).toBe("Leave blank to let Halo spawn the server when needed."),
+    expect(m(NO_COMMAND)).toBe("This version of Halo has no command with this name."),
   );
   const t = await getGT();
   expect(t`T3 Code home`).toBe("Halo home");

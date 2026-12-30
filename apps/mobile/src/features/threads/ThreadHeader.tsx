@@ -11,7 +11,7 @@ import {
   threadTitleDeadline,
 } from "@t3tools/client-runtime/state/thread-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
@@ -58,6 +58,7 @@ import { ThreadHeaderUsageRing } from "./ThreadHeaderUsageRing";
 import { useRememberOpenedChatModel } from "../chats/useRememberOpenedChatModel.halo";
 import { openUsageLimitsQuickSheet } from "../usage/usageLimitsQuickSheet.halo";
 import { haloThreadHeaderMenus } from "./threadHeader.halo";
+import { useThreadServersMenu } from "./useThreadServersMenu";
 
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
@@ -150,6 +151,13 @@ export function ThreadHeader(props: {
         onPress: openWorkspaceOverview,
       }
     : null;
+  const serversMenu = useThreadServersMenu(
+    {
+      environmentId,
+      threadId: ThreadId.make(props.gitControls.threadId),
+    },
+    terminalMenu !== null,
+  );
   const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const thread = !denied && serverConfig ? props.thread : undefined;
   const triage = useThreadListActions();
@@ -255,7 +263,13 @@ export function ThreadHeader(props: {
   const threadMenu = props.activityMenu
     ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
     : gitMenu;
-  const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  const terminalMenuWithServers =
+    terminalMenu && serversMenu
+      ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
+      : terminalMenu;
+  const menus = [threadMenu, terminalMenuWithServers].filter(
+    (menu): menu is AppBarMenu => menu !== null,
+  );
   // Halo's title opens Workspace, so the thread title actions join the thread menu.
   const extraMenuItems = [...(props.extraMenuItems ?? []), ...titleMenu];
   const splitGitMenu =
@@ -269,7 +283,9 @@ export function ThreadHeader(props: {
           ],
         }
       : threadMenu;
-  const splitMenus = terminalMenu ? [splitGitMenu, terminalMenu] : [splitGitMenu];
+  const splitMenus = terminalMenuWithServers
+    ? [splitGitMenu, terminalMenuWithServers]
+    : [splitGitMenu];
   const compactMenu: AppBarMenu = {
     title: gt`More actions`,
     icon: "ellipsis",
