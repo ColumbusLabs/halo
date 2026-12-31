@@ -57,13 +57,13 @@ describe("cloud-only deep links", () => {
 
 describe("review deep links", () => {
   it.each([
-    { repositoryCwd: "/workspace/other" },
-    { repositoryCwd: ["/workspace/one", "/workspace/two"] },
-  ])("ignores external repository targets $repositoryCwd", ({ repositoryCwd }) => {
+    { repositoryPath: "/workspace/other" },
+    { repositoryPath: ["/workspace/one", "/workspace/two"] },
+  ])("ignores external repository targets $repositoryPath", ({ repositoryPath }) => {
     const params = { environmentId: "env-1", threadId: "thread-1" };
     const previous = { name: "Home" };
     const state = {
-      routes: [previous, { name: "ThreadReview", params: { ...params, repositoryCwd } }],
+      routes: [previous, { name: "ThreadReview", params: { ...params, repositoryPath } }],
     };
     const next = withoutReviewRepositoryTarget(state);
     expect(next?.routes).toEqual([previous, { name: "ThreadReview", params }]);

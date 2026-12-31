@@ -18,16 +18,12 @@ import {
   turnChanges,
   type ThreadGitRepository,
 } from "@t3tools/client-runtime/state/thread-repositories";
-import {
-  getReadyReviewCheckpoints,
-  getReviewGitSectionId,
-  getReviewSectionIdForCheckpoint,
-} from "../review/reviewModel";
+import { getReadyReviewCheckpoints, getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 
 export type ThreadChangeSummary = {
   readonly sectionId: string;
   readonly kind: "working-tree" | "turn";
-  readonly repositoryCwd?: string;
+  readonly repositoryPath?: string;
   readonly count: number;
   readonly additions: number;
   readonly deletions: number;
@@ -41,7 +37,7 @@ type CheckpointProjection = Pick<
 type ThreadGitStatus = Pick<VcsStatusLocalResult, "isRepo" | "workingTree">;
 
 type TrackedThreadWorktree = {
-  readonly cwd: string;
+  readonly repositoryPath: string;
   readonly status: ThreadGitStatus;
 };
 
@@ -55,14 +51,14 @@ export function threadHasWorkingTreeChanges(status: ThreadGitStatus): boolean {
 
 /** Reads only as far as the first dirty checkout, with earlier checkouts still observed. */
 export function findDirtyTrackedThreadWorktree(
-  repositories: ReadonlyArray<Pick<ThreadGitRepository, "cwd">>,
+  repositories: ReadonlyArray<Pick<ThreadGitRepository, "repositoryPath" | "cwd">>,
   threadCwd: string,
   threadRepositoryRoot: string | undefined,
   readStatus: (cwd: string) => ThreadGitStatus | "pending" | null,
 ): TrackedThreadWorktree | "pending" | null {
   const seen = new Set([threadCwd, threadRepositoryRoot]);
   let pending = false;
-  for (const { cwd } of repositories) {
+  for (const { repositoryPath, cwd } of repositories) {
     if (seen.has(cwd)) continue;
     seen.add(cwd);
     const status = readStatus(cwd);
@@ -76,7 +72,7 @@ export function findDirtyTrackedThreadWorktree(
     ) {
       continue;
     }
-    if (threadHasWorkingTreeChanges(status)) return { cwd, status };
+    if (threadHasWorkingTreeChanges(status)) return { repositoryPath, status };
   }
   return pending ? "pending" : null;
 }
@@ -94,9 +90,9 @@ export function resolveThreadChangeSummary(
     const status = repository?.status ?? gitStatus;
     const { insertions, deletions } = status.workingTree;
     return {
-      sectionId: getReviewGitSectionId("working-tree", repository?.cwd),
+      sectionId: "git:working-tree",
       kind: "working-tree",
-      ...(repository ? { repositoryCwd: repository.cwd } : {}),
+      ...(repository ? { repositoryPath: repository.repositoryPath } : {}),
       count: changedFileCount(status),
       additions: insertions,
       deletions,

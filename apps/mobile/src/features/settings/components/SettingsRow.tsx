@@ -8,6 +8,7 @@ import { RowPressable } from "../../../components/ui/RowPressable";
 import { cn } from "../../../lib/cn";
 import type { SettingsLegalDocumentTarget, SettingsPageTarget } from "./settings-page-targets";
 import { SettingsSidebarContext } from "./SettingsSection";
+import { haloSelectedSettingsRowTarget } from "../haloSettingsRowTarget.halo";
 import { openSettings } from "../settings-navigation";
 
 export function SettingsRow(props: {
@@ -47,7 +48,9 @@ export function SettingsRow(props: {
     }
   };
   if (sidebar) {
-    const selected = props.target !== undefined && props.target === sidebar.selected;
+    const selected =
+      props.target !== undefined &&
+      props.target === haloSelectedSettingsRowTarget(sidebar.selected);
     return (
       <RowPressable
         accessibilityRole="button"

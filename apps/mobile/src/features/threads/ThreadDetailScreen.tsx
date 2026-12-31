@@ -69,7 +69,7 @@ import {
   deriveContentSideInsets,
   type NativeLayoutMetrics,
 } from "../../lib/reserved-regions";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
@@ -112,7 +112,7 @@ import {
   type ProviderSubagentStatus,
   type RunStopPresentation,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+import { resolveThreadSubagentsPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -204,6 +204,7 @@ import {
 import {
   environmentThreadDetails,
   environmentThreadShells,
+  threadActiveAgentCountAtom,
   threadEnvironment,
   unconfirmedEnvironmentAtom,
 } from "../../state/threads";
@@ -749,7 +750,10 @@ function ThreadDetailBody(
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  const agentsSegment = hasSubagents ? resolveSubagentPillSegment(turnSubagents, messages) : null;
+  const activeAgentCount = useAtomValue(threadActiveAgentCountAtom(props.selectedThreadDetailRef));
+  const agentsSegment = hasSubagents
+    ? resolveThreadSubagentsPillSegment(activeAgentCount, turnSubagents, messages)
+    : null;
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -1223,7 +1227,8 @@ function ThreadDetailBody(
           (item.type === "proposed_plan" ||
             (item.type === "dynamic_tool" &&
               item.status === "completed" &&
-              htmlRenderFromToolItem(item) !== undefined))
+              (sentMessageFromToolItem(item) !== undefined ||
+                htmlRenderFromToolItem(item) !== undefined)))
         );
       }),
     [jumpMessageId],
@@ -1938,6 +1943,7 @@ function ThreadDetailBody(
     detailRef: props.selectedThreadDetailRef,
     workspaceRoot: props.threadCwd,
     childThreadInputs,
+    activeAgentCount,
     onOpenAgents: hasSubagents ? openAgents : undefined,
     statusLines,
     footer:

@@ -394,7 +394,13 @@ export function NewTaskDraftScreen(props: {
   const isImportingContext = flow.draftKey ? contextImports[flow.draftKey] === true : false;
   const isComposerInteractionLocked =
     isIncomingShareTransferPending || flow.submitting || isImportingContext;
-  const { environments, selectedEnvironmentId, switchEnvironment, switchingToEnvironmentId } = flow;
+  const {
+    environments,
+    machineLocked,
+    selectedEnvironmentId,
+    switchEnvironment,
+    switchingToEnvironmentId,
+  } = flow;
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
     const next = nextEnvironmentId(environments, switchingToEnvironmentId ?? selectedEnvironmentId);
@@ -408,7 +414,7 @@ export function NewTaskDraftScreen(props: {
     return true;
   };
   const cycleEnvironmentCommands =
-    isFocused && environments.length > 1 ? (["cycleHost"] as const) : [];
+    isFocused && environments.length > 1 && !machineLocked ? (["cycleHost"] as const) : [];
   useHardwareKeyboardCommand(cycleEnvironmentCommands, cycleEnvironment);
   const preventRemove =
     (isIncomingShareHoldingRoute && !isProjectPickerReturnActive) || flow.submitting;
@@ -811,7 +817,9 @@ export function NewTaskDraftScreen(props: {
     gt,
     m,
   );
-  const chooseEnvironment = isComposerInteractionLocked
+  // A saved secret exists only on its machine, so the draft cannot move.
+  const environmentLocked = isComposerInteractionLocked || machineLocked;
+  const chooseEnvironment = environmentLocked
     ? undefined
     : () => openContextPicker("NewTaskEnvironment");
   const startsNewWorktree = flow.workspaceMode === "worktree";
@@ -875,7 +883,7 @@ export function NewTaskDraftScreen(props: {
         environmentConnected={environmentConnected}
         showsOffline={showsOffline}
         hasEnvironmentServerConfig={selectedEnvironmentServerConfig !== null}
-        locked={isComposerInteractionLocked}
+        locked={environmentLocked}
         onChooseEnvironment={chooseEnvironment}
         checkoutMenuItems={draftChrome.checkoutMenuItems}
         onBack={goBack}

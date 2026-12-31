@@ -1,3 +1,4 @@
+import { mSource } from "gt-react-native";
 import {
   EnvironmentId,
   MessageId,
@@ -30,6 +31,7 @@ import {
   formatDelegatedTaskModelSummary,
   intentHeadline,
   messageFoldRunId,
+  runFoldAgentsLink,
   runningPlanStep,
   threadFeedEntryMatchesSource,
   type ThreadFeedCache,
@@ -1636,6 +1638,16 @@ describe("buildThreadFeed", () => {
     const counted = present(done, { hasSubagents: true });
     expect(counted.map((entry) => entry.type)).toEqual(["message", "run-fold", "message"]);
     expect(counted[1]).toMatchObject({ agents: { active: 0, total: 2 } });
+
+    // The latest fold counts every agent running in the thread, then falls back to its own.
+    const agentsLink = (activeAgentCount: number) => {
+      const fold = present(done, { hasSubagents: true, activeAgentCount }).find(
+        (entry) => entry.type === "run-fold",
+      );
+      return fold?.type === "run-fold" ? runFoldAgentsLink(fold, mSource) : null;
+    };
+    expect(agentsLink(3)).toEqual({ label: "3 active agents", active: true });
+    expect(agentsLink(0)).toEqual({ label: "2 agents", active: false });
 
     const asking = present(done, {
       hasSubagents: true,
@@ -3347,11 +3359,10 @@ it("marks interrupted run-fold labels when closed by a run_interrupt_result or s
     { runId, status: "cancelled", startedAt, completedAt: commandAt },
     new Set(),
   );
-  expect(cancelledLatestRun.find((row) => row.type === "run-fold")).toMatchObject({
-    type: "run-fold",
-    interrupted: true,
-    label: "You stopped after 4s",
-  });
+  // A provider can cancel its own turn, so only an interrupt says "You stopped".
+  const cancelledFold = cancelledLatestRun.find((row) => row.type === "run-fold");
+  expect(cancelledFold).not.toHaveProperty("interrupted");
+  expect(cancelledFold).toMatchObject({ label: "Worked for 4s" });
 });
 
 it("labels reasoning-only settled blocks by thinking time and ignores blank thoughts", () => {

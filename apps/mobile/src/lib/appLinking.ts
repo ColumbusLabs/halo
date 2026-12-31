@@ -112,12 +112,12 @@ function isLinkState(value: unknown): value is LinkState {
   return typeof value === "object" && value !== null && Array.isArray((value as LinkState).routes);
 }
 
-/** Review selects a tracked repository by CWD only through in-app navigation. */
+/** Review selects a tracked repository only through in-app navigation. */
 export function withoutReviewRepositoryTarget(state: LinkState | undefined): LinkState | undefined {
   return updateLinkedRoute(state, ["ThreadReview"], (route) => {
     const source = route.params as Readonly<Record<string, unknown>> | undefined;
-    if (!source || !Object.hasOwn(source, "repositoryCwd")) return route;
-    const { repositoryCwd: _repositoryCwd, ...params } = source;
+    if (!source || !Object.hasOwn(source, "repositoryPath")) return route;
+    const { repositoryPath: _repositoryPath, ...params } = source;
     return { ...route, params };
   });
 }

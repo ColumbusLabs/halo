@@ -2,6 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -10,6 +11,7 @@ import { useProjects, useQuietThreadShells, useServerConfigs } from "../../state
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentThreadShells } from "../../state/threads";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
+import { useThreadSelectionStore } from "../../threadSelectionStore";
 import type { Project } from "../../types";
 import Sidebar from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
@@ -184,6 +186,29 @@ describe("Halo sidebar chats", () => {
     await vi.waitFor(() => expect(listedTitles(screen)).toEqual(["chat-0", "done"]));
     await userEvent.click(history);
     await vi.waitFor(() => expect(listedTitles(screen)).toEqual(["chat-0"]));
+  });
+
+  it("leaves selected chats that a closed section hides out of the bulk menu", async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem("halo.sidebar.v1", '{"organization":"priority"}');
+    using stack = new DisposableStack();
+    const selection = useThreadSelectionStore.getState();
+    selection.clearSelection();
+    stack.defer(selection.clearSelection);
+    await using screen = await renderSidebar([
+      thread("chat-0"),
+      thread("needs-input", { hasPendingUserInput: true }),
+    ]);
+    const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    for (const title of ["chat-0", "needs-input"]) {
+      await userEvent.click(screen.getByText(title, { exact: true }), { modifiers: [modifier] });
+    }
+    expect(useThreadSelectionStore.getState().selectedThreadKeys.size).toBe(2);
+    await userEvent.click(screen.getByRole("button", { name: "Priority", exact: true }));
+    await vi.waitFor(() => expect(listedTitles(screen)).toEqual(["chat-0"]));
+    await userEvent.click(screen.getByText("chat-0", { exact: true }), { button: "right" });
+    await expect.element(page.getByText("Delete (1)", { exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
   });
 
   it("lists scheduled threads in Automations, including finished runs", async () => {

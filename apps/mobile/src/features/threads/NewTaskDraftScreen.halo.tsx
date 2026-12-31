@@ -196,7 +196,7 @@ export function NewTaskDraftContext(props: {
           accessibilityHint={gt`Choose environment`}
           accessibilityLabel={gt`Environment: ${{ environment: props.environmentLabel }}`}
           chevronDirection="right"
-          disabled={props.locked}
+          disabled={props.locked || flow.machineLocked}
           icon={props.environmentIcon}
           label={props.environmentLabel}
           maxWidth={170}

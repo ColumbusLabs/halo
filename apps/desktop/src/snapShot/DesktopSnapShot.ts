@@ -472,6 +472,7 @@ async function captureSource({
   accessibilityProcessPool,
   regionSnapShotPool,
   prepareReveal,
+  workingPopout,
   onLinuxFeedback,
 }: {
   mode: DesktopSnapShotState["mode"];
@@ -487,6 +488,7 @@ async function captureSource({
   accessibilityProcessPool: AccessibilityProcessPool;
   regionSnapShotPool: RegionSnapShotPool;
   prepareReveal: () => Promise<void>;
+  workingPopout: Electron.BrowserWindow | undefined;
   onLinuxFeedback: (feedback: LinuxCaptureFeedback) => void;
 }) {
   let active: ActiveWindow | undefined;
@@ -495,6 +497,7 @@ async function captureSource({
   let linuxActivationFailure: { readonly cause: unknown } | undefined;
   const destinationWindow =
     Electron.BrowserWindow.getFocusedWindow() ??
+    workingPopout ??
     Electron.BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
   const destinationWindowBounds = destinationWindow?.getBounds();
   {
@@ -955,6 +958,7 @@ export const make = Effect.gen(function* () {
       flash.dispose();
       transition.dispose();
       yield* fileSystem.makeDirectory(captureDirectory, { recursive: true });
+      const workingPopout = Option.getOrUndefined(yield* desktopWindow.workingThreadPopout);
       yield* emit({ type: "requested", id: id as DesktopSnapShotId });
       const snapshot = yield* Effect.tryPromise({
         try: () =>
@@ -972,6 +976,7 @@ export const make = Effect.gen(function* () {
             accessibilityProcessPool,
             regionSnapShotPool,
             prepareReveal: () => runPromise(desktopWindow.prepareCaptureReveal),
+            workingPopout,
             onLinuxFeedback: (feedback) => {
               linuxFeedback = { id, feedback };
             },
@@ -988,7 +993,7 @@ export const make = Effect.gen(function* () {
       if (snapshot.animationStarted) {
         yield* emit({ type: "started", id: id as DesktopSnapShotId });
       } else {
-        yield* desktopWindow.activate.pipe(Effect.ignoreCause);
+        yield* desktopWindow.activateForCapture.pipe(Effect.ignoreCause);
       }
       return { id, capturedAt, ...snapshot };
     }).pipe(Effect.mapError((cause) => captureFailure(cause, id)));
