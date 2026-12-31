@@ -1722,6 +1722,10 @@ it("offers Cite after a touch long press and follows selection handle changes", 
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   const answer = page.getByText("Answer 0 for touch-selection.");
   await expect.element(answer).toBeVisible();
+  // ProseMirror puts its caret back 20ms after the opening autofocus, which would take the selection.
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveFocus();
+  (editor.element() as HTMLElement).blur();
   const reply = answer.element();
   const selection = window.getSelection()!;
   const touch = { pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
