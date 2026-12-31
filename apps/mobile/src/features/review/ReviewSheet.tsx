@@ -51,8 +51,7 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
-import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
-import { gitRepositoryTargetFromRoute } from "../../state/thread-git-target";
+import { reviewSectionForRepository } from "@t3tools/client-runtime/state/thread-repositories";
 import { useReviewCacheForThread } from "./reviewState";
 import {
   isNativeReviewDiffDrawEvent,
@@ -94,6 +93,8 @@ function ReviewHeader(
     readonly onOpenChangedFilesSheet?: () => void;
     readonly codeWordBreak: boolean;
     readonly onToggleCodeWordBreak: () => void;
+    readonly gitChoices: ReturnType<typeof useReviewSections>["gitChoices"];
+    readonly onSelectGitRepository: (path: string | null) => void;
     readonly selectedRepositoryKey: string | null;
     readonly onSelectRepository: (key: string | null) => void;
     readonly fileFilter: ReturnType<typeof useHideTestFilesPreference>;
@@ -144,7 +145,7 @@ function ReviewHeader(
             : undefined
       }
       menus={[
-        ...(presentation.gitMenu ? [presentation.gitMenu] : []),
+        ...(presentation.gitMenu && props.selectedThreadCwd !== null ? [presentation.gitMenu] : []),
         ...(props.showSectionToolbar
           ? [
               {
@@ -197,6 +198,20 @@ function ReviewHeader(
                             subtitle: section.subtitle ?? undefined,
                             selected: section.id === props.selectedSection?.id,
                             onPress: () => props.onSelectSection(section.id),
+                          })),
+                        },
+                      ]
+                    : []),
+                  ...(props.gitChoices.length > 0 && !props.selectedSection?.repositoryGroups
+                    ? [
+                        {
+                          id: "git-repositories",
+                          title: gt`Repositories`,
+                          items: props.gitChoices.map((choice) => ({
+                            id: `git-repository:${choice.repositoryPath ?? ""}`,
+                            title: choice.name,
+                            selected: choice.selected && props.selectedSection?.kind !== "turn",
+                            onPress: () => props.onSelectGitRepository(choice.repositoryPath),
                           })),
                         },
                       ]
@@ -540,7 +555,7 @@ function ReviewFileNavigator({ files, sectionId, onSelectFile, ref }: ReviewFile
 type ReviewSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly repositoryCwd?: string;
+  readonly repositoryPath?: string;
   /** A turn's changed file to open at, from a chat file link's Open diff. */
   readonly turnCount?: number;
   readonly path?: string;
@@ -571,16 +586,19 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
   const { draftMessage, draftContext } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
-  const { selectedThreadCwd } = useSelectedThreadWorktree();
-  const gitRepository = gitRepositoryTargetFromRoute(props.route.params);
-  const gitCwd = gitRepository?.cwd ?? selectedThreadCwd;
+  const [gitRepositoryPath, setGitRepositoryPath] = useState<string | null>(
+    props.route.params.repositoryPath ?? null,
+  );
   const topContentInset = useContentTopInset();
   const bottomContentInset = useSheetContentBottomInset();
 
   const {
     error,
     reviewSections,
-    selectedSection,
+    gitChoices,
+    gitRepository,
+    gitCwd,
+    selectedSection: activeSection,
     refreshSelectedSection,
     selectSection,
     isSelectedSectionPending,
@@ -588,13 +606,15 @@ export function ReviewSheet(props: ReviewSheetProps) {
     enabled: isEnvironmentReady,
     environmentId,
     threadId,
-    gitCwd,
-    gitRepositoryCwd: gitRepository?.cwd,
     reviewCache,
+    repositoryPath: gitRepositoryPath,
   });
+  const selectedSection =
+    activeSection === null ? null : reviewSectionForRepository(activeSection, gitRepository);
+  const gitRepositoryName = activeSection?.kind === "turn" ? null : gitRepository?.name;
   useReviewDiffPrewarming({
     threadKey: reviewCache.threadKey,
-    sections: reviewSections,
+    sections: reviewSections.map((section) => reviewSectionForRepository(section, gitRepository)),
     selectedSectionId: selectedSection?.id ?? null,
   });
   const [repositorySelection, setRepositorySelection] = useState<{
@@ -740,8 +760,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
     files: nativeReviewDiffData.files,
     selection: initialNativeSelection,
   });
-  // Thread actions lack the repository context required by a live diff in another checkout.
-  const showThreadActions = gitRepository === undefined || selectedSection?.kind === "turn";
   const [quotedToastCount, setQuotedToastCount] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- auto-dismisses the quote confirmation toast after a short delay
   useEffect(() => {
@@ -752,7 +770,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const commentSelection = useReviewCommentSelectionController({
     environmentId,
     threadId,
-    selectedSection: showThreadActions ? selectedSection : null,
+    selectedSection,
     nativeReviewDiffData,
     onQuoted: () => setQuotedToastCount((count) => count + 1),
   });
@@ -920,11 +938,9 @@ export function ReviewSheet(props: ReviewSheetProps) {
       params: { environmentId: String(environmentId), threadId: String(threadId) },
     });
   };
-  const selectedRepositoryName =
-    selectedSection?.kind === "turn" ? selectedRepository?.name : gitRepository?.name;
   const androidHeaderSubtitle = [
-    selectedSection?.title,
-    selectedRepositoryName,
+    activeSection?.title,
+    selectedRepository?.name ?? gitRepositoryName,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
   ]
@@ -995,7 +1011,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     return <>{children}</>;
   })();
   const headerSubtitle = [
-    selectedRepositoryName,
+    selectedRepository?.name ?? gitRepositoryName,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
     pendingReviewCommentCount > 0
@@ -1010,7 +1026,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const headerTitleText = selectedSection?.title ?? gt`Review changes`;
+  const headerTitleText = activeSection?.title ?? gt`Review changes`;
 
   return (
     <>
@@ -1026,10 +1042,16 @@ export function ReviewSheet(props: ReviewSheetProps) {
         title={headerTitleText}
         subtitle={headerSubtitle}
         androidSubtitle={androidHeaderSubtitle}
-        selectedThreadCwd={selectedThreadCwd}
-        showThreadGitMenu={showThreadActions}
+        selectedThreadCwd={gitRepository === null ? gitCwd : null}
+        gitChoices={gitChoices}
+        onSelectGitRepository={(path) => {
+          clearInitialNativeSelection();
+          commentSelection.clearSelection();
+          setGitRepositoryPath(path);
+          if (!activeSection || activeSection.kind === "turn") selectSection("git:working-tree");
+        }}
         sectionMenu={sectionMenu}
-        selectedSection={selectedSection}
+        selectedSection={activeSection}
         showSectionToolbar={showSectionToolbar}
         showChangedFilesToggle={showChangedFilesToggle}
         showChangedFilesSheetButton={
@@ -1114,7 +1136,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
                     tokensResetKey={nativeBridge.tokensResetKey}
                     viewedFileIdsJson={nativeBridge.viewedFileIdsJson}
                     onDebug={handleNativeDebug}
-                    {...(showThreadActions ? { onPressLine: commentSelection.onPressLine } : {})}
+                    onPressLine={commentSelection.onPressLine}
                     onVisibleFileChange={handleVisibleFileChange}
                     onToggleComment={nativeBridge.onToggleComment}
                     onToggleFile={handleNativeToggleFile}

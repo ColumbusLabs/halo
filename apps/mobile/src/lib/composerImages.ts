@@ -362,10 +362,14 @@ async function pickerFileLimit(advertised: number, readMaxBytes?: () => Promise<
     : clampFileAttachmentUploadBytes(advertised);
 }
 
+/** How many of the prepared attachments take a slot, when the draft's server may refuse some later. */
+type CountAccepted = (attachments: ReadonlyArray<DraftComposerAttachment>) => number;
+
 export async function pickComposerFiles(input: {
   readonly existingCount: number;
   readonly maxBytes?: number;
   readonly readMaxBytes?: (() => Promise<number>) | undefined;
+  readonly countAccepted?: CountAccepted;
   readonly acceptSelection?: () => boolean;
   readonly resizeImages?: boolean;
 }): Promise<{
@@ -414,7 +418,7 @@ export async function pickComposerFiles(input: {
     let error: string | null = null;
     let exceededAttachmentLimit = false;
     for (const file of result.assets) {
-      if (attachments.length >= remainingSlots) {
+      if ((input.countAccepted?.(attachments) ?? attachments.length) >= remainingSlots) {
         exceededAttachmentLimit = true;
         break;
       }
@@ -532,6 +536,7 @@ export async function pickComposerMedia(input: {
   readonly existingCount: number;
   readonly maxVideoBytes?: number;
   readonly readMaxBytes?: (() => Promise<number>) | undefined;
+  readonly countAccepted?: CountAccepted;
   readonly acceptSelection?: () => boolean;
   readonly resizeImages?: boolean;
 }): Promise<{
@@ -589,6 +594,7 @@ export async function pickComposerMedia(input: {
       input.maxVideoBytes,
       input.readMaxBytes,
       input.resizeImages,
+      input.countAccepted,
     );
   } finally {
     if (source !== "library") {
@@ -605,13 +611,14 @@ async function prepareComposerMedia(
   maxVideoBytes: number | undefined,
   readMaxBytes: (() => Promise<number>) | undefined,
   resizeImages: boolean | undefined,
+  countAccepted: CountAccepted | undefined,
 ) {
   const m = await getMessages();
   const attachments: DraftComposerAttachment[] = [];
   let error: string | null = null;
 
   for (const asset of assets) {
-    if (attachments.length >= remainingSlots) {
+    if ((countAccepted?.(attachments) ?? attachments.length) >= remainingSlots) {
       error = m(
         msg`You can attach up to ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments per message.`,
       );

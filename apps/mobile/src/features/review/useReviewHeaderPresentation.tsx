@@ -24,7 +24,6 @@ export function useReviewHeaderPresentation(props: {
   readonly subtitle: string;
   readonly androidSubtitle: string;
   readonly selectedThreadCwd: string | null;
-  readonly showThreadGitMenu: boolean;
   readonly selectedSection: ReviewSectionItem | null;
   readonly onRefresh: () => Promise<void>;
 }): ReviewHeaderPresentation {
@@ -32,7 +31,7 @@ export function useReviewHeaderPresentation(props: {
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const gitStatusQuery = useEnvironmentQuery(
-    props.showThreadGitMenu && selectedThread !== null && props.selectedThreadCwd !== null
+    selectedThread !== null && props.selectedThreadCwd !== null
       ? vcsEnvironment.status({
           environmentId: selectedThread.environmentId,
           input: { cwd: props.selectedThreadCwd },
@@ -41,9 +40,7 @@ export function useReviewHeaderPresentation(props: {
   );
   // Selection-based git hooks apply only to reviews of the selected thread.
   const gitMenuAvailable =
-    props.showThreadGitMenu &&
-    selectedThread !== null &&
-    String(selectedThread.id) === String(props.threadId);
+    selectedThread !== null && String(selectedThread.id) === String(props.threadId);
   const gitMenu = useThreadGitMenuDefinition({
     environmentId: props.environmentId,
     threadId: props.threadId,

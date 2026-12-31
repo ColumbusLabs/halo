@@ -138,7 +138,7 @@ export function HaloThreadChangesPill(props: {
     navigation.navigate("ThreadReview", {
       environmentId: props.environmentId,
       threadId: props.threadId,
-      ...(props.summary.repositoryCwd ? { repositoryCwd: props.summary.repositoryCwd } : {}),
+      ...(props.summary.repositoryPath ? { repositoryPath: props.summary.repositoryPath } : {}),
     });
   };
   return <ThreadChangesPill summary={props.summary} onPress={openChangeReview} />;

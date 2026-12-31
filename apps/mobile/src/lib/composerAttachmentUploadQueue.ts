@@ -1,5 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerConfig } from "@t3tools/contracts/server";
+import { resolveMarkedText } from "@t3tools/client-runtime/errors";
 import {
   directFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
@@ -110,7 +111,12 @@ export function composerAttachmentUploadBlockReason(
       continue;
     }
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];
-    if (state?.status === "failed") return resolve(msg("Retry or remove the failed attachment"));
+    if (state?.status === "failed") {
+      return resolveMarkedText(
+        state.i18nMessage ?? [msg("Retry or remove the failed attachment")],
+        resolve,
+      );
+    }
   }
   return null;
 }

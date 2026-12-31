@@ -60,7 +60,7 @@ describe("thread changes pill summary", () => {
           checkpoints: [checkpoint(2, { count: 10, additions: 20, deletions: 0 })],
           checkpointScopes: [],
         },
-        { cwd: "/workspace/api", status: git },
+        { repositoryPath: "/workspace/api", status: git },
       ),
     ).toEqual({
       sectionId: "git:working-tree",
@@ -103,7 +103,7 @@ describe("thread changes pill summary", () => {
     (isRepo) => {
       const root = { isRepo, workingTree: { files: [], insertions: 0, deletions: 0 } };
       const api = {
-        cwd: "/workspace/api",
+        repositoryPath: "/workspace/api",
         status: {
           isRepo: true,
           workingTree: {
@@ -123,9 +123,9 @@ describe("thread changes pill summary", () => {
           api,
         ),
       ).toEqual({
-        sectionId: "git:working-tree:/workspace/api",
+        sectionId: "git:working-tree",
         kind: "working-tree",
-        repositoryCwd: "/workspace/api",
+        repositoryPath: "/workspace/api",
         count: 1,
         additions: 4,
         deletions: 2,
@@ -147,7 +147,7 @@ describe("thread changes pill summary", () => {
     const checked: string[] = [];
     expect(
       findDirtyTrackedThreadWorktree(
-        paths.map((cwd) => ({ cwd })),
+        paths.map((cwd) => ({ repositoryPath: cwd, cwd })),
         "/workspace",
         "/workspace",
         (cwd) => {
@@ -157,7 +157,7 @@ describe("thread changes pill summary", () => {
             : { ...dirty, workingTree: { ...dirty.workingTree, rootPath: cwd } };
         },
       ),
-    ).toMatchObject({ cwd: "/workspace/api" });
+    ).toMatchObject({ repositoryPath: "/workspace/api" });
     expect(checked).toEqual(["/workspace-alias", "/workspace/api"]);
   });
 
