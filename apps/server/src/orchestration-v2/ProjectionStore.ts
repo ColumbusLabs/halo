@@ -13532,14 +13532,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       )`;
     };
 
-    const isAutomationShellRun = (alias: string) => {
-      const run = sql.literal(alias);
-      return sql`EXISTS (
+    const isAutomationShellRun = (alias: string) => sql`EXISTS (
         SELECT 1 FROM orchestration_v2_projection_messages prompt
-        WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
+        WHERE prompt.message_id = json_extract(${readableRunPayload(alias)}, '$.userMessageId')
           AND json_extract(prompt.payload_json, '$.scheduledTaskId') IS NOT NULL
       )`;
-    };
 
     // Mirrors the latestRunQuiet projection up to the tool check, which quietRunFromToolsJson finishes.
     // NULL when the run is not a quiet candidate, else a JSON array of its possible tool replies.
