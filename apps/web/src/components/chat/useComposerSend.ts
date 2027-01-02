@@ -125,6 +125,8 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
+import { haloSendAt } from "./haloSendLaterMenu.halo";
+import { holdComposerMessage } from "../../state/haloSendLater.halo";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -1303,6 +1305,88 @@ export function useComposerSend(input: ComposerSendInput) {
         : (readEnvironmentPresentation(environmentId)?.serverConfig ?? null) !== null;
     // Uploads finish after the message shows as sending; the turn starts once they land.
     if (turnUsesAttachmentUploads) startDraftAttachmentUploads(composerAttachmentsSnapshot);
+
+    const sendAt = haloSendAt(e);
+    if (sendAt !== null) {
+      if (multipleModelSelections !== null) {
+        sendInFlightRef.current = false;
+        setThreadError(threadIdForSend, m(msg("Choose one model to send a message later.")));
+        return;
+      }
+      const sendGroup = draftSendGroup(draftThread?.group, environmentId);
+      const held = await settlePromise(async () => {
+        const attachments = await prepareTurnAttachments({
+          environmentId,
+          attachments: composerAttachmentsSnapshot,
+          usesAttachmentUploads: turnUsesAttachmentUploads,
+          draftTarget: composerDraftTarget,
+        });
+        return holdComposerMessage({
+          environmentId,
+          sendAt,
+          // Its own id: this draft can go on to start another chat before the held one is sent.
+          threadId: isLocalDraftThread ? newThreadId() : threadIdForSend,
+          projectId: activeProject.id,
+          title: deriveComposerSendTitle(sendSnapshot, m),
+          message: {
+            messageId: messageIdForSend,
+            role: "user",
+            attachments,
+            ...withMessageContext({
+              text: outgoingMessageText,
+              context: buildOutgoingMessageContext(
+                boundAttachmentIds(attachments, composerAttachmentsSnapshot),
+              ),
+            }),
+          },
+          settings: {
+            modelSelection: ctxSelectedModelSelection,
+            runtimeMode,
+            interactionMode: DEFAULT_INTERACTION_MODE,
+          },
+          freshContext: freshArm !== undefined,
+          newChat: isLocalDraftThread
+            ? {
+                branch: activeThreadBranch,
+                worktreePath: activeThread.worktreePath,
+                ...(sendGroup ? { group: sendGroup } : {}),
+              }
+            : null,
+          existingTitle: activeThread.title,
+          prepareWorktree: prepareWorktree
+            ? {
+                projectCwd: activeProject.workspaceRoot,
+                ...(baseBranchForWorktree === undefined
+                  ? plainProjectBaseBranch && { plainProjectBaseBranch }
+                  : { baseBranch: baseBranchForWorktree }),
+                ...(startFromOrigin ? { startFromOrigin: true } : {}),
+                ...(worktreeRepositories ? { repositories: worktreeRepositories } : {}),
+              }
+            : null,
+        });
+      });
+      sendInFlightRef.current = false;
+      const failure =
+        held._tag === "Failure" ? held : held.value._tag === "Failure" ? held.value : null;
+      if (failure !== null) {
+        const reason = thrownErrorMessage(squashAtomCommandFailure(failure), m);
+        setThreadError(
+          threadIdForSend,
+          reason
+            ? m(msg`Message not scheduled. ${{ reason }}`)
+            : m(msg("Message not scheduled. Try again.")),
+        );
+        return;
+      }
+      setThreadError(threadIdForSend, null);
+      if (freshArm !== undefined) disarmFreshSession(routeThreadKey, freshArm);
+      // A draft edited on the way is the next message.
+      if (draftChangedDuringPreparation()) return;
+      clearComposerDraftContent(composerDraftTarget);
+      writeToEditor("");
+      if (turnUsesAttachmentUploads) releaseDraftAttachments(composerAttachmentsSnapshot);
+      return;
+    }
 
     if (
       isCurrentRouteThread() &&

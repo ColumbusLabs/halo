@@ -2,15 +2,18 @@ import { msg } from "gt-react-native";
 import * as Schema from "effect/Schema";
 
 import { m } from "../../i18n/haloMessages.halo";
+import { throwIfVoiceTranscriptionAborted } from "@t3tools/client-runtime/voice-input";
 import {
-  VoiceTranscriptionError,
-  throwIfVoiceTranscriptionAborted,
-  type VoiceTranscriber,
-} from "@t3tools/client-runtime/voice-input";
+  createPhoneTranscriber,
+  phoneTranscriptionFailure,
+  recordingExtension,
+  sendPhoneRequest,
+  type PhoneFetch,
+  type PhoneKeyCheck,
+} from "./phoneTranscriber.halo";
 
 export const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-1";
 const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta";
-const REQUEST_TIMEOUT_MS = 90_000;
 // Inline audio shares a 20 MB request limit with the JSON around it.
 const MAX_BASE64_LENGTH = 19_000_000;
 const MIME_TYPES: Record<string, string> = {
@@ -21,17 +24,6 @@ const MIME_TYPES: Record<string, string> = {
   ogg: "audio/ogg",
   webm: "audio/webm",
 };
-
-type GeminiRequest = {
-  readonly method: "GET" | "POST";
-  readonly headers: Record<string, string>;
-  readonly body?: string;
-  readonly redirect: "error";
-  readonly signal: AbortSignal;
-};
-type GeminiResponse = { readonly ok: boolean; readonly status: number; text(): Promise<string> };
-/** The slice of `fetch` this needs, so Expo's native fetch fits without a cast. */
-export type GeminiFetch = (url: string, init: GeminiRequest) => Promise<GeminiResponse>;
 
 const InteractionResponse = Schema.Struct({
   status: Schema.String,
@@ -52,19 +44,19 @@ const InteractionResponse = Schema.Struct({
 });
 const decodeInteraction = Schema.decodeUnknownSync(InteractionResponse);
 
-function failure(message: string, status?: number) {
-  return new VoiceTranscriptionError({
-    code: "transcription-failed",
-    message,
-    // Google's bodies never echo the key, but the cause still carries only the status.
-    ...(status === undefined ? {} : { cause: new Error(`Gemini responded with HTTP ${status}`) }),
-  });
-}
+const failure = (message: string, status?: number) =>
+  phoneTranscriptionFailure(message, "Gemini", status);
 
-function mimeType(uri: string) {
-  const extension = uri.split(/[?#]/, 1)[0]!.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_TYPES[extension];
-}
+const send = (
+  fetch: PhoneFetch,
+  url: string,
+  init: Parameters<typeof sendPhoneRequest>[2],
+  signal: AbortSignal,
+) =>
+  sendPhoneRequest(fetch, url, init, signal, {
+    slow: () => m(msg("Gemini took too long to respond. Try again.")),
+    unreachable: () => m(msg("Couldn’t reach Gemini. Check your connection and try again.")),
+  });
 
 function isKeyRejection(status: number, body: string) {
   return status === 401 || status === 403 || (status === 400 && body.includes("API_KEY_INVALID"));
@@ -115,103 +107,53 @@ export function readGeminiTranscript(json: unknown) {
     .join("\n");
 }
 
-/** Sends and reads the body under one deadline; the caller's signal still cancels without a deadline error. */
-async function send(
-  fetch: GeminiFetch,
-  url: string,
-  init: Omit<GeminiRequest, "redirect" | "signal">,
-  signal: AbortSignal,
-) {
-  throwIfVoiceTranscriptionAborted(signal);
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, REQUEST_TIMEOUT_MS);
-  const cancel = () => controller.abort();
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    const response = await fetch(url, { ...init, redirect: "error", signal: controller.signal });
-    return { ok: response.ok, status: response.status, body: await response.text() };
-  } catch (cause) {
-    throwIfVoiceTranscriptionAborted(signal);
-    throw new VoiceTranscriptionError({
-      code: "transcription-failed",
-      message: timedOut
-        ? m(msg("Gemini took too long to respond. Try again."))
-        : m(msg("Couldn’t reach Gemini. Check your connection and try again.")),
-      cause,
-    });
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
-  }
-}
-
 export function createGeminiTranscriber(input: {
   readonly apiKey: string;
   readonly smart: boolean;
   readonly canSend: () => boolean;
   readonly readAudio: (uri: string) => Promise<string>;
-  readonly fetch: GeminiFetch;
-}): VoiceTranscriber {
-  function check(signal: AbortSignal) {
-    throwIfVoiceTranscriptionAborted(signal);
-    if (!input.canSend())
-      throw new VoiceTranscriptionError({
-        code: "cancelled",
-        message: m(msg("Your transcription choice changed.")),
-      });
-  }
-  return {
-    async prepare({ signal }) {
-      check(signal);
-      return {
-        locale: "auto",
-        async transcribe(uri, { signal }) {
-          check(signal);
-          const mime = mimeType(uri);
-          if (!mime) throw failure(m(msg("Gemini can’t read this recording format.")));
-          const audio = await input.readAudio(uri);
-          check(signal);
-          if (!audio.length)
-            throw failure(m(msg("This recording couldn’t be read. Try recording again.")));
-          if (audio.length > MAX_BASE64_LENGTH)
-            throw failure(m(msg("This recording is too large to send to Gemini.")));
-          const { ok, status, body } = await send(
-            input.fetch,
-            `${GEMINI_API}/interactions`,
-            {
-              method: "POST",
-              headers: { "content-type": "application/json", "x-goog-api-key": input.apiKey },
-              body: JSON.stringify(geminiTranscriptionRequest(audio, mime, input.smart)),
-            },
-            signal,
-          );
-          check(signal);
-          if (!ok) throw responseFailure(status, body);
-          let json: unknown;
-          try {
-            json = JSON.parse(body);
-          } catch {
-            throw failure(m(msg("Gemini sent a response Halo couldn’t read.")));
-          }
-          return readGeminiTranscript(json);
+  readonly fetch: PhoneFetch;
+}) {
+  return createPhoneTranscriber({
+    canSend: input.canSend,
+    async transcribe(uri, signal, check) {
+      const mime = MIME_TYPES[recordingExtension(uri)];
+      if (!mime) throw failure(m(msg("Gemini can’t read this recording format.")));
+      const audio = await input.readAudio(uri);
+      check();
+      if (!audio.length)
+        throw failure(m(msg("This recording couldn’t be read. Try recording again.")));
+      if (audio.length > MAX_BASE64_LENGTH)
+        throw failure(m(msg("This recording is too large to send to Gemini.")));
+      const { ok, status, body } = await send(
+        input.fetch,
+        `${GEMINI_API}/interactions`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": input.apiKey },
+          body: JSON.stringify(geminiTranscriptionRequest(audio, mime, input.smart)),
         },
-      };
+        signal,
+      );
+      check();
+      if (!ok) throw responseFailure(status, body);
+      let json: unknown;
+      try {
+        json = JSON.parse(body);
+      } catch {
+        throw failure(m(msg("Gemini sent a response Halo couldn’t read.")));
+      }
+      return readGeminiTranscript(json);
     },
-  };
+  });
 }
-
-export type GeminiKeyCheck = "valid" | "rejected" | "model-unavailable" | "unreachable";
 
 /** A free metadata request that proves the key works and can see the transcription model. */
 export async function checkGeminiKey(
   apiKey: string,
-  fetch: GeminiFetch,
+  fetch: PhoneFetch,
   signal: AbortSignal,
-): Promise<GeminiKeyCheck> {
+): Promise<PhoneKeyCheck> {
   let response: Awaited<ReturnType<typeof send>>;
   try {
     response = await send(

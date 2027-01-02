@@ -41,8 +41,8 @@ import {
   VoiceStatusRow,
 } from "./VoiceModelSection";
 import { CloudVoiceChoice, CloudVoiceSheet, CloudVoiceStatus } from "./CloudVoiceSection";
-import { GeminiVoiceChoice, GeminiVoiceSection } from "./GeminiVoiceSection.halo";
-import { geminiVoiceAtom } from "../voice-input/geminiVoice.halo";
+import { PhoneVoiceChoice, PhoneVoiceSection } from "./PhoneVoiceSection.halo";
+import { geminiVoice, openaiVoice } from "../voice-input/phoneVoice.halo";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
@@ -249,7 +249,9 @@ export function SettingsVoiceRouteScreen() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const { grant, environments, isReady, grantEnvironment } = useGrantEnvironment();
-  const geminiEnabled = useAtomValue(geminiVoiceAtom)?.enabled === true;
+  const geminiEnabled = useAtomValue(geminiVoice.atom)?.enabled === true;
+  const openaiEnabled = useAtomValue(openaiVoice.atom)?.enabled === true;
+  const onPhoneProvider = geminiEnabled || openaiEnabled;
   // An environment whose cloud sheet is open; it may not hold the grant yet.
   const [cloudSheet, setCloudSheet] = useState<EnvironmentId | null>(null);
   // A sheet whose environment lost cloud transcription is gone, so its pending choice is too.
@@ -305,7 +307,7 @@ export function SettingsVoiceRouteScreen() {
           <ListChoiceRow
             label={gt`This device`}
             description={gt`Audio stays on this device and is transcribed here.`}
-            selected={!grant && !sheetEnvironment && !geminiEnabled}
+            selected={!grant && !sheetEnvironment && !onPhoneProvider}
             onPress={() => {
               setCloudSheet(null);
               saveDestination(null, m);
@@ -324,8 +326,14 @@ export function SettingsVoiceRouteScreen() {
                 onCloudOnly={() => setCloudSheet(environment.environmentId)}
               />
             ))}
-          <GeminiVoiceChoice
-            selected={geminiEnabled && !sheetEnvironment}
+          <PhoneVoiceChoice
+            provider="gemini"
+            suppressed={sheetEnvironment !== undefined}
+            onChoose={() => setCloudSheet(null)}
+          />
+          <PhoneVoiceChoice
+            provider="openai"
+            suppressed={sheetEnvironment !== undefined}
             onChoose={() => setCloudSheet(null)}
           />
           {isReady && grant && !grantEnvironment ? (
@@ -339,7 +347,7 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
-        {status && (destination || !geminiEnabled) ? (
+        {status && (destination || !onPhoneProvider) ? (
           <SettingsSection
             footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}
           >
@@ -358,7 +366,8 @@ export function SettingsVoiceRouteScreen() {
             onClose={() => setCloudSheet(null)}
           />
         ) : null}
-        <GeminiVoiceSection />
+        <PhoneVoiceSection provider="gemini" />
+        <PhoneVoiceSection provider="openai" />
         {permission === "ask" || permission === "denied" ? (
           <SettingsSection
             title={gt`Microphone access`}

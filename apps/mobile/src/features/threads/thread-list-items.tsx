@@ -181,6 +181,7 @@ import {
   haloPendingRowLayout,
   haloThreadRowAccessibilityLabel,
   haloThreadRowDots,
+  haloThreadRowWaitingColor,
   haloThreadSwipes,
   haloTriageAccessibility,
 } from "./thread-list-v2-items.halo";
@@ -355,6 +356,7 @@ export function ThreadRowStatus(props: {
   readonly value: ThreadRowStatusValue;
   /** A working chat hops dots in this color, or the app accent without one. */
   readonly working?: { readonly color: string | undefined } | undefined;
+  readonly waitingColor?: string | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -400,6 +402,7 @@ export function ThreadRowStatus(props: {
         }
         working={props.working !== undefined}
         workingColor={props.working?.color}
+        color={props.waitingColor}
       />
       <Text
         className={cn(
@@ -1686,6 +1689,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   });
   const fadeCard = shouldFadeThreadRow({ status, selected });
   const dots = haloThreadRowDots(status, thread, providerInstance);
+  const waitingColor = haloThreadRowWaitingColor(status, thread, providerInstance, theme);
   const livePendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -2490,6 +2494,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       environmentId={thread.environmentId}
       selected={selected}
       working={dots}
+      waitingColor={waitingColor}
       value={{
         kind: "run",
         label: statusEntry,
@@ -2669,6 +2674,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       statusLabel={statusLabel}
       working={dots !== undefined}
       workingColor={dots?.color}
+      waitingColor={waitingColor}
     />
   ) : null;
   const haloTriage = haloTriageAccessibility(gt, {

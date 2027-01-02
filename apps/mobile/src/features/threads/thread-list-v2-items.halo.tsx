@@ -16,7 +16,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { LiveActivityDots } from "./live-activity-dots";
-import { modelAccentColor } from "./model-preset-switcher";
+import { modelAccentColor, readableModelAccent } from "./model-preset-switcher";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { selectedThreadRowColors } from "./thread-list-row-appearance";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -90,6 +90,8 @@ export function ThreadRowStatusIcon(props: {
   /** A working chat hops dots in its model's color, or the app accent without one. */
   readonly working: boolean;
   readonly workingColor: string | undefined;
+  /** The lead model's color for an icon that isn't the dots, such as the waiting circle. */
+  readonly color?: string | undefined;
 }) {
   if (props.working) {
     return (
@@ -108,7 +110,9 @@ export function ThreadRowStatusIcon(props: {
     <SymbolView
       name={props.name}
       size={props.size}
-      tintColorClassName={props.tintColorClassName}
+      {...(props.color === undefined
+        ? { tintColorClassName: props.tintColorClassName }
+        : { tintColor: props.color })}
       type="monochrome"
       weight="semibold"
     />
@@ -121,13 +125,30 @@ export function haloThreadRowDots(
   providerInstance: ThreadRowProviderInstance | null,
 ) {
   if (status !== "preparing" && status !== "working") return undefined;
-  return {
-    color: modelAccentColor(
-      thread.modelSelection.model,
-      providerInstance?.driverKind,
-      providerInstance?.accentColor,
-    ),
-  };
+  return { color: threadModelColor(thread, providerInstance) };
+}
+
+/** A waiting chat keeps its still circle, in its lead model's color adjusted to stay visible. */
+export function haloThreadRowWaitingColor(
+  status: ThreadListStatus,
+  thread: EnvironmentThreadShell,
+  providerInstance: ThreadRowProviderInstance | null,
+  theme: Parameters<typeof readableModelAccent>[1],
+) {
+  if (status !== "waiting") return undefined;
+  const color = threadModelColor(thread, providerInstance);
+  return color === undefined ? undefined : readableModelAccent(color, theme, 3);
+}
+
+function threadModelColor(
+  thread: EnvironmentThreadShell,
+  providerInstance: ThreadRowProviderInstance | null,
+) {
+  return modelAccentColor(
+    thread.modelSelection.model,
+    providerInstance?.driverKind,
+    providerInstance?.accentColor,
+  );
 }
 
 interface HaloCompactRow {
@@ -215,6 +236,7 @@ export function HaloCompactThreadRowContent(props: {
     | undefined;
   readonly working: boolean;
   readonly workingColor: string | undefined;
+  readonly waitingColor: string | undefined;
 }) {
   const gt = useGT();
   const { row, selected, statusLabel, woke } = props;
@@ -289,6 +311,7 @@ export function HaloCompactThreadRowContent(props: {
             }
             working={!woke && props.working}
             workingColor={props.workingColor}
+            color={woke ? undefined : props.waitingColor}
           />
           {woke || statusLabel!.label ? (
             <Text

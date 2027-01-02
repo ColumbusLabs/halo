@@ -34,6 +34,7 @@ import { StandaloneStack } from "../layout/nested-stacks";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import type { TimeSheetCopy } from "./sendLaterCopy.halo";
 
 const durationAmounts = Array.from({ length: 99 }, (_, index) => index + 1);
 const modes = [
@@ -49,12 +50,15 @@ const units = [
 export function CustomSnoozeSheet(props: {
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
+  /** Halo's send later picks a time here too, under its own names. */
+  readonly copy?: TimeSheetCopy;
+  readonly initialDate?: Date;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { width, height } = useWindowDimensions();
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
-  const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
+  const [date, setDate] = useState(() => props.initialDate ?? new Date(Date.now() + 3_600_000));
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +111,7 @@ export function CustomSnoozeSheet(props: {
             height={popoverHeight}
             onClose={props.onClose}
             onSubmit={submit}
+            copy={props.copy}
           >
             <Host
               matchContents={{ vertical: true }}
@@ -118,7 +123,7 @@ export function CustomSnoozeSheet(props: {
                 modifiers={[padding({ all: 16 }), foregroundStyle(colors["--color-foreground"])]}
               >
                 <Picker
-                  label={gt`Snooze mode`}
+                  label={props.copy?.title ?? gt`Snooze mode`}
                   selection={mode}
                   onSelectionChange={(value: CustomSnoozeInput["mode"]) => {
                     setMode(value);
@@ -134,7 +139,7 @@ export function CustomSnoozeSheet(props: {
                 </Picker>
                 {mode === "date" ? (
                   <DatePicker
-                    title={gt`Snooze until`}
+                    title={props.copy?.title ?? gt`Snooze until`}
                     selection={date}
                     displayedComponents={["date", "hourAndMinute"]}
                     onDateChange={updateDate}
@@ -221,6 +226,7 @@ function SnoozePopoverNavigation(props: {
   readonly height: number;
   readonly onClose: () => void;
   readonly onSubmit: () => void;
+  readonly copy: TimeSheetCopy | undefined;
   readonly children: ReactNode;
 }) {
   const gt = useGT();
@@ -230,11 +236,11 @@ function SnoozePopoverNavigation(props: {
         <View style={{ width: props.width, height: props.height }}>
           <StandaloneStack>
             <SheetHeader
-              title={gt`Custom snooze`}
+              title={props.copy?.title ?? gt`Custom snooze`}
               onCancel={props.onClose}
-              accessibilityLabel={gt`Cancel custom snooze`}
+              accessibilityLabel={props.copy?.cancel ?? gt`Cancel custom snooze`}
               confirm={{
-                label: gt({ context: "verb, confirm button" })`Snooze`,
+                label: props.copy?.confirm ?? gt({ context: "verb, confirm button" })`Snooze`,
                 onPress: props.onSubmit,
               }}
             />

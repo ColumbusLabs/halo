@@ -147,6 +147,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { haloNewChatProject } from "./sidebar/haloNewChat.halo";
+import { HaloScheduledChats } from "./chat/HaloHeldMessages.halo";
 import { captureHaloThreadDrag, dropHaloThreadPopout } from "./sidebar/haloThreadDragPopout.halo";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { isHaloProject } from "./sidebar/HaloProjectIcon.halo";
@@ -4432,6 +4433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       />,
                     ];
                     if (HALO_SIDEBAR) {
+                      items.push(<HaloScheduledChats key="halo-scheduled" />);
                       items.push(
                         <HaloSidebarChats
                           key="halo-chats"

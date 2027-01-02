@@ -35,6 +35,7 @@ import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
+import type { TimeSheetCopy } from "./sendLaterCopy.halo";
 import {
   applySnoozePickerDate,
   applySnoozePickerTime,
@@ -45,6 +46,9 @@ import {
 type Props = {
   readonly onClose: () => void;
   readonly onSnooze: (snoozedUntil: string) => void;
+  /** Halo's send later picks a time here too, under its own names. */
+  readonly copy?: TimeSheetCopy;
+  readonly initialDate?: Date;
 };
 
 const roundedCorner = Shape.RoundedCorner;
@@ -80,7 +84,7 @@ export function CustomSnoozeSheet(props: Props) {
   const bodyTypography = useScaledTextRole("footnote");
   const { width: windowWidth } = useWindowDimensions();
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
-  const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
+  const [date, setDate] = useState(() => props.initialDate ?? new Date(Date.now() + 3_600_000));
   const [picker, setPicker] = useState<"date" | "time">("date");
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
@@ -153,7 +157,7 @@ export function CustomSnoozeSheet(props: Props) {
                 verticalArrangement={{ spacedBy: 16 }}
                 modifiers={[fillMaxWidth(), padding(24, 24, 24, 16)]}
               >
-                <Text style={titleTypography}>{gt`Custom snooze`}</Text>
+                <Text style={titleTypography}>{props.copy?.title ?? gt`Custom snooze`}</Text>
                 <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
                   <SegmentedControl
                     variant="card"
@@ -264,7 +268,7 @@ export function CustomSnoozeSheet(props: Props) {
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
                     <Text style={bodyTypography}>
-                      {gt({ context: "verb, confirm button" })`Snooze`}
+                      {props.copy?.confirm ?? gt({ context: "verb, confirm button" })`Snooze`}
                     </Text>
                   </TextButton>
                 </Row>

@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -242,10 +243,8 @@ import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
-import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
-  FloatingWorkingControl,
-} from "./floating-working-control";
+import { FLOATING_WORKING_CONTROL_COVERAGE } from "./floating-working-control";
+import { HaloFloatingWorkingControl } from "./HaloFloatingWorkingControl.halo";
 import {
   connectionFloatingStatus,
   type FloatingStatusAction,
@@ -275,6 +274,7 @@ import { useThreadAgentsPill } from "./ThreadAgentsSheet.halo";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { ScheduledReplies } from "./HeldMessages.halo";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
@@ -398,6 +398,7 @@ export interface ThreadDetailScreenProps {
       hasAttachmentsOrContext: boolean,
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
+    sendAt?: string,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
@@ -1715,7 +1716,10 @@ function ThreadDetailBody(
   const handleSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
+    sendAt?: string,
   ) => {
+    // Nothing joins the feed yet, so there is nothing to scroll to or decline.
+    if (sendAt !== undefined) return props.onSendMessage(undefined, undefined, undefined, sendAt);
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
     const hasUserMessage =
@@ -2226,7 +2230,10 @@ function ThreadDetailBody(
                   importantForAccessibility={showModelSwitcher ? "no-hide-descendants" : "auto"}
                   pointerEvents={showModelSwitcher ? "none" : "auto"}
                 >
-                  <FloatingWorkingControl
+                  <HaloFloatingWorkingControl
+                    threadRef={scopeThreadRef(props.environmentId, props.selectedThread.id)}
+                    model={props.selectedThread.modelSelection.model}
+                    provider={providerSubagentProvider}
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
                     commitPush={commitPush}
@@ -2320,6 +2327,10 @@ function ThreadDetailBody(
                         onClose={props.onCloseSideChats}
                       />
                     ) : null}
+                    <ScheduledReplies
+                      environmentId={props.environmentId}
+                      threadId={props.selectedThread.id}
+                    />
                     {props.onCloseBackground && backgroundLine ? (
                       <ThreadStatusLine
                         line={backgroundLine}

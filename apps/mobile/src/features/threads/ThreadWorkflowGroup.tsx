@@ -25,7 +25,8 @@ import type { TreeRowProps } from "../../components/ui/TreeRow.types";
 import { cn } from "../../lib/cn";
 import { useThreadShell } from "../../state/entities";
 import { SubagentProviderSegment, useSubagentProvider, type SubagentProvider } from "./SubagentRow";
-import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
+import { HaloSubagentStatusDot } from "./HaloSubagentStatusDot.halo";
+import { SUBAGENT_TONE_TEXT_CLASS } from "./SubagentStatusDot";
 import {
   nextWorkflowSelection,
   resolveSubagentRowPresentation,
@@ -235,7 +236,15 @@ function WorkflowMemberRow(props: {
     <TreeRow
       level={0}
       stem={props.stem}
-      leading={<SubagentStatusDot tone={presentation.tone} placement="sheet" halo />}
+      leading={
+        <HaloSubagentStatusDot
+          model={member.model ?? shell?.modelSelection.model}
+          provider={props.provider}
+          tone={presentation.tone}
+          placement="sheet"
+          halo
+        />
+      }
       title={presentation.title}
       meta={
         <>

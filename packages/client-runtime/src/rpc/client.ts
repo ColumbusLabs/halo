@@ -17,6 +17,7 @@ import {
   clientRpcRequiredScopes,
   type ClientGuardedRpcTag,
 } from "@t3tools/contracts/clientRpcPermissions";
+import type { HALO_SEND_LATER_SUBSCRIBE_METHOD } from "@t3tools/contracts/haloSendLater.halo";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Cause from "effect/Cause";
@@ -67,6 +68,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.providerInstallSubscribe
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeShell
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeThread
+  | typeof HALO_SEND_LATER_SUBSCRIBE_METHOD
   | typeof WS_METHODS.codexCloudSubscribeList
   | typeof WS_METHODS.codexCloudSubscribe
   | typeof WS_METHODS.peerLinksSubscribeThread

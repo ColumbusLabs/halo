@@ -67,6 +67,7 @@ import {
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
 import { findRevertCheckpoint } from "../state/threadCheckpoints.ts";
+import { holdReply, launchOrHold } from "./haloSendLater.halo.ts";
 
 interface CommandMetadata {
   readonly commandId?: CommandId;
@@ -251,6 +252,8 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   readonly waitForSession?: boolean;
   /** Called when the message leaves. Until then only this client has its text. */
   readonly onSent?: () => void;
+  /** Halo: the server holds the send until this time. Needs its `haloSendLater` config flag. */
+  readonly haloSendAt?: string;
 }
 
 export interface InterruptThreadTurnInput extends ThreadCommandInput {
@@ -450,9 +453,12 @@ const LATE_REPLY_DELAY = "1 second";
 const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(function* (
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
   resend: boolean,
+  hold?: ReturnType<typeof holdReply>,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-  const attempt = dispatch(command).pipe(
+  const attempt = Effect.gen(function* () {
+    return hold ? yield* hold : yield* dispatch(command);
+  }).pipe(
     Effect.timeoutOrElse({
       duration: MESSAGE_DISPATCH_TIMEOUT,
       orElse: () =>
@@ -468,7 +474,8 @@ const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(functio
     }),
   );
   const send = resend ? resendAfterSocketLoss(attempt) : attempt;
-  if (command.deliveryIntent !== "steer" && command.deliveryIntent !== "auto") return yield* send;
+  if (hold || (command.deliveryIntent !== "steer" && command.deliveryIntent !== "auto"))
+    return yield* send;
 
   // The host commits a native steer before the provider reads it. The run keeps
   // its original message ID. A restart has no provider turn on its steering item.
@@ -1041,7 +1048,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
                 ? {}
                 : { branch: bootstrap.branch }),
             };
-    const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
+    const launch = launchOrHold(input.haloSendAt, {
       commandId,
       creationSource: input.creationSource ?? "web",
       threadId: input.threadId,
@@ -1104,30 +1111,30 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     requestedMode === "queue"
       ? ({ type: "queue_after_active" } as const)
       : ({ type: "start_immediately" } as const);
+  const command = {
+    type: "message.dispatch" as const,
+    commandId,
+    createdBy: "user" as const,
+    creationSource: input.creationSource ?? "web",
+    threadId: input.threadId,
+    messageId: input.message.messageId,
+    text: input.message.text,
+    ...(context ? { context } : {}),
+    ...(input.message.idleCompaction === undefined
+      ? {}
+      : { idleCompaction: input.message.idleCompaction }),
+    attachments,
+    ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
+    ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
+    ...(input.sourceProposedPlan === undefined ? {} : { sourcePlanRef: input.sourceProposedPlan }),
+    ...(input.freshContext ? { freshContext: true } : {}),
+    ...(requestedMode !== "queue" ? { deliveryIntent: requestedMode } : {}),
+    dispatchMode,
+  };
   return yield* dispatchMessage(
-    {
-      type: "message.dispatch",
-      commandId,
-      createdBy: "user",
-      creationSource: input.creationSource ?? "web",
-      threadId: input.threadId,
-      messageId: input.message.messageId,
-      text: input.message.text,
-      ...(context ? { context } : {}),
-      ...(input.message.idleCompaction === undefined
-        ? {}
-        : { idleCompaction: input.message.idleCompaction }),
-      attachments,
-      ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
-      ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
-      ...(input.sourceProposedPlan === undefined
-        ? {}
-        : { sourcePlanRef: input.sourceProposedPlan }),
-      ...(input.freshContext ? { freshContext: true } : {}),
-      ...(requestedMode !== "queue" ? { deliveryIntent: requestedMode } : {}),
-      dispatchMode,
-    },
+    command,
     resend,
+    input.haloSendAt === undefined ? undefined : holdReply(input.haloSendAt, command, input),
   );
 });
 

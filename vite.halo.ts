@@ -29,7 +29,7 @@ export const haloMockSoupAllowlist = [
   "apps/mobile/src/features/threads/new-task-flow-provider.halo.test.tsx",
   "apps/mobile/src/features/threads/use-interrupted-composer-focus.test.tsx",
   "apps/mobile/src/features/usage/usageLimitsQuickSheet.halo.test.ts",
-  "apps/mobile/src/features/voice-input/geminiVoice.halo.test.ts",
+  "apps/mobile/src/features/voice-input/phoneVoice.halo.test.ts",
   "apps/mobile/src/features/voice-input/useVoiceInputController.halo.test.tsx",
   "apps/mobile/src/lib/filePreview.halo.test.ts",
   "apps/mobile/src/lib/haloButtonFeedback.halo.test.ts",

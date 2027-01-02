@@ -305,6 +305,9 @@ import {
   ComposerPrimaryActions,
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
+import { HaloScheduledReplies } from "./HaloHeldMessages.halo";
+import { chooseHowToSend, sendLaterEvent } from "./haloSendLaterMenu.halo";
+import { offersSendLater } from "../../state/haloSendLater.halo";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { HaloPostTurnCommitPill } from "./HaloPostTurnCommitPill.halo";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
@@ -3312,6 +3315,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const handleSendMenuStable = useStableCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    if (
+      !offersSendLater(environmentId) ||
+      voiceInputActive ||
+      redirectsApproval ||
+      draftRunsLocally ||
+      activePendingProgress
+    )
+      return;
+    event.preventDefault();
+    void chooseHowToSend({
+      position: { x: event.clientX, y: event.clientY },
+      offersFollowUps: canSteer && (phase === "running" || phase === "connecting"),
+      timestampFormat: settings.timestampFormat,
+      resolve: m,
+    }).then((choice) => {
+      if (choice?.type === "dispatch") submitComposerStable(undefined, choice.mode);
+      if (choice?.type === "later") submitComposerStable(sendLaterEvent(choice.sendAt), "queue");
+    });
+  });
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -5255,6 +5278,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
+          {activeThreadId === null ? null : (
+            <HaloScheduledReplies environmentId={environmentId} threadId={activeThreadId} />
+          )}
           <ReadAloudBar />
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
@@ -5740,6 +5766,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     isEditingQueuedMessage={isEditingQueuedMessage}
                     redirectsApproval={redirectsApproval}
                     onSubmitMessage={handleSubmitMessageStable}
+                    onSendMenu={handleSendMenuStable}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}

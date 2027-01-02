@@ -139,6 +139,7 @@ import {
   resolveComposerSendPresentation,
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
+import { useSendLaterMenu } from "./SendLaterMenu.halo";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import {
   composerCommandMenuSubmitProps,
@@ -247,6 +248,8 @@ export interface ThreadComposerProps extends HaloThreadComposerProps {
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
+    /** Halo: when to send it, instead of now. */
+    sendAt?: string,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
   readonly canSwitchProvider: boolean;
@@ -277,12 +280,20 @@ function SendActionButton(props: {
   readonly presentation: ComposerSendPresentation;
   readonly disabled: boolean;
   readonly onSend: (followUp?: ActiveTurnComposerAction) => void;
+  readonly sendsLater: boolean;
+  readonly onSendLater: (sendAt: string) => void;
 }) {
   const { presentation } = props;
   const gt = useGT();
   const m = useMessages();
-  const offersMenu =
-    presentation.offersFollowUpChoice && presentation.action !== null && !props.disabled;
+  const later = useSendLaterMenu(props.sendsLater && !props.disabled, props.onSendLater);
+  const followUps =
+    presentation.offersFollowUpChoice && presentation.action !== null && !props.disabled
+      ? [presentation.action, presentation.alternate].filter(
+          (action): action is ActiveTurnComposerAction => action !== null,
+        )
+      : [];
+  const offersMenu = followUps.length > 0 || later.actions.length > 0;
   const button = (
     <ComposerActionButton
       accessibilityLabel={props.accessibilityLabel}
@@ -294,28 +305,33 @@ function SendActionButton(props: {
       onPress={() => props.onSend()}
     />
   );
-  if (!presentation.offersFollowUpChoice || presentation.action === null || props.disabled) {
-    return button;
-  }
-  const actions = [presentation.action, presentation.alternate].filter(
-    (action): action is ActiveTurnComposerAction => action !== null,
-  );
+  // A server that sends later keeps the menu mounted, so typing never remounts the button.
+  if (!offersMenu && !props.sendsLater) return button;
   return (
-    <Menu
-      accessibilityLabel={gt`Choose how to send this message`}
-      shouldOpenOnLongPress
-      actions={actions.map((action) => ({
-        id: action,
-        title: m(FOLLOW_UP_ACTION_LABEL[action]),
-        subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
-        state: action === presentation.action ? ("on" as const) : ("off" as const),
-      }))}
-      onPressAction={({ nativeEvent }) =>
-        props.onSend(nativeEvent.event as ActiveTurnComposerAction)
-      }
-    >
-      {button}
-    </Menu>
+    <>
+      <Menu
+        accessibilityLabel={
+          followUps.length > 0 ? gt`Choose how to send this message` : props.accessibilityLabel
+        }
+        shouldOpenOnLongPress
+        actions={[
+          ...followUps.map((action) => ({
+            id: action,
+            title: m(FOLLOW_UP_ACTION_LABEL[action]),
+            subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
+            state: action === presentation.action ? ("on" as const) : ("off" as const),
+          })),
+          ...later.actions,
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (!later.handle(nativeEvent.event))
+            props.onSend(nativeEvent.event as ActiveTurnComposerAction);
+        }}
+      >
+        {button}
+      </Menu>
+      {later.sheet}
+    </>
   );
 }
 
@@ -848,8 +864,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
+  const handleSend = async (followUp?: ActiveTurnComposerAction, sendAt?: string) => {
     if (isSubmissionLocked || props.modelSwitcherOpen || sendBlockedReason !== null) return;
+    // A deferred send goes out at once, so a scheduled one waits for the user to ask again.
+    if (sendAt !== undefined && nativePasteSubmit.isPending()) return;
     // Native can accept a paste before the render that disables Send.
     if (nativePasteSubmit.deferSend(followUp)) return;
     if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
@@ -864,6 +882,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (
       !flushed ||
       !ownsActiveDraft() ||
+      (sendAt !== undefined && nativePasteSubmit.isPending()) ||
       nativePasteSubmit.deferSend(followUp) ||
       appAtomRegistry.get(composerContextImportsAtom)[composerDraftKey]
     ) {
@@ -910,13 +929,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         )
       );
     };
-    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
+    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable, sendAt));
     inFlightThreadIdsRef.current.delete(threadKey);
     if (AsyncResult.isFailure(sent)) {
       console.error("[composer] send failed", squashAtomCommandFailure(sent));
       return;
     }
-    if (sent.value === null) return;
+    if (sent.value === null || sendAt !== undefined) return;
     const skillRefresh = skillReloadRefresh({
       prompt: draftAtSend.text,
       environmentId: props.environmentId,
@@ -1547,6 +1566,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     presentation={sendPresentation}
                     disabled={!canTapSend}
                     onSend={submitDraft}
+                    sendsLater={
+                      props.serverConfig?.haloSendLater === true &&
+                      queuedEdit === null &&
+                      !props.redirectsApproval &&
+                      !draftRunsLocally &&
+                      !dictationOwnsSend
+                    }
+                    onSendLater={(sendAt) => void handleSend(undefined, sendAt)}
                   />
                 )}
               </View>

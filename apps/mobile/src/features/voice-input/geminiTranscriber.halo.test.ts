@@ -4,8 +4,8 @@ import {
   GEMINI_TRANSCRIBE_MODEL,
   checkGeminiKey,
   createGeminiTranscriber,
-  type GeminiFetch,
 } from "./geminiTranscriber.halo";
+import type { PhoneFetch as GeminiFetch } from "./phoneTranscriber.halo";
 
 const KEY = "AIzaTestKeyThatMustNeverLeak";
 const reply = (status: number, body: unknown) => ({
@@ -45,7 +45,7 @@ describe("Gemini transcription", () => {
     expect(init.method).toBe("POST");
     expect(init.redirect).toBe("error");
     expect(init.headers["x-goog-api-key"]).toBe(KEY);
-    expect(JSON.parse(init.body!)).toEqual({
+    expect(JSON.parse(init.body as string)).toEqual({
       model: GEMINI_TRANSCRIBE_MODEL,
       store: false,
       input: [{ type: "audio", data: "QUJD", mime_type: "audio/m4a" }],
@@ -56,7 +56,7 @@ describe("Gemini transcription", () => {
   it("asks for smart mode only when Smart cleanup is on", async () => {
     const fetch = vi.fn<GeminiFetch>(async () => completed("Hi."));
     await transcribe(fetch, { smart: true });
-    expect(JSON.parse(fetch.mock.calls[0]![1].body!).generation_config).toEqual({
+    expect(JSON.parse(fetch.mock.calls[0]![1].body as string).generation_config).toEqual({
       transcription_config: { language_codes: [], mode: "smart" },
     });
   });

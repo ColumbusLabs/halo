@@ -149,6 +149,7 @@ import type { ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { HaloWorkingStatusIcon } from "../chat/HaloWorkingDots.halo";
+import { HaloWaitingIcon } from "./HaloWaitingIcon.halo";
 import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
@@ -768,7 +769,15 @@ export function TopStatusIcon(props: {
   className?: string | undefined;
   workingColor?: string | undefined;
 }) {
-  if (props.icon === "working" || props.icon === "waiting") {
+  if (props.icon === "waiting") {
+    return (
+      <HaloWaitingIcon
+        className={cn("size-3.5 shrink-0", props.className)}
+        color={props.workingColor}
+      />
+    );
+  }
+  if (props.icon === "working") {
     return (
       <HaloWorkingStatusIcon
         className={cn("size-3.5 shrink-0", props.className)}

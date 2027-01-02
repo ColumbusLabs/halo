@@ -2515,7 +2515,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNScreens (5.0.0-t3.64):
+  - RNScreens (5.0.0-t3.65):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2538,9 +2538,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNScreens/common (= 5.0.0-t3.64)
+    - RNScreens/common (= 5.0.0-t3.65)
     - Yoga
-  - RNScreens/common (5.0.0-t3.64):
+  - RNScreens/common (5.0.0-t3.65):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2784,14 +2784,14 @@ DEPENDENCIES:
   - "ExpoApplication (from `../../../node_modules/.pnpm/expo-application@58.1.2_861052346dfdd1a6f487b21362f64eab/node_modules/expo-application/ios`)"
   - "ExpoAppMetrics (from `../../../node_modules/.pnpm/expo-app-metrics@58.0.15_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-app-metrics/ios`)"
   - "ExpoAsset (from `../../../node_modules/.pnpm/expo-asset@58.0.21_a401faf132b2fb4e7c6444596cf5bc03/node_modules/expo-asset/ios`)"
-  - "ExpoAudio (from `../../../node_modules/.pnpm/expo-audio@58.0.12_patch_hash=ba2ac6874680097b41e03051641696887cc84e875ca157075aa7aeb33_5de4ee9ceacc3c822088d2cb13e2d868/node_modules/expo-audio/ios`)"
+  - "ExpoAudio (from `../../../node_modules/.pnpm/expo-audio@58.0.12_patch_hash=0177f029c5f0546e45c2d6432b0b898da130f7b0e6c36517fb9964a3f_0883f73882ef0f9dd8bb1b20eecc7646/node_modules/expo-audio/ios`)"
   - "ExpoBlur (from `../../../node_modules/.pnpm/expo-blur@58.0.6_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-blur/ios`)"
   - "ExpoCamera (from `../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios`)"
   - "ExpoCameraBarcodeScanning (from `../../../node_modules/.pnpm/expo-camera@58.0.14_patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf986_fd561e44fc0cb22aa0576c762b2cb54e/node_modules/expo-camera/ios`)"
   - "ExpoClipboard (from `../../../node_modules/.pnpm/expo-clipboard@58.0.4_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-clipboard/ios`)"
   - "ExpoCrypto (from `../../../node_modules/.pnpm/expo-crypto@58.0.8_861052346dfdd1a6f487b21362f64eab/node_modules/expo-crypto/ios`)"
   - "ExpoDevice (from `../../../node_modules/.pnpm/expo-device@58.0.5_861052346dfdd1a6f487b21362f64eab/node_modules/expo-device/ios`)"
-  - "ExpoDocumentPicker (from `../../../node_modules/.pnpm/expo-document-picker@58.0.5_861052346dfdd1a6f487b21362f64eab/node_modules/expo-document-picker/ios`)"
+  - "ExpoDocumentPicker (from `../../../node_modules/.pnpm/expo-document-picker@58.0.5_patch_hash=b2fbdb3c261f81a1e292b9dbf514ba1d14c1bf223a51b3c2_78b0911e01ecf0851e3ecf0478ba104f/node_modules/expo-document-picker/ios`)"
   - "ExpoDomWebView (from `../../../node_modules/.pnpm/@expo+dom-webview@58.0.2_49ba6a557f53e1046dcbcf6bbc612523/node_modules/@expo/dom-webview/ios`)"
   - "ExpoFileSystem (from `../../../node_modules/.pnpm/expo-file-system@58.0.14_861052346dfdd1a6f487b21362f64eab/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)"
   - "ExpoFont (from `../../../node_modules/.pnpm/expo-font@58.0.12_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-font/ios/ExpoFont.podspec`)"
@@ -2832,7 +2832,7 @@ DEPENDENCIES:
   - fmt (from `build/rndeps-facades/fmt`)
   - glog (from `build/rndeps-facades/glog`)
   - GoogleUtilities
-  - "GtReactNative (from `../../../node_modules/.pnpm/gt-react-native@12.0.0_@types+react@19.3.0_@voidzero-dev+vite-plus-core@8.4.0_@types+no_49c9dd2caaaf8c34807bd9c1d5b120f7/node_modules/gt-react-native`)"
+  - "GtReactNative (from `../../../node_modules/.pnpm/gt-react-native@12.0.0_@types+react@19.3.0_react-native@0.88.1_@babel+core@7.29.7_suppo_98de0106fd836697ce1fdaf550d570c6/node_modules/gt-react-native`)"
   - HaloNativeControls (from `../modules/halo-native-controls/ios`)
   - "hermes-engine (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)"
   - "NitroModules (from `../../../node_modules/.pnpm/react-native-nitro-modules@0.37.2_react-native@0.88.1_@babel+core@7.29.7_supports-color_c8a15993893efce510a18a5326a0773d/node_modules/react-native-nitro-modules`)"
@@ -2877,7 +2877,7 @@ DEPENDENCIES:
   - "React-Mapbuffer (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon`)"
   - "React-microtasksnativemodule (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)"
   - "React-mutationobservernativemodule (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)"
-  - "react-native-keyboard-controller (from `../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=2ed70ef8fcad54320fc4028dc81b1a4f9df8_5b9ccb38da37e6fccdfec2da7aecde13/node_modules/react-native-keyboard-controller`)"
+  - "react-native-keyboard-controller (from `../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=0a4e85bf440f98cdc9a5a7cbb79d1db21646_a57364848f8d0fdf0825cd2c8874e534/node_modules/react-native-keyboard-controller`)"
   - "react-native-menu (from `../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=931b0e1b5b2ec7329f194d1fa4f4096ac4a92576b5b2f9_90dfd0bac88ab88408d37c7fd1ee665f/node_modules/@react-native-menu/menu`)"
   - "react-native-safe-area-context (from `../../../node_modules/.pnpm/react-native-safe-area-context@5.11.1_react-native@0.88.1_@babel+core@7.29.7_supports-c_74a25071c55ddede07a8969dbc264bd4/node_modules/react-native-safe-area-context`)"
   - "react-native-webview (from `../../../node_modules/.pnpm/react-native-webview@14.0.1_patch_hash=71009983c76818bd5e73d4ca597f76efd04101600c84cd4b_9a8d46da9a5cb34c25d5e6beef9311d8/node_modules/react-native-webview`)"
@@ -2918,12 +2918,12 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - "ReactCommon/turbomodule/core (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon`)"
   - "ReactNativeDependencies (from `../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)"
-  - "ReactNativeEnrichedMarkdown (from `../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_32a3ff1dae070f099405c2a869ccf0d3/node_modules/react-native-enriched-markdown`)"
+  - "ReactNativeEnrichedMarkdown (from `../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_1fd25e807fbd4b5ecf8bebda4926c0e2/node_modules/react-native-enriched-markdown`)"
   - RecaptchaInterop
   - "RNGestureHandler (from `../../../node_modules/.pnpm/react-native-gesture-handler@3.5.0_patch_hash=171379dd378f8f11e9187876dec2116e5cbf5f21c_ab5a4400fe4b445365d01bc051cd3044/node_modules/react-native-gesture-handler`)"
   - "RNReanimated (from `../../../node_modules/.pnpm/react-native-reanimated@4.8.0_patch_hash=db905565fb5bd6f0fa7196d5bc417466556aba0abcd814_adf8d602f1b993934ca3af94e9e1eddc/node_modules/react-native-reanimated`)"
-  - "RNScreens (from `../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.64.tgz_react-n_09045d8b6255544516719e8ec4ff821d/node_modules/react-native-screens`)"
-  - "RNSVG (from `../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7c_402273ec34d94e588275c4125f55b206/node_modules/react-native-svg`)"
+  - "RNScreens (from `../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.65-8df57d4b.tg_38bc35684906e0f4e3c12f25efae93d6/node_modules/react-native-screens`)"
+  - "RNSVG (from `../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=209baa1d1be24206737ad381b3b9bf38d3a0e489682995577be_d02d71d64bf11a0031815061de526a99/node_modules/react-native-svg`)"
   - "RNWorklets (from `../../../node_modules/.pnpm/react-native-worklets@0.14.0_patch_hash=7ba92ea3ea1b302528c1e9a552f14d29525b62983eff8ed_1b4f5b9f08f3145b7e5a598e8422a3fc/node_modules/react-native-worklets`)"
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - T3ComposerEditor (from `../modules/t3-composer-editor/ios`)
@@ -2983,7 +2983,7 @@ EXTERNAL SOURCES:
   ExpoAsset:
     :path: "../../../node_modules/.pnpm/expo-asset@58.0.21_a401faf132b2fb4e7c6444596cf5bc03/node_modules/expo-asset/ios"
   ExpoAudio:
-    :path: "../../../node_modules/.pnpm/expo-audio@58.0.12_patch_hash=ba2ac6874680097b41e03051641696887cc84e875ca157075aa7aeb33_5de4ee9ceacc3c822088d2cb13e2d868/node_modules/expo-audio/ios"
+    :path: "../../../node_modules/.pnpm/expo-audio@58.0.12_patch_hash=0177f029c5f0546e45c2d6432b0b898da130f7b0e6c36517fb9964a3f_0883f73882ef0f9dd8bb1b20eecc7646/node_modules/expo-audio/ios"
   ExpoBlur:
     :path: "../../../node_modules/.pnpm/expo-blur@58.0.6_12503aa6a87574a36af5c410483c6fdb/node_modules/expo-blur/ios"
   ExpoCamera:
@@ -2997,7 +2997,7 @@ EXTERNAL SOURCES:
   ExpoDevice:
     :path: "../../../node_modules/.pnpm/expo-device@58.0.5_861052346dfdd1a6f487b21362f64eab/node_modules/expo-device/ios"
   ExpoDocumentPicker:
-    :path: "../../../node_modules/.pnpm/expo-document-picker@58.0.5_861052346dfdd1a6f487b21362f64eab/node_modules/expo-document-picker/ios"
+    :path: "../../../node_modules/.pnpm/expo-document-picker@58.0.5_patch_hash=b2fbdb3c261f81a1e292b9dbf514ba1d14c1bf223a51b3c2_78b0911e01ecf0851e3ecf0478ba104f/node_modules/expo-document-picker/ios"
   ExpoDomWebView:
     :path: "../../../node_modules/.pnpm/@expo+dom-webview@58.0.2_49ba6a557f53e1046dcbcf6bbc612523/node_modules/@expo/dom-webview/ios"
   ExpoFileSystem:
@@ -3077,7 +3077,7 @@ EXTERNAL SOURCES:
   glog:
     :path: build/rndeps-facades/glog
   GtReactNative:
-    :path: "../../../node_modules/.pnpm/gt-react-native@12.0.0_@types+react@19.3.0_@voidzero-dev+vite-plus-core@8.4.0_@types+no_49c9dd2caaaf8c34807bd9c1d5b120f7/node_modules/gt-react-native"
+    :path: "../../../node_modules/.pnpm/gt-react-native@12.0.0_@types+react@19.3.0_react-native@0.88.1_@babel+core@7.29.7_suppo_98de0106fd836697ce1fdaf550d570c6/node_modules/gt-react-native"
   HaloNativeControls:
     :path: "../modules/halo-native-controls/ios"
   hermes-engine:
@@ -3166,7 +3166,7 @@ EXTERNAL SOURCES:
   React-mutationobservernativemodule:
     :path: "../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver"
   react-native-keyboard-controller:
-    :path: "../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=2ed70ef8fcad54320fc4028dc81b1a4f9df8_5b9ccb38da37e6fccdfec2da7aecde13/node_modules/react-native-keyboard-controller"
+    :path: "../../../node_modules/.pnpm/react-native-keyboard-controller@1.23.0_patch_hash=0a4e85bf440f98cdc9a5a7cbb79d1db21646_a57364848f8d0fdf0825cd2c8874e534/node_modules/react-native-keyboard-controller"
   react-native-menu:
     :path: "../../../node_modules/.pnpm/@react-native-menu+menu@2.0.0_patch_hash=931b0e1b5b2ec7329f194d1fa4f4096ac4a92576b5b2f9_90dfd0bac88ab88408d37c7fd1ee665f/node_modules/@react-native-menu/menu"
   react-native-safe-area-context:
@@ -3248,15 +3248,15 @@ EXTERNAL SOURCES:
   ReactNativeDependencies:
     :podspec: "../../../node_modules/.pnpm/react-native@0.88.1_@babel+core@7.29.7_supports-color@8.1.1__@react-native+metro-config_029b8f7899b25e626d9b5e83ec508386/node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
   ReactNativeEnrichedMarkdown:
-    :path: "../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_32a3ff1dae070f099405c2a869ccf0d3/node_modules/react-native-enriched-markdown"
+    :path: "../../../node_modules/.pnpm/react-native-enriched-markdown@file+apps+mobile+deps+react-native-enriched-markdown-1.2_1fd25e807fbd4b5ecf8bebda4926c0e2/node_modules/react-native-enriched-markdown"
   RNGestureHandler:
     :path: "../../../node_modules/.pnpm/react-native-gesture-handler@3.5.0_patch_hash=171379dd378f8f11e9187876dec2116e5cbf5f21c_ab5a4400fe4b445365d01bc051cd3044/node_modules/react-native-gesture-handler"
   RNReanimated:
     :path: "../../../node_modules/.pnpm/react-native-reanimated@4.8.0_patch_hash=db905565fb5bd6f0fa7196d5bc417466556aba0abcd814_adf8d602f1b993934ca3af94e9e1eddc/node_modules/react-native-reanimated"
   RNScreens:
-    :path: "../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.64.tgz_react-n_09045d8b6255544516719e8ec4ff821d/node_modules/react-native-screens"
+    :path: "../../../node_modules/.pnpm/react-native-screens@file+apps+mobile+deps+react-native-screens-5.0.0-t3.65-8df57d4b.tg_38bc35684906e0f4e3c12f25efae93d6/node_modules/react-native-screens"
   RNSVG:
-    :path: "../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=8900226d8346450b54cf138cf5aaf18b4edfa9955bb2b1fce7c_402273ec34d94e588275c4125f55b206/node_modules/react-native-svg"
+    :path: "../../../node_modules/.pnpm/react-native-svg@15.16.1_patch_hash=209baa1d1be24206737ad381b3b9bf38d3a0e489682995577be_d02d71d64bf11a0031815061de526a99/node_modules/react-native-svg"
   RNWorklets:
     :path: "../../../node_modules/.pnpm/react-native-worklets@0.14.0_patch_hash=7ba92ea3ea1b302528c1e9a552f14d29525b62983eff8ed_1b4f5b9f08f3145b7e5a598e8422a3fc/node_modules/react-native-worklets"
   SocketRocket:
@@ -3439,7 +3439,7 @@ SPEC CHECKSUMS:
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
   RNGestureHandler: 3eb406a87932ac20e2909d36728129821fafbcdb
   RNReanimated: 12e37ad39a010e8462cd25e49e3252e0009e98e2
-  RNScreens: 8f6572d7e4a3ad6c33bcf06ea05081861e78fb02
+  RNScreens: ee0d47946265b06ea0bbf09d61bc0e4adce7391b
   RNSVG: 0851af4352d2e692b44aada9dd7a1d361c18fcfc
   RNWorklets: 34e544f114805bcc1e44c20f671b7dbb012a057b
   SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf

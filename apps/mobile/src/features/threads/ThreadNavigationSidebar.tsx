@@ -134,6 +134,7 @@ import {
   type HaloThreadNavigationSidebarProps,
 } from "./ThreadNavigationSidebar.halo";
 import { useHaloChatListOnScreen } from "./haloChatListOnScreen.halo";
+import { ScheduledChats } from "./HeldMessages.halo";
 import { useThreadListSelection } from "./ThreadListSelectionBar";
 
 export type SidebarListItem =
@@ -950,6 +951,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     </View>
   );
 
+  const scheduledChats =
+    searching || selectionMode || options.automationOnly ? null : (
+      <ScheduledChats phoneDrawer={haloDrawer.phoneDrawer} />
+    );
+
   const recentSearchesOverlay = (
     <RecentSearchList
       active={searchActive && !searching}
@@ -1008,6 +1014,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={scheduledChats}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
@@ -1040,7 +1047,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         }}
       >
         {listItems.length === 0 ? (
-          <View className="flex-1 items-center justify-center">{listEmpty}</View>
+          <View className="flex-1">
+            {scheduledChats}
+            <View className="flex-1 items-center justify-center">{listEmpty}</View>
+          </View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
@@ -1076,6 +1086,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={scheduledChats}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>

@@ -1226,6 +1226,7 @@ export type ServerUpdateRefusal = typeof ServerUpdateRefusal.Type;
 export const ServerConfig = Schema.Struct({
   haloCodexCloud: Schema.optionalKey(Schema.Boolean),
   haloCodexCloudImages: Schema.optionalKey(Schema.Boolean),
+  haloSendLater: Schema.optionalKey(Schema.Boolean),
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,
   cwd: TrimmedNonEmptyString,

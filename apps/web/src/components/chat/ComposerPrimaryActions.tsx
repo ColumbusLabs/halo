@@ -74,6 +74,8 @@ interface ComposerPrimaryActionsProps {
   /** Sending declines an approval to redirect the agent rather than steering or queueing. */
   redirectsApproval?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
+  /** Halo: a right-click chooses how or when to send. */
+  onSendMenu?: MouseEventHandler<HTMLButtonElement> | undefined;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -325,6 +327,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   isEditingQueuedMessage = false,
   redirectsApproval = false,
   onSubmitMessage,
+  onSendMenu,
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
@@ -567,6 +570,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
+      onContextMenu={showResume || isEditingQueuedMessage ? undefined : onSendMenu}
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
