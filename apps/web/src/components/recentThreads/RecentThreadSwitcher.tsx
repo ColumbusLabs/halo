@@ -42,6 +42,7 @@ import {
 } from "../../threadRoutes";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "../../uiStateStore";
+import { haloModelAccentColor } from "../chat/modelPresets.halo";
 import { useProjectLookups } from "../CommandPaletteLookups";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { sidebarProviderEntriesAtom } from "../Sidebar";
@@ -423,6 +424,11 @@ function RecentThreadRow(props: {
       threadWokeAt(thread, { now: view.now }),
       gt,
     );
+  const leadProvider =
+    thread &&
+    props.providerEntriesByEnvironment
+      .get(thread.environmentId)
+      ?.get(thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId);
   const spoken = [
     title,
     project?.title,
@@ -467,6 +473,15 @@ function RecentThreadRow(props: {
                 {...threadStatus}
                 topStatus={threadStatus.topStatus}
                 thread={thread}
+                workingColor={
+                  threadStatus.topStatus.icon === "waiting"
+                    ? haloModelAccentColor(
+                        thread.modelSelection.model,
+                        leadProvider?.driverKind,
+                        leadProvider?.accentColor,
+                      )
+                    : undefined
+                }
               />
             ) : current ? (
               gt({ context: "the thread you are on now" })`Current`

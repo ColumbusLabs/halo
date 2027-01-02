@@ -591,7 +591,11 @@ function AgentRow(props: {
         <span
           className={cn("inline-flex shrink-0 items-center gap-1 font-medium", status.className)}
         >
-          <TopStatusIcon icon={status.icon} className="size-3" />
+          <TopStatusIcon
+            icon={status.icon}
+            className="size-3"
+            workingColor={haloModelAccentColor(agent.model, undefined)}
+          />
           {status.label}
         </span>
       ) : null}
