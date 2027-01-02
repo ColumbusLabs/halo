@@ -2,12 +2,8 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  backgroundVoiceRouteAtom,
-  chooseVoiceDestination,
-  voiceGrantAtom,
-  voiceRouteAtom,
-} from "./voiceDestination";
+import { backgroundVoiceRouteAtom } from "./backgroundVoiceRoute.halo";
+import { chooseVoiceDestination, voiceGrantAtom, voiceRouteAtom } from "./voiceDestination";
 import { disablePhoneVoice, geminiVoice, openaiVoice } from "./phoneVoice.halo";
 
 const mocks = vi.hoisted(() => ({
@@ -69,6 +65,7 @@ vi.mock("../../lib/uuid", () => {
   return { uuidv4: () => `test-grant-${++nextGrant}` };
 });
 vi.mock("../../lib/protectedData", () => ({ whenProtectedDataAvailable: async () => {} }));
+vi.mock("../../lib/launchSettled", () => ({ whenLaunchFresh: async () => {} }));
 vi.mock("../../connection/runtime", async () => ({
   connectionAtomRuntime: Atom.runtime((await import("effect/http")).FetchHttpClient.layer),
 }));
@@ -136,7 +133,7 @@ it("routes to Gemini ahead of any environment, with no connection needed", async
   const unmount = appAtomRegistry.mount(voiceRouteAtom);
   try {
     chooseVoiceDestination(EnvironmentId.make("desk"));
-    expect(appAtomRegistry.get(voiceRouteAtom)?.transcriber).not.toBeNull();
+    await vi.waitFor(() => expect(appAtomRegistry.get(voiceRouteAtom)?.transcriber).toBeTruthy());
     const environment = appAtomRegistry.get(backgroundVoiceRouteAtom)!.transcriber!;
 
     geminiVoice.saveKey("AIzaTestKey");

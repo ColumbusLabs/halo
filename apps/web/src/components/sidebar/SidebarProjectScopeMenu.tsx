@@ -23,7 +23,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
-import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { ProjectEnvironmentBadge, ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
@@ -437,6 +437,7 @@ export function SidebarProjectScopeMenu({
                 >
                   {label}
                 </span>
+                {project?.offline ? <ProjectOfflineLabel /> : null}
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}

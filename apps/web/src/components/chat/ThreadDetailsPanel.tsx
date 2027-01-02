@@ -353,7 +353,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <ThreadDetailsContext usage={props.usage.contextWindow} />
             ) : null,
           machineLoad: visible.machineLoad ? (
-            <ThreadDetailsMachineLoad environmentId={props.environmentId} />
+            // Keyed so one machine's last sample never shows for another.
+            <ThreadDetailsMachineLoad
+              key={props.environmentId}
+              environmentId={props.environmentId}
+            />
           ) : null,
         };
         const agents = isHaloApp() ? blocks.relationships : null;

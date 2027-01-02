@@ -8,17 +8,16 @@ import {
 } from "@t3tools/client-runtime/handoff";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import {
-  normalizeProviderAccentColor,
-  resolveProviderInstanceDisplayName,
-  shouldShowInstanceBadge,
-} from "@t3tools/client-runtime/state/provider-instance-display";
+  type BadgedServerProvider,
+  resolveBadgedServerProviders,
+} from "@t3tools/client-runtime/state/thread-provider-instance";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ModelSwitch,
   OrchestrationV2ProjectedTurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { resolveEnvironmentMachineKind, type ServerProvider } from "@t3tools/contracts/server";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useMemo } from "react";
@@ -31,11 +30,6 @@ import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSym
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { ThreadContextDivider } from "./thread-context-divider";
-
-type HandoffProvider = ServerProvider & {
-  readonly driverKind: ServerProvider["driver"];
-  readonly acpRegistryAgentId: string | undefined;
-};
 
 function handoffEndpointsAtom(
   environmentId: EnvironmentId,
@@ -156,20 +150,7 @@ function ThreadHandoffDivider(props: {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
   const { endpoints } = props;
   const endpointProps = {
-    providers: (config?.providers ?? []).map((provider) => {
-      const rawConfig = config?.settings.providerInstances[provider.instanceId]?.config;
-      const instanceConfig =
-        rawConfig !== null && typeof rawConfig === "object"
-          ? (rawConfig as Readonly<Record<string, unknown>>)
-          : null;
-      const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-      return {
-        ...provider,
-        driverKind: provider.driver,
-        accentColor: normalizeProviderAccentColor(provider.accentColor),
-        acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-      };
-    }),
+    providers: resolveBadgedServerProviders(config),
     surfaceColor: props.surfaceColor,
   };
   return (
@@ -205,16 +186,13 @@ function ThreadHandoffDivider(props: {
 function HandoffEndpoint(props: {
   instanceId: ProviderInstanceId;
   model?: string | undefined;
-  providers: ReadonlyArray<HandoffProvider>;
+  providers: ReadonlyArray<BadgedServerProvider>;
   surfaceColor: string;
 }) {
   const gt = useGT();
   const provider = props.providers.find((candidate) => candidate.instanceId === props.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === props.model);
-  const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, props.providers);
-  const providerDisplayName = provider
-    ? resolveProviderInstanceDisplayName(provider, { disambiguate: showBadge })
-    : undefined;
+  const providerDisplayName = provider?.displayName;
   const label =
     (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
     model?.name ??
@@ -230,13 +208,14 @@ function HandoffEndpoint(props: {
       hitSlop={{ top: 8, bottom: 8 }}
       onPress={() => Dialog.alert(label, providerDisplayName ?? props.instanceId)}
     >
-      {showBadge && provider !== undefined ? (
+      {provider?.showBadge ? (
         <ProviderInstanceIcon
           provider={provider.driver}
           iconUrl={provider.iconUrl}
           size={14}
-          displayName={providerDisplayName!}
+          displayName={provider.displayName}
           accentColor={provider.accentColor}
+          badgeText={provider.initials}
           showBadge
           surfaceColor={props.surfaceColor}
         />

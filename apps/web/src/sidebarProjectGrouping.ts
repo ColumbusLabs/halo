@@ -126,10 +126,6 @@ function resolveProjectScopeKeySet(input: SidebarProjectScopeInput): Set<string>
   return new Set(input.keys.flatMap((key) => resolveKey(key) ?? []));
 }
 
-export function resolveSidebarProjectScopeKeys(input: SidebarProjectScopeInput): string[] {
-  return [...resolveProjectScopeKeySet(input)];
-}
-
 export function filterSidebarProjectScopeKeysByEnvironment(input: {
   readonly groups: readonly SidebarProjectSnapshot[];
   readonly environmentIds: readonly EnvironmentId[];
@@ -292,6 +288,7 @@ export function buildSidebarProjectSnapshots(
       remoteEnvironmentLabels,
       pinned: group.pinned,
       archived: group.archived,
+      offline: group.offline,
     };
   });
 }

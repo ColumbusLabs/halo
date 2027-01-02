@@ -1,5 +1,6 @@
 import { unified } from "unified";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { markdownWithInertLinkLabels } from "@t3tools/shared/markdownNativeAutolinks";
 
 import { ENRICHED_INLINE_FILE_LINK_REGEX } from "./enrichedLinkPresentation";
 import {
@@ -18,6 +19,33 @@ const render = (markdown: string) =>
 const embed = (markdown: string) =>
   markdownWithFileEmbeds(markdown, (href) => (href.endsWith(".pdf") ? "report.pdf" : null))
     .markdown;
+
+it.each([
+  ...["# Heading", "> Quote", "- Task", "1. Chapter", "---", "~~~", "/tmp/notes.md"].map(
+    (label) => [`[${label}](obsidian://open)`, [{ type: "Text", content: label }]] as const,
+  ),
+  ["[`src/a.ts`]()", [{ type: "Text", content: "src/a.ts" }]],
+  ["[A](obsidian&#58;//open) [B](obs&#x69;dian\\://b)", [{ type: "Text", content: "A B" }]],
+  ["A[](notion://a)[B][ref] [C]\n\n[ref]: obsidian://b\n[C]: <>", [{ content: "AB C" }]],
+  ["[https://a.dev]() <obsidian://b>", [{ type: "Text", content: "https://a.dev obsidian://b" }]],
+  ["[Ready!]()[Read](README.md)", [{ content: "Ready!" }, { attributes: { url: "README.md" } }]],
+  [
+    "$[0,1]() \\text{https://a.dev}$ [$x_1$ *b*]()",
+    [
+      { type: "LatexMathInline", children: [{ content: "[0,1]() \\text{https://a.dev}" }] },
+      { content: " " },
+      { type: "LatexMathInline", children: [{ content: "x_1" }] },
+      { content: " " },
+      { type: "Emphasis" },
+    ],
+  ],
+] as const)("leaves only the label of the inert links in %j", async (markdown, children) => {
+  const tree = await parseEnrichedMarkdown(
+    markdownWithInertLinkLabels(render(markdown), () => false),
+    { latexMath: true, permissiveAutolinks: true },
+  );
+  expect(tree.children).toMatchObject([{ type: "Paragraph", children }]);
+});
 
 it.each([
   ["LF", "\n"],

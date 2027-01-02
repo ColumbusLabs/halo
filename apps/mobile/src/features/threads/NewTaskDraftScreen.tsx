@@ -1,4 +1,5 @@
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
+import { parseCaptainCommand } from "@t3tools/shared/composerTrigger";
 import { useGT, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { DraftThreadHeader } from "./DraftThreadHeader";
@@ -45,6 +46,7 @@ import {
   clearComposerDraftContent,
   flushComposerDrafts,
   getComposerDraftSnapshot,
+  setComposerDraftText,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
   useComposerDraft,
@@ -670,8 +672,15 @@ export function NewTaskDraftScreen(props: {
     ) {
       return null;
     }
-    const draft = getComposerDraftSnapshot(draftKey);
     if (appAtomRegistry.get(composerContextImportsAtom)[draftKey]) return null;
+    const captainCommand = selectedEnvironmentServerConfig?.settings.captainsEnabled
+      ? parseCaptainCommand(getComposerDraftSnapshot(draftKey).text)
+      : null;
+    if (captainCommand) {
+      updateComposerDraftSettings(draftKey, { captain: true });
+      setComposerDraftText(draftKey, captainCommand.prompt);
+    }
+    const draft = getComposerDraftSnapshot(draftKey);
     const modelSelection =
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
@@ -791,6 +800,7 @@ export function NewTaskDraftScreen(props: {
       clearWorkspaceSelection: true,
       deferAttachmentCleanup: true,
     });
+    updateComposerDraftSettings(draftKey, { captain: undefined });
     // The outbox already holds the task; a kill before the debounced save would bring the draft back.
     void flushComposerDrafts().catch((error) => {
       console.warn("[composer-drafts] failed to persist a sent draft", error);

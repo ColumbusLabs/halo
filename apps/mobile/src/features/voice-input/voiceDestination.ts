@@ -10,7 +10,6 @@ import {
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
 } from "@t3tools/contracts/speech";
 import {
-  makeBackgroundVoiceRouteAtom,
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
@@ -20,6 +19,7 @@ import {
   prewarmEnvironmentSpeech,
   transcribeEnvironmentPcm,
   VoiceTranscriptionError,
+  voiceConnectionLost,
   voiceDestinationDisconnected,
 } from "@t3tools/client-runtime/voice-input";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -179,22 +179,20 @@ export function prewarmVoiceDestination(prepared: PreparedConnection, canStart: 
 }
 
 function environmentTranscriber(
-  prepared: PreparedConnection,
+  connection: () => PreparedConnection,
   canSend: () => boolean,
   cloud?: CloudDestination,
 ) {
   const provider = cloud?.provider;
   const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
-  const mode = voiceM4aMode(prepared.descriptor?.capabilities);
-  const useM4a = mode === "decode" || (mode === "passthrough" && provider !== undefined);
   return createEnvironmentTranscriber({
     canSend,
     prepare: async (signal) => {
       if (provider) {
-        await runSpeech(requireCloudSpeechKey(prepared, provider), signal, canSend);
+        await runSpeech(requireCloudSpeechKey(connection(), provider), signal, canSend);
         return "auto";
       }
-      const status = await runSpeech(getEnvironmentSpeechStatus(prepared), signal, canSend);
+      const status = await runSpeech(getEnvironmentSpeechStatus(connection()), signal, canSend);
       if (!status.supported)
         throw new VoiceTranscriptionError({ code: "unavailable", message: status.reason });
       if (status.state === "missing-model")
@@ -216,14 +214,20 @@ function environmentTranscriber(
           )
         : "auto";
     },
-    readM4a: useM4a ? (uri) => new File(uri).bytes() : undefined,
+    // Read per upload: a restarted host may no longer decode M4A.
+    get readM4a() {
+      const mode = voiceM4aMode(connection().descriptor?.capabilities);
+      return mode === "decode" || (mode === "passthrough" && provider !== undefined)
+        ? (uri: string) => new File(uri).bytes()
+        : undefined;
+    },
     decode: decodeRecording,
     upload: async (pcm, signal) =>
       (
         await runSpeech(
           provider
             ? transcribeCloudPcm(
-                prepared,
+                connection(),
                 provider,
                 pcm,
                 DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
@@ -231,7 +235,7 @@ function environmentTranscriber(
                 model,
               )
             : transcribeEnvironmentPcm(
-                prepared,
+                connection(),
                 pcm,
                 DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
                 canSend,
@@ -316,19 +320,13 @@ export const voiceRouteAtom = Atom.make((get) => {
     transcriber:
       connection &&
       environmentTranscriber(
-        connection,
-        () =>
-          registry.get(environmentGrantAtom) === grant &&
-          registry.get(connectionAtom) === connection,
+        () => {
+          const current = registry.get(connectionAtom);
+          if (!current) throw voiceConnectionLost();
+          return current;
+        },
+        () => registry.get(environmentGrantAtom) === grant,
         cloud,
       ),
   };
 });
-
-const backgroundEnvironmentRouteAtom = makeBackgroundVoiceRouteAtom(
-  environmentGrantAtom,
-  voiceRouteAtom,
-);
-export const backgroundVoiceRouteAtom = Atom.make(
-  (get) => get(phoneVoiceRouteAtom) ?? get(backgroundEnvironmentRouteAtom),
-);

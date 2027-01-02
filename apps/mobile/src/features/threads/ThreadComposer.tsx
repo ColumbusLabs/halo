@@ -5,6 +5,7 @@ import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { ThreadPendingApproval } from "@t3tools/client-runtime/state/thread-requests";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { skillReloadRefresh } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
@@ -88,7 +89,7 @@ import { useMentionableEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { useDirectFileUploadRoute } from "../../state/fileUploadRoute.halo";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -213,13 +214,15 @@ export interface ThreadComposerProps extends HaloThreadComposerProps {
   } | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
+  /** Makes this thread or draft a captain; absent where `/captain` is unavailable. */
+  readonly onBecomeCaptain?: (() => void) | undefined;
   readonly onForkLatest?: ForkLatest | undefined;
   readonly offersSideChat?: boolean;
   readonly serverConfig: T3ServerConfig | null;
   readonly queueCount: number;
   readonly activeThreadBusy: boolean;
-  /** Sending declines a pending approval and redirects the agent, so `/side` is plain text. */
-  readonly redirectsApproval: boolean;
+  /** Sending declines these approvals and redirects the agent, so `/side` is plain text. */
+  readonly approvalsToDecline?: ReadonlyArray<Pick<ThreadPendingApproval, "requestId">> | undefined;
   readonly canStopThread: boolean;
   readonly environmentId: EnvironmentId;
   readonly projectCwd: string | null;
@@ -474,16 +477,19 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );
-  const handlesFork = queuedEdit === null && !props.redirectsApproval;
+  const approvalsToDecline = props.approvalsToDecline ?? [];
+  const redirectsApproval = approvalsToDecline.length > 0;
+  const handlesFork = queuedEdit === null && !redirectsApproval;
   const draftRunsLocally = composerRunsDraftLocally({
     text: draftMessage,
     holdsOnlyText: draftAttachments.length === 0,
     // A redirect's text answers its approval, so `/side` there is that text.
-    sideChat: !props.redirectsApproval,
+    sideChat: !redirectsApproval,
     usageLimits: usageLimitsOffered,
     codexFeedback: selectedProviderStatus?.driver === "codex",
     fork: handlesFork && draftContext === undefined,
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
+    captain: props.onBecomeCaptain !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(
     {
@@ -494,7 +500,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       deliveryDeferred:
         !draftRunsLocally &&
         (props.connectionState !== "connected" || props.queueCount > 0 || attachmentsUploading),
-      redirectsApproval: props.redirectsApproval,
+      redirectsApproval,
     },
     messages,
   );
@@ -583,6 +589,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
+    onBecomeCaptain: props.onBecomeCaptain,
     onForkLatest:
       props.onForkLatest &&
       (async (consume) => props.onForkLatest?.(() => !nativePasteSubmit.isPending() && consume())),
@@ -740,6 +747,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftKey: composerDraftKey,
     readResetGeneration,
     blocked: voiceInput.blocksSubmission,
+    // Saving a queued edit declines nothing.
+    approvals: queuedEdit === null ? approvalsToDecline : undefined,
     onPasteImages: props.onNativePasteImages,
     onSubmit: (followUp) => {
       if (canSend) void handleSend(followUp);
@@ -954,7 +963,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const handleDictationSend = (followUp?: ActiveTurnComposerAction) => {
     // Native paste events can precede the render that disables Send.
     if (!canTapSend || nativePasteSubmit.isPending()) return;
-    voiceInput.queueSend(nativePasteSubmit.afterDictation(followUp));
+    voiceInput.queueSend(nativePasteSubmit.afterDictation(followUp, approvalsToDecline));
   };
   const submitDraft = isRecordingDictation ? handleDictationSend : handleSend;
 
@@ -968,16 +977,19 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     props.onModelSwitcherOpenChange(false);
     settingsSheetPresentation.open();
   };
-  const presetRail = useModelPresetRail(props, {
-    draftKey: composerDraftKey,
-    lockedProviderInstanceId,
-    modelOptions,
-    currentModelOption,
-    selectedProviderStatus,
-    operateDenied,
-    isSubmissionLocked,
-    openSettings,
-  });
+  const presetRail = useModelPresetRail(
+    { ...props, redirectsApproval },
+    {
+      draftKey: composerDraftKey,
+      lockedProviderInstanceId,
+      modelOptions,
+      currentModelOption,
+      selectedProviderStatus,
+      operateDenied,
+      isSubmissionLocked,
+      openSettings,
+    },
+  );
   const highlightedCommandItem = highlightedComposerCommandItem({
     triggerKind: composerMenu.trigger?.kind,
     items: composerMenu.items,
@@ -1305,6 +1317,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   autoFocus={props.autoFocus}
                   draftKey={composerDraftKey}
                   environmentId={props.environmentId}
+                  threadRef={
+                    props.isDraft
+                      ? null
+                      : scopeThreadRef(props.environmentId, props.selectedThread.id)
+                  }
                   onOpenMention={(path) => {
                     Keyboard.dismiss();
                     if (props.isDraft) {
@@ -1359,7 +1376,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                     const previous = getComposerDraftSnapshot(composerDraftKey).text;
                     props.onChangeDraftMessage(text);
-                    offerToSecurePastedKeys(previous, text);
+                    // The native editor drops an edit made inside its own change event.
+                    requestAnimationFrame(() => offerToSecurePastedKeys(previous, text));
                   }}
                   onSelectionChange={(selection) => {
                     const accepted = acceptedSuggestionRef.current;
@@ -1569,7 +1587,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     sendsLater={
                       props.serverConfig?.haloSendLater === true &&
                       queuedEdit === null &&
-                      !props.redirectsApproval &&
+                      !redirectsApproval &&
                       !draftRunsLocally &&
                       !dictationOwnsSend
                     }

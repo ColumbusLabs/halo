@@ -74,7 +74,9 @@ export function useVoiceInputController(input: {
       !session.getSnapshot().focusedOwners.has(ownerKey)
     )
       return null;
-    if (!captured.recordingHandler && disconnectedDestination !== null) {
+    // A kept recording is retried; choosing another place, as the alert suggests, would discard it.
+    const retries = retriesKeptDictation(session.getSnapshot(), ownerKey);
+    if (!captured.recordingHandler && disconnectedDestination !== null && !retries) {
       // Never another machine or this device: the person chose where their audio goes.
       const openVoice = () => navigation.navigate("SettingsVoice");
       Dialog.alert(
@@ -204,7 +206,12 @@ export function useVoiceInputController(input: {
       session.getSnapshot().pendingSendOwnerKey !== input.ownerKey,
     blocksSubmission: isBusy,
     start,
-    retry: global.isAvailable && !global.rawAudio ? retry : undefined,
+    /** Sends the kept recording again, or records a new one once the microphone is ready. */
+    retry:
+      (global.isAvailable && !global.rawAudio) ||
+      (state.hasRetainedRetry && isAvailable && !input.disabled)
+        ? retry
+        : undefined,
     stop: global.stop,
     cancel: global.cancel,
     discard: useCallback(() => session.cancel(input.ownerKey), [session, input.ownerKey]),

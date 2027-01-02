@@ -112,7 +112,13 @@ import {
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import { captainMenuState } from "@t3tools/client-runtime/state/captain";
+import {
+  isClearComposerCommand,
+  parseCaptainCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
+import { setThreadCaptain } from "../features/threads/threadCaptainActions";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,
@@ -279,6 +285,11 @@ export function useThreadDraftForThread(input: {
   };
 }
 
+// Loaded when first used, outside the hook because the React Compiler skips functions with import().
+const holdThreadMessage = async (
+  input: Parameters<typeof import("./haloSendLater.halo").holdThreadMessage>[0],
+) => (await import("./haloSendLater.halo")).holdThreadMessage(input);
+
 export function useThreadComposerState(input: {
   readonly workspaceMissing?: boolean;
   /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
@@ -310,6 +321,7 @@ export function useThreadComposerState(input: {
     reportFailure: false,
   });
   const startingSideChatRef = useRef(false);
+  const becomingCaptainRef = useRef(false);
 
   const selectedThreadKey = selectedThreadShell
     ? scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id)
@@ -687,7 +699,7 @@ export function useThreadComposerState(input: {
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
     sendAt?: string,
-  ) => {
+  ): Promise<MessageId | null> => {
     if (
       selectedThreadShell &&
       selectedEnvironmentRuntime?.connectionState === "connected" &&
@@ -715,6 +727,26 @@ export function useThreadComposerState(input: {
     const draft = getComposerDraftSnapshot(threadKey);
     if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
     const thread = selectedThreadShell;
+    const captainCommand = beforeDispatch === undefined ? parseCaptainCommand(draft.text) : null;
+    if (
+      captainCommand &&
+      captainMenuState(
+        thread,
+        selectedEnvironmentRuntime?.serverConfig?.settings.captainsEnabled === true,
+      ) === false
+    ) {
+      if (becomingCaptainRef.current) return null;
+      becomingCaptainRef.current = true;
+      const became = await setThreadCaptain(thread, true, resolve);
+      becomingCaptainRef.current = false;
+      const current = getComposerDraftSnapshot(threadKey);
+      if (!became || current.text !== draft.text || current.attachments !== draft.attachments) {
+        return null;
+      }
+      // The role is set, so only the words after the command are left to send, now or on a retry.
+      setComposerDraftText(threadKey, captainCommand.prompt);
+      return onSendMessage(followUpOverride, beforeDispatch, onWillEnqueue, sendAt);
+    }
     const text = trimMessageText(draft.text);
     const attachments = draft.attachments;
     if (
@@ -979,7 +1011,6 @@ export function useThreadComposerState(input: {
       resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
     const messageId = MessageId.make(metadata.messageId);
     if (sendAt !== undefined) {
-      const { holdThreadMessage } = await import("./haloSendLater.halo");
       const held = await holdThreadMessage({
         message: {
           environmentId: thread.environmentId,

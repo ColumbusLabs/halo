@@ -140,6 +140,7 @@ function createPhoneVoice(provider: {
       if (!settings?.enabled) return null;
       const registry = get.registry;
       return {
+        onPhone: true,
         transcriber: provider.transcriber(settings, () => registry.get(atom) === settings),
       };
     }),

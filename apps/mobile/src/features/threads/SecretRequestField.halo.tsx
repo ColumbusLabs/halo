@@ -17,7 +17,8 @@ export function SecretRequestField({
   setFocus,
   ...props
 }: SecretTextInputProps & {
-  readonly setFocus: SetSecretFieldFocus;
+  /** Set by the feed, which keeps the field in view while its keyboard is up. */
+  readonly setFocus?: SetSecretFieldFocus | undefined;
 }) {
   const gt = useGT();
   const id = useId();
@@ -31,7 +32,7 @@ export function SecretRequestField({
 
   const focus = () => {
     releaseFocus();
-    stopTracking.current = trackSecretKeyboard(Keyboard, id, setFocus);
+    stopTracking.current = setFocus ? trackSecretKeyboard(Keyboard, id, setFocus) : null;
     props.onFocus?.();
   };
   const blur = () => {
