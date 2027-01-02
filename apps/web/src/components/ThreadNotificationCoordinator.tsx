@@ -80,6 +80,8 @@ import { isMutedAutomationRun } from "./threadNotificationPolicy.halo";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
+  /** A captain or parent that answers its requests. */
+  readonly underParent: boolean;
   readonly subagentRequest: PendingSubagentRequest | null;
   readonly thread: EnvironmentThreadShell;
   readonly status: ThreadListStatus;
@@ -443,7 +445,8 @@ export function startThreadNotifications(
     pending.clear();
     setNotificationBadge(0);
   };
-  const openNotification = (
+  /** Resolves once the thread is on screen. */
+  const openNotification = async (
     {
       environmentId,
       threadId,
@@ -462,10 +465,11 @@ export function startThreadNotifications(
       entry?.previous.get(threadId)?.thread ??
       entry?.restingSideChats.get(threadId) ??
       (sideChatParentId ? { lineage: { sideChat: true, parentThreadId: sideChatParentId } } : null);
-    void router.navigate({
+    await router.navigate({
       to: "/$environmentId/$threadId",
       params: resolveThreadOpenRoute(threadRef, thread, false),
     });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   };
   const presentBrowserNotification = (
     input: Omit<DesktopThreadNotification, "id">,
@@ -489,7 +493,7 @@ export function startThreadNotifications(
       notification.addEventListener("click", () => {
         notification.close();
         if (!request.isApproval) removePendingEntry(tag, tracked, { close: false });
-        openNotification(input);
+        void openNotification(input);
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
@@ -539,7 +543,8 @@ export function startThreadNotifications(
     if (entry?.nativeId === id && !entry.isApproval) {
       removePendingEntry(tag, entry, { close: false });
     }
-    openNotification(event.target, false);
+    // Until it is closed, the desktop app opens the thread again if this renderer crashes.
+    void openNotification(event.target, false).then(closeNative(id));
   });
 
   const present = (
@@ -762,16 +767,15 @@ export function startThreadNotifications(
     let restingCount = 0;
     for (const rawThread of threads) {
       const sideChat = rawThread.lineage.sideChat === true;
-      if (
+      const underParent =
         !sideChat &&
         isShownUnderParent(
           { environmentId, threadId: rawThread.id },
           rawThread.lineage,
           delegatedUnderParent,
-        )
-      ) {
-        continue;
-      }
+        );
+      // A captain on another machine does not hear of turns it did not start, such as a schedule's.
+      if (underParent && rawThread.delegatedFrom?.claimId === undefined) continue;
       const prior = previous.get(rawThread.id);
       let newResult = false;
       if (sideChat && prior === undefined) {
@@ -788,6 +792,7 @@ export function startThreadNotifications(
       if (
         !entry.reconnecting &&
         prior?.raw === rawThread &&
+        prior.underParent === underParent &&
         prior.subagentRequest === subagentRequest
       ) {
         next.set(rawThread.id, prior);
@@ -799,11 +804,12 @@ export function startThreadNotifications(
         sideChat ? { ...thread, pendingGuestMessageCount: 0 } : thread,
       );
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
-      // A side chat's requests notify through its parent.
+      // Requests of a side chat, and of a captain's thread, notify through its parent.
       const needsAttention =
         status === "failed" ||
         status === "limited" ||
         (!sideChat &&
+          !underParent &&
           (status === "input" ||
             status === "action" ||
             status === "request" ||
@@ -823,6 +829,7 @@ export function startThreadNotifications(
       const completedAt = Number.isFinite(parsedCompletedAt) ? parsedCompletedAt : null;
       const state = {
         raw: rawThread,
+        underParent,
         subagentRequest,
         thread,
         status,
@@ -1041,7 +1048,7 @@ export function startThreadNotifications(
           if (event.type === "click") {
             const existing = pending.get(event.tag);
             if (existing && !existing.isApproval) removePendingEntry(event.tag, existing);
-            openNotification({
+            void openNotification({
               environmentId: EnvironmentId.make(event.environmentId),
               threadId: ThreadId.make(event.threadId),
             });
@@ -1095,7 +1102,7 @@ export function startThreadNotifications(
                 }
                 if (disposed || isAtomCommandInterrupted(result)) return;
                 // Keep the pending approval badge intact and reveal the thread for recovery.
-                openNotification(ref);
+                void openNotification(ref);
                 const failure = squashAtomCommandFailure(result);
                 void getMessages().then((m) => {
                   if (disposed) return;
@@ -1109,7 +1116,7 @@ export function startThreadNotifications(
               (error) => {
                 inFlightApprovalResponses.delete(responseKey);
                 if (disposed) return;
-                openNotification(ref);
+                void openNotification(ref);
                 void getMessages().then((m) => {
                   if (disposed) return;
                   toastManager.add({

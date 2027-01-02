@@ -1,7 +1,8 @@
 import Constants from "expo-constants";
 import { Observe } from "expo-observe";
 
-// Importing expo-observe installs its global JS error handler; Halo keeps dispatching off.
+// `index.ts` imports expo-observe, which installs its global JS error handler; Halo keeps
+// dispatching off.
 const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
 
 // Halo is unofficial: never send its crash reports to T3 Code's relay.

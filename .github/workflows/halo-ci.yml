@@ -92,6 +92,10 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
       - name: Install system libraries upstream tests compile against
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      # Cursor's sandbox helper starts in a user namespace, which GitHub's image blocks and upstream's
+      # runners allow. Without it, upstream's Cursor adapter tests fail.
+      - name: Allow user namespaces for the Cursor sandbox tests
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Check changed code and affected packages
         env:
           BASE_SHA: ${{ needs.changes.outputs.base }}

@@ -2,6 +2,7 @@ export { makeBackgroundVoiceRouteAtom } from "./backgroundDictation.halo.ts";
 export {
   VoiceInputController,
   resolveVoiceInputState,
+  retriesKeptDictation,
   MICROPHONE_PERMISSION_ERROR,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,
@@ -53,6 +54,8 @@ export {
 export { openSpeechStream } from "./stream.ts";
 export {
   VoiceTranscriptionError,
+  keepUnlessRefused,
+  voiceConnectionLost,
   throwIfVoiceTranscriptionAborted,
   type PreparedVoiceTranscription,
   type VoiceStreamingSession,

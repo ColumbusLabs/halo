@@ -35,7 +35,7 @@ function recording(overrides: Partial<VoiceInputControllerDependencies> = {}) {
   return { controller, recorder, commitDraft, deleteRecording, released: released.promise };
 }
 
-it("still interrupts preparation, raw attachments and clients without background dictation", async () => {
+it("still interrupts preparation, and finishes what it cannot keep recording", async () => {
   const preparing = recording();
   const started = preparing.controller.start();
   await preparing.controller.appMovedToBackground();
@@ -44,17 +44,17 @@ it("still interrupts preparation, raw attachments and clients without background
   expect(preparing.recorder.record).not.toHaveBeenCalled();
 
   const attach = vi.fn(async () => {});
-  for (const run of [
-    recording({ getRecordingHandler: () => attach }),
-    recording({ allowBackgroundDictation: false }),
-  ]) {
-    await run.controller.start();
-    await run.controller.appMovedToBackground();
-    expect(run.controller.currentState.errorCode).toBe("interrupted");
-    expect(run.deleteRecording).toHaveBeenCalledWith(run.recorder.uri);
-    expect(run.commitDraft).not.toHaveBeenCalled();
-  }
-  expect(attach).not.toHaveBeenCalled();
+  const raw = recording({ getRecordingHandler: () => attach });
+  await raw.controller.start();
+  await raw.controller.appMovedToBackground();
+  expect(attach).toHaveBeenCalledOnce();
+  expect(raw.controller.currentState.phase).toBe("idle");
+
+  const foregroundOnly = recording({ allowBackgroundDictation: false });
+  await foregroundOnly.controller.start();
+  await foregroundOnly.controller.appMovedToBackground();
+  expect(foregroundOnly.commitDraft).toHaveBeenCalledOnce();
+  expect(foregroundOnly.controller.currentState.phase).toBe("idle");
 });
 
 it.each(["cancel", "interruption"] as const)("releases capture on %s while away", async (end) => {

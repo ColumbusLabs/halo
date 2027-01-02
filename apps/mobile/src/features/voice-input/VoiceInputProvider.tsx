@@ -29,10 +29,10 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
+import { backgroundVoiceRouteAtom } from "./backgroundVoiceRoute.halo";
 import { VoiceInputSession } from "./voiceInputSession";
 import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import {
-  backgroundVoiceRouteAtom,
   cloudVoiceKeysAtom,
   disconnectedVoiceDestinationAtom,
   voiceGrantAtom,
@@ -49,7 +49,6 @@ import {
 } from "../../lib/audioSession";
 
 const allowBackgroundDictation = Platform.OS === "ios";
-const sessionRouteAtom = allowBackgroundDictation ? backgroundVoiceRouteAtom : voiceRouteAtom;
 
 // The native constructor expects platform-flattened options, as built by useAudioRecorder.
 const { ios: IOS_RECORDING_OPTIONS, android: ANDROID_RECORDING_OPTIONS } =
@@ -74,8 +73,8 @@ export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
 /**
- * "checking" until the first availability probe settles; re-probed on foreground. The Android
- * probe binds Google's speech service, so it waits until the launch splash is gone.
+ * "checking" until the first availability probe settles; re-probed on foreground. The probe asks
+ * the system's speech service, so it waits until the launch splash is gone.
  */
 export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   VoiceTranscriber | null | "checking"
@@ -83,7 +82,7 @@ export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   label: "mobile:voice-input:transcriber",
   initial: "checking",
   read: async () => {
-    if (Platform.OS === "android") await whenLaunchSettled();
+    await whenLaunchSettled();
     return getLocalVoiceTranscriber().catch(() => null);
   },
 }).pipe(Atom.keepAlive);
@@ -104,7 +103,9 @@ const dictationEnabledAtom = Atom.make((get) => {
   if (destination.kind === "cloud") {
     const keysAtom = cloudVoiceKeysAtom(destination.environmentId);
     const keys = get(keysAtom);
-    if (!AsyncResult.isSuccess(keys) || keys.value?.[destination.provider]) return true;
+    // Null while disconnected, when the keys cannot be read.
+    if (!AsyncResult.isSuccess(keys) || !keys.value || keys.value[destination.provider])
+      return true;
     if (!keys.waiting) get.addFinalizer(subscribeAppActive(() => get.refresh(keysAtom)));
     return false;
   }
@@ -179,9 +180,14 @@ export const voiceInputAtom = Atom.make((get) => {
     allowBackgroundDictation,
     recordingDurationMillis: () => recorder.getStatus()?.durationMillis,
     canStart: (rawAudio) =>
-      rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
+      rawAudio
+        ? registry.get(rawAudioChoiceAtom) === true
+        : registry.get(voiceInputAvailableAtom) ||
+          registry.get(disconnectedVoiceDestinationAtom) !== null,
     getTranscriber: () => {
-      const route = registry.get(sessionRouteAtom);
+      const route = registry.get(
+        allowBackgroundDictation ? backgroundVoiceRouteAtom : voiceRouteAtom,
+      );
       if (route) return route.transcriber;
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
@@ -232,7 +238,10 @@ export const voiceInputAtom = Atom.make((get) => {
   if (allowBackgroundDictation) {
     get.addFinalizer(subscribeAppActive(() => void session.reconcileBackgroundRecording()));
   }
-  get.subscribe(sessionRouteAtom, () => {
+  // A reconnect changes the route; only a new choice ends the recording.
+  get.subscribe(voiceRouteAtom, () => session.controller.connectionChanged());
+  // Halo: this follows the grant and the phone's own key, never the connection.
+  get.subscribe(backgroundVoiceRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });
   get.subscribe(rawAudioChoiceAtom, (enabled) => {
@@ -241,9 +250,9 @@ export const voiceInputAtom = Atom.make((get) => {
       session.controller.cancel();
     }
   });
-  get.subscribe(voiceInputAvailableAtom, (available) => {
+  get.subscribe(dictationEnabledAtom, (enabled) => {
     if (
-      !available &&
+      !enabled &&
       !session.getSnapshot().rawAudio &&
       session.controller.currentState.phase === "preparing"
     ) {

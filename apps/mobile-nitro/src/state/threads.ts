@@ -4,7 +4,6 @@ import {
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
 import {
   createAppReturningAtom,
@@ -12,16 +11,11 @@ import {
   createSteadyShellAtoms,
   type EnvironmentProject,
 } from "@t3tools/client-runtime/state/shell";
-import { deriveLatestThreadRun } from "@t3tools/client-runtime/state/thread-execution";
-import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
-import { appThreadOpens } from "@t3tools/client-runtime/state/thread-search";
-import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
-import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import {
-  createAppActiveViewingAtom,
-  createVisitReadyAtom,
-  mergeVisitShellWithDetail,
-} from "@t3tools/client-runtime/state/threadVisitInput";
+  createCaptainRequestAtoms,
+  createRunningCaptainAtom,
+} from "@t3tools/client-runtime/state/captain";
+import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
@@ -66,6 +60,10 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const olderSettledThreads = createOlderSettledThreadAtoms(
   connectionAtomRuntime,
   environmentShell.stateAtom,
+  {
+    catalogValueAtom: environmentCatalog.catalogValueAtom,
+    hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
+  },
 );
 
 /** Threads of these projects the shell left out (older settled threads), for a removal confirm. */
@@ -75,7 +73,7 @@ export function readUnloadedThreadCount(
 ): number {
   return unloadedOlderSettledCount({
     olderSettled: (environmentId) =>
-      appAtomRegistry.get(olderSettledThreads.olderSettledAtom(environmentId)),
+      appAtomRegistry.get(olderSettledThreads.withAllDelegatedAtom(environmentId)),
     scopes: [...new Set(members.map((member) => member.environmentId))].map((environmentId) => ({
       environmentId,
       projectIds: members.flatMap((member) =>
@@ -158,7 +156,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
 });
 export const projectHasThreadsAtom = createProjectHasThreadsAtom({
   threadRefsByProject: environmentThreadShells.environmentThreadRefsByProjectAtom,
-  olderSettled: olderSettledThreads.olderSettledAtom,
+  olderSettled: olderSettledThreads.withAllDelegatedAtom,
 });
 
 // Kept outside the atom, so a rebuild of it does not look like a return to the steady rows.
@@ -284,8 +282,20 @@ export const environmentProjects = createEnvironmentProjectAtoms({
   serverConfigValueAtom: serverEnvironment.configValueAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
+  connectionStateAtom: environmentCatalog.stateAtom,
 });
 
+export const { captainRequestThreadsAtom, captainRequestsAtom, shownCaptainRequestAtom } =
+  createCaptainRequestAtoms({
+    captainThreadInputsAtom: environmentThreadShells.captainThreadInputsAtom,
+    threadShellAtom: environmentThreadShells.threadShellAtom,
+    pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
+    quietThreadAtom: environmentThreadDetails.quietThreadAtom,
+    assistantMessageTextAtom: environmentThreadDetails.assistantMessageTextAtom,
+  });
+export const runningCaptainAtom = createRunningCaptainAtom({
+  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+});
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
@@ -516,55 +526,6 @@ export function sendMessage(
     })
     .finally(() => appAtomRegistry.update(inFlight, (count) => count - 1));
 }
-
-const wakeAwareVisitShell = Atom.family((key: string) => {
-  const ref = parseThreadKey(key);
-  return Atom.make((get) => {
-    const shell = get(environmentThreadShells.threadShellAtom(ref));
-    let wokeAt: string | null = null;
-    if (shell !== null) {
-      const nowMs = Date.now();
-      wokeAt = threadWokeAt(shell, { now: new Date(nowMs).toISOString() });
-      const wakeAtMs = shell.snoozedUntil == null ? NaN : Date.parse(shell.snoozedUntil);
-      if (wokeAt === null && wakeAtMs > nowMs) {
-        const timer = setTimeout(
-          () => get.refreshSelf(),
-          Math.min(wakeAtMs - nowMs + 50, 2_147_483_647),
-        );
-        get.addFinalizer(() => clearTimeout(timer));
-      }
-    }
-    const detail = get(environmentThreadDetails.quietThreadAtom(ref))?.projection ?? null;
-    return mergeVisitShellWithDetail({
-      ref,
-      shell: shell === null ? null : { ...shell, wokeAt },
-      detailUpdatedAt: get(environmentThreadDetails.updatedAtAtom(ref)),
-      detailLastVisitedAt: get(environmentThreadDetails.lastVisitedAtAtom(ref)),
-      detailLatestRunCompletedAt:
-        detail === null ? null : (deriveLatestThreadRun(detail)?.completedAt ?? null),
-    });
-  }).pipe(Atom.withLabel(`nitro-thread-visit-shell:${key}`));
-});
-
-const appActiveViewingAtom = createAppActiveViewingAtom({
-  current: currentAppState,
-  subscribe: onAppStateChange,
-});
-
-const threadVisitReadyAtom = createVisitReadyAtom({
-  connectionStateAtom: environmentCatalog.stateAtom,
-  unconfirmedAtom: unconfirmedEnvironmentAtom,
-});
-
-/** Tracks opens and read watermarks while a thread is viewed in the active foreground app. */
-export const threadVisitTracker = createThreadVisitTracker({
-  threadOpens: appThreadOpens,
-  threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
-  sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
-  visit: threadEnvironment.visit,
-  viewingAtom: appActiveViewingAtom,
-  readyAtom: threadVisitReadyAtom,
-});
 
 /**
  * Starts a thread's subscription before its screen mounts, so the first page is on its way while

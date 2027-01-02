@@ -3,7 +3,11 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -13,8 +17,13 @@ import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { useThreadAgentHistory } from "../../state/threadAgentHistory.halo";
-import { environmentThreadDetails } from "../../state/threads";
+import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { mergeThreadAgentSource } from "./threadAgentRoster.halo";
+import {
+  deriveThreadTurnSubagents,
+  resolveThreadSubagentsPillSegment,
+  type SubagentPillSegment,
+} from "./threadAgentsPill.halo";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 type ThreadAgentSource = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">;
@@ -30,6 +39,34 @@ export function useHaloThreadAgentSource(
     .join();
   const history = useThreadAgentHistory(filter === "all" ? target : null, liveKey);
   return filter === "all" ? mergeThreadAgentSource(live, history) : live;
+}
+
+const NO_SUBAGENTS_ATOM = Atom.make<ThreadAgentSource | null>(null);
+const NO_DESCENDANTS_ATOM = Atom.make<ReadonlyArray<OrchestrationV2ThreadShell>>([]);
+const NO_EXCLUDED_CHILDREN_ATOM = Atom.make(null);
+
+/** The composer pill, without the archived children the agents sheet leaves out. */
+export function useThreadAgentsPill(
+  target: AgentsTarget | null,
+  hasSubagents: boolean,
+  activeAgentCount: number,
+): SubagentPillSegment | null {
+  const messages = useMessages();
+  const source = useAtomValue(
+    target === null ? NO_SUBAGENTS_ATOM : environmentThreadDetails.subagentsSourceAtom(target),
+  );
+  const shells = useAtomValue(
+    target === null ? NO_DESCENDANTS_ATOM : environmentThreadShells.descendantSubagentsAtom(target),
+  );
+  const excludedChildIds = useAtomValue(
+    target === null
+      ? NO_EXCLUDED_CHILDREN_ATOM
+      : environmentThreadShells.excludedSubagentIdsAtom(target),
+  );
+  if (!hasSubagents) return null;
+  const turn =
+    source === null ? null : deriveThreadTurnSubagents(source, { shells, excludedChildIds });
+  return resolveThreadSubagentsPillSegment(activeAgentCount, turn, messages);
 }
 
 export function HaloAgentsOrchestrator(props: AgentsTarget) {
@@ -83,8 +120,10 @@ export type HaloAgentsFilterValue = "active" | "all";
 
 /** Agents opens on Active while the current turn has agents running, otherwise on All. */
 export function useHaloAgentsFilter(target: AgentsTarget) {
-  const turn = useAtomValue(environmentThreadDetails.turnSubagentsAtom(target));
-  return useState<HaloAgentsFilterValue>((turn?.liveCount ?? 0) > 0 ? "active" : "all");
+  const source = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
+  return useState<HaloAgentsFilterValue>(() =>
+    source !== null && (deriveThreadTurnSubagents(source)?.liveCount ?? 0) > 0 ? "active" : "all",
+  );
 }
 
 /** Active keeps rows that are working or hold a working nested agent. */

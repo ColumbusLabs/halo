@@ -1,4 +1,19 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+
+/** The URL prefixes of app links, besides the one this build's own scheme gives. */
+export const APP_LINK_PREFIXES = [
+  // WidgetKit delivers URLs to the containing app, independent of its registered scheme. The T3
+  // schemes keep routing widget timelines and activities rendered before the rename.
+  "halo://",
+  "t3code://",
+  "t3code-dev://",
+  "t3code-preview://",
+  DEFAULT_HOSTED_APP_URL,
+];
+
+/** The path of a link to the thread screen. */
+export const THREAD_LINK_PATH = "threads/:environmentId?/:threadId?";
 
 /**
  * The Expo dev client launches the app via

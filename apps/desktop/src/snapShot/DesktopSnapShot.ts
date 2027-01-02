@@ -1304,6 +1304,7 @@ export const make = Effect.gen(function* () {
         mode,
         shortcut,
         shortcutRegistered: false,
+        ...(hyprland ? { shortcutActionRegistered: false } : {}),
         shortcutMessage: null,
         message: null,
       });
