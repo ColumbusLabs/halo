@@ -45,6 +45,7 @@ export const haloMockSoupAllowlist = [
   "apps/web/src/components/ChatView.handoffCompaction.halo.browser.test.tsx",
   "apps/web/src/components/ChatView.modelPick.halo.browser.test.tsx",
   "apps/web/src/components/Sidebar.halo.browser.test.tsx",
+  "apps/web/src/components/Sidebar.search.halo.browser.test.tsx",
   "apps/web/src/components/Sidebar.shortcuts.halo.browser.test.tsx",
   "apps/web/src/components/ThreadNotificationCoordinator.badge.halo.browser.test.ts",
   "apps/web/src/components/chat/CodexCloudDialog.halo.browser.test.tsx",

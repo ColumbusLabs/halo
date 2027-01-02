@@ -2868,8 +2868,7 @@ export function threadShellFromProjection(
     latestRunBackgroundWake:
       latestRun != null && isBackgroundWakeRunForShell(latestRun, projection),
     latestRunAutomation,
-    latestRunQuiet:
-      latestRunAutomation && latestRun !== null && isQuietRunForShell(latestRun, projection),
+    latestRunQuiet: latestRun != null && isQuietRunForShell(latestRun, projection),
     latestRunPermissionDenied:
       latestRun?.status === "completed" && latestRun.permissionDenied === true,
     activeRunId: activeRun?.id ?? null,
@@ -3026,6 +3025,9 @@ export function isQuietRunForShell(
     !showedSomething &&
     run.status === "completed" &&
     run.output === undefined &&
+    projection.messages.some(
+      (message) => message.id === run.userMessageId && message.scheduledTaskId !== undefined,
+    ) &&
     !projection.messages.some(
       (message) =>
         message.runId === run.id &&
@@ -14054,7 +14056,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND json_extract(prompt.payload_json, '$.scheduledTaskId') IS NOT NULL
       )`;
 
-    // Mirrors the latestRunQuiet projection up to the tool check, which quietRunFromToolsJson finishes.
+    // Mirrors isQuietRunForShell up to the tool check, which quietRunFromToolsJson finishes.
     // NULL when the run is not a quiet candidate, else a JSON array of its possible tool replies.
     // A sent message or rendered page always sets inline_work_output, and the markers keep
     // ordinary tool bodies off this path.
@@ -14081,7 +14083,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHEN NOT (
           ${run}.status = 'completed'
           AND json_extract(${run}.payload_json, '$.output') IS NULL
-          AND ${isAutomationShellRun(alias)}
+          AND EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_messages prompt
+            WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
+              AND json_extract(prompt.payload_json, '$.scheduledTaskId') IS NOT NULL
+          )
         ) THEN NULL
         WHEN EXISTS (
           SELECT 1 FROM orchestration_v2_projection_messages said

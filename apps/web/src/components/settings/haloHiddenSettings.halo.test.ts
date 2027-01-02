@@ -51,6 +51,7 @@ describe("haloHiddenSettings", () => {
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
+      hiddenSettingsVisible: true,
     });
     expect(searchSettings("fold background updates", available)).toEqual([]);
   });
