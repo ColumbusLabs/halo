@@ -39,6 +39,7 @@ import { useWorkspaceState } from "../../state/workspace";
 
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
 import { useNewTaskFlow } from "./new-task-flow-provider";
+import { useNewTaskProjectScopes } from "./use-new-task-project-scopes";
 import { resolveNewTaskScratchOption } from "./new-task-project-selection";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
@@ -131,7 +132,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const gt = useGT();
   const m = useMessages();
   const projects = useProjects();
-  const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const { selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const projectScopes = useNewTaskProjectScopes();
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();

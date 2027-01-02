@@ -2,6 +2,7 @@ export { makeBackgroundVoiceRouteAtom } from "./backgroundDictation.halo.ts";
 export {
   VoiceInputController,
   resolveVoiceInputState,
+  retriesKeptDictation,
   MICROPHONE_PERMISSION_ERROR,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,

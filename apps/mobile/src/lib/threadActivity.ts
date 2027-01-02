@@ -19,6 +19,9 @@ import {
 } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
+  changedWorkflowAgents,
+  countLiveSubagentTurnItems,
+  countSubagentTurnItems,
   isLiveSubagentTurnItem,
   waitingOnSubagentsLabel,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -55,6 +58,7 @@ import {
   workEntryHiddenByToolCallVisibility,
   latestRunningWork,
 } from "@t3tools/client-runtime/work-log/presentation";
+import type { WorkflowAgentCounts } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   resolveT3McpToolDefinition,
@@ -1813,6 +1817,8 @@ function activityBlocks(
   let boundary: PresentedSourceEntry | null = null;
   let current: ActivityBlock | null = null;
   let runlessPrompt: ThreadFeedMessage | null = null;
+  // The prompt nothing has answered yet. A steer before any output splits nothing.
+  let unansweredPrompt: ThreadFeedMessage | null = null;
   for (const [index, entry] of feed.entries()) {
     if (
       entry.type !== "activity-group" ||
@@ -1832,7 +1838,11 @@ function activityBlocks(
       }
       current = null;
       boundary = entry;
-      if (entry.type === "message" && entry.message.role === "user") {
+      if (entry.type !== "message" || entry.message.role !== "user") {
+        unansweredPrompt = null;
+      } else {
+        if (!isSteerMessage(entry.message)) unansweredPrompt = entry.message;
+        else if (unansweredPrompt?.runId !== entry.message.runId) unansweredPrompt = null;
         runlessPrompt = entry.message.runId === null ? entry.message : null;
         responseRunId =
           entry.message.runId ?? (runlessPrompt ? RunId.make(`runless:${runlessPrompt.id}`) : null);
@@ -1861,20 +1871,27 @@ function activityBlocks(
         boundary.message.role === "user" &&
         !isSteerMessage(boundary.message) &&
         (boundary.message.runId === runId || boundary.message === runlessPrompt);
+      const earlySteerPrompt: ThreadFeedMessage | null =
+        boundary?.type === "message" &&
+        isSteerMessage(boundary.message) &&
+        runId !== null &&
+        unansweredPrompt?.runId === runId
+          ? unansweredPrompt
+          : null;
       const boundaryAt =
         boundary?.type === "message" && boundary.message.role === "assistant"
           ? boundary.message.updatedAt
-          : boundary?.createdAt;
+          : (earlySteerPrompt?.createdAt ?? boundary?.createdAt);
       const followsCommentary =
         boundary?.type === "message" &&
         boundary.message.role === "assistant" &&
         (boundary.message.runId === ownRunId || boundary.message.runId === runId);
       const startedAt: string =
-        runId === activeRunId && !followsSameRun && isPrompt
+        runId === activeRunId && !followsSameRun && (isPrompt || earlySteerPrompt !== null)
           ? (activeWorkStartedAt ?? entry.createdAt)
           : boundaryAt &&
               boundaryAt <= entry.createdAt &&
-              (isPrompt || followsSameRun || followsCommentary)
+              (isPrompt || earlySteerPrompt !== null || followsSameRun || followsCommentary)
             ? boundaryAt
             : entry.createdAt;
       current = {
@@ -1885,10 +1902,14 @@ function activityBlocks(
         endedAt: null,
         interrupted: false,
         followsSteer:
-          boundary?.type === "message" && isSteerMessage(boundary.message) && priorBlock === null,
+          boundary?.type === "message" &&
+          isSteerMessage(boundary.message) &&
+          priorBlock === null &&
+          earlySteerPrompt === null,
       };
       blocks.push(current);
       if (runId !== null) startedRuns.add(runId);
+      unansweredPrompt = null;
     }
     current.entries.push(entry);
   }
@@ -2149,15 +2170,13 @@ function agentNeedsAttention(item: OrchestrationV2TurnItem, display: ThreadFeedD
 
 function activityAgentCounts(
   activities: ReadonlyArray<ThreadFeedActivity>,
+  workflowAgents: WorkflowAgentCounts | undefined,
 ): ThreadFeedAgentCounts | undefined {
-  let active = 0;
-  let total = 0;
-  for (const { projectedItem } of activities) {
-    if (projectedItem.item.type !== "subagent") continue;
-    total += 1;
-    if (isLiveSubagentTurnItem(projectedItem.item)) active += 1;
-  }
-  return total > 0 ? { active, total } : undefined;
+  const items = activities.map(({ projectedItem }) => projectedItem.item);
+  const total = countSubagentTurnItems(items, "total", workflowAgents);
+  return total > 0
+    ? { active: countLiveSubagentTurnItems(items, workflowAgents), total }
+    : undefined;
 }
 
 function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): RunId | null {
@@ -2217,13 +2236,25 @@ function presentationRestart(
     return null;
   }
   const meta = feedBuildMetadata.get(feed);
-  const firstChanged = firstChangedIndex(
+  let firstChanged = firstChangedIndex(
     previous.feed,
     feed,
     meta?.previousId !== undefined && meta.previousId === feedBuildMetadata.get(previous.feed)?.id
       ? meta.firstChangedIndex
       : 0,
   );
+  const recounted = changedWorkflowAgents(previous.display.workflowAgents, display.workflowAgents);
+  if (recounted.size > 0) {
+    const launch = feed.findIndex(
+      (entry) =>
+        entry.type === "activity-group" &&
+        entry.activities.some(
+          ({ projectedItem: { item } }) =>
+            item.type === "subagent" && recounted.has(item.subagentId),
+        ),
+    );
+    if (launch >= 0) firstChanged = Math.min(firstChanged, launch);
+  }
   let index = previous.restarts.length - 1;
   while (index >= 0 && previous.restarts[index]!.entry > firstChanged) index -= 1;
   const restart = previous.restarts[index];
@@ -2408,6 +2439,7 @@ export interface ThreadFeedDisplay {
   readonly hasSubagents?: boolean;
   /** Every agent running in the thread; without it the latest fold counts only its own turn's. */
   readonly activeAgentCount?: number | undefined;
+  readonly workflowAgents?: WorkflowAgentCounts | undefined;
   readonly environmentId?: EnvironmentId;
   /** Child threads waiting on the user; their agents stay out of folds. */
   readonly childThreadInputs?:
@@ -2613,7 +2645,8 @@ export function deriveThreadFeedPresentation(
   const liveActivity = liveOperation?.entry.activities.find(
     (activity) => activity.id === liveOperation.activityId,
   );
-  const waitingOn = activeRunId === null ? 0 : runningSubagentsAtRunTail(feed, activeRunId);
+  const waitingOn =
+    activeRunId === null ? 0 : runningSubagentsAtRunTail(feed, activeRunId, display.workflowAgents);
   const liveLabel =
     waitingOn > 0
       ? waitingOnSubagentsLabel(waitingOn, resolve)
@@ -2672,7 +2705,9 @@ export function deriveThreadFeedPresentation(
         );
         const failed = block === failedBlock;
         const interrupted = !live && !failed && isInterruptedActivityBlock(block, latestRun);
-        const agents = display.hasSubagents ? activityAgentCounts(activities) : undefined;
+        const agents = display.hasSubagents
+          ? activityAgentCounts(activities, display.workflowAgents)
+          : undefined;
         if (live) {
           // The live row is the block's disclosure and leads its details.
           result.push(
@@ -2810,7 +2845,10 @@ export function deriveThreadFeedPresentation(
           row.activities[0]?.projectedItem.item.status === "running"),
     )
   ) {
-    const waitingOn = activeRunId === null ? 0 : runningSubagentsAtRunTail(feed, activeRunId);
+    const waitingOn =
+      activeRunId === null
+        ? 0
+        : runningSubagentsAtRunTail(feed, activeRunId, display.workflowAgents);
     result.push(
       thinkingRow(
         activeWorkStartedAt,
@@ -2970,8 +3008,12 @@ function isWorkLogFeedRow(row: ThreadFeedEntry | undefined): boolean {
 export const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 
 /** Reads the feed before tool visibility filters it, so hidden newer parent work still counts. */
-function runningSubagentsAtRunTail(feed: ReadonlyArray<ThreadFeedEntry>, runId: RunId): number {
-  let running = 0;
+function runningSubagentsAtRunTail(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  runId: RunId,
+  workflowAgents: WorkflowAgentCounts | undefined,
+): number {
+  const subagents: OrchestrationV2TurnItem[] = [];
   for (let index = feed.length - 1; index >= 0; index -= 1) {
     const entry = feed[index]!;
     // The run's own finished reply is the parent parking on the children, not new work.
@@ -2986,9 +3028,9 @@ function runningSubagentsAtRunTail(feed: ReadonlyArray<ThreadFeedEntry>, runId: 
     if (entry.type !== "activity-group" || entry.runId !== runId) break;
     const items = entry.activities.map((activity) => activity.projectedItem.item);
     if (items.some((item) => item.type !== "subagent")) break;
-    running += items.filter(isLiveSubagentTurnItem).length;
+    subagents.push(...items);
   }
-  return running;
+  return countLiveSubagentTurnItems(subagents, workflowAgents);
 }
 
 let cachedLiveRunFoldRow: Extract<ThreadFeedEntry, { readonly type: "run-fold" }> | null = null;

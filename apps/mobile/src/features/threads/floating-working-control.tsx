@@ -1,4 +1,3 @@
-import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT, plural, part } from "gt-react-native";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -26,6 +25,7 @@ import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-wor
 import { resolveFloatingControlReservedWidth } from "./floatingWorkingCompanion.halo";
 import { LiveActivityDots } from "./live-activity-dots";
 import { SubagentStatusDot } from "./SubagentStatusDot";
+import type { SubagentPillSegment } from "./threadAgentsPill.halo";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 44;

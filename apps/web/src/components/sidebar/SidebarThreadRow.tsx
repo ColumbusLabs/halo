@@ -910,7 +910,7 @@ export function resolveSidebarThreadStatus(
 export function ThreadTopStatusLabel(props: {
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
   status: ThreadListStatus;
-  thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
+  thread: Pick<SidebarThreadSummary, "environmentId" | "goal" | "latestRun" | "runtime">;
   workingColor?: string | undefined;
 }) {
   const { topStatus, status, thread } = props;

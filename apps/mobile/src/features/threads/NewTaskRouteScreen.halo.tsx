@@ -15,7 +15,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
-import type { useServerConfigs } from "../../state/entities";
+import { useThreadShells, type useServerConfigs } from "../../state/entities";
 import type { HomeProjectScope } from "../home/homeThreadList";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
@@ -52,7 +52,8 @@ export function useNewTaskEnvironmentPicker(input: {
   readonly connectedEnvironmentIds: ReadonlySet<EnvironmentId>;
 }) {
   const navigation = useNavigation();
-  const { selectedProject, isScratchDraft, threads: threadShells } = useNewTaskFlow();
+  const { selectedProject, isScratchDraft } = useNewTaskFlow();
+  const threads = useThreadShells();
   const [chosenEnvironmentId, setChosenEnvironmentId] = useState<EnvironmentId | null>(null);
   const activeEnvironmentId =
     chosenEnvironmentId &&
@@ -63,7 +64,7 @@ export function useNewTaskEnvironmentPicker(input: {
       : (input.selectedEnvironmentId ?? input.connectedEnvironments[0]?.environmentId ?? null);
   const visibleProjects = orderNewTaskProjectsByRecency({
     scopes: input.listScopes,
-    threads: threadShells ?? [],
+    threads,
     activeEnvironmentId,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });

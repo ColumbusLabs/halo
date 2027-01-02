@@ -1499,6 +1499,7 @@
   "8ccd49089de176a5": "Liste konnte nicht geladen werden",
   "2dfb700529bc5ad4": "Hinzufügen",
   "df0efc81cb7bcfa1": ["Version ", ["version"]],
+  "08ee131f304c3cfa": "Commit",
   "004b2b37fbbf025e": ["Verwaltet von ", ["organization"], "."],
   "8970e5abf453eb43": "Die Desktop-App auf diesem Rechner wird zum Aktualisieren geschlossen und neu gestartet.",
   "8333c0f3842c63a9": "Startet T3 Code neu. Laufende Threads werden eventuell unterbrochen.",
@@ -3215,6 +3216,8 @@
   "6b5c7ae770d1cd1c": [["provider"], " konnte nicht hinzugefügt werden"],
   "d9fa5c9ce5143da4": ["T3 Code verwendet den Namen ", ["name"], " für den Anbieter selbst. Wähle einen anderen für dieses Konto."],
   "964bf1f1730cb384": [["provider"], " ist nicht installiert"],
+  "3ec291a05872d6fc": "Handy-Benachrichtigungen zurückhalten, solange du am Computer bist",
+  "cfeaffbcbdad649a": "Ein fertiger Durchlauf wartet bis zu zwei Minuten. Liest du ihn vorher, entfällt die Benachrichtigung. Genehmigungen, Fragen und Fehler melden sich sofort.",
   "a4656c0da1840e7b": [["names"], " erfordert ", ["providerName"], " ", ["version"], " oder neuer, aber der Homebrew-Cask claude-code hat nur ", ["latestVersion"], ". Wechsle zum Cask claude-code@latest: ", ["command"]],
   "20538d70a2b66a9f": [
     [
@@ -4275,8 +4278,6 @@
       }
     ]
   ],
-  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " von ", ["total"], " Agenten arbeitet"], "other": [["live"], " von ", ["total"], " Agenten arbeiten"] }]],
-  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " Agent fertig"], "other": [["count"], " Agenten fertig"] }]],
   "45fefda8ed839d5d": "Der Thread konnte nicht synchronisiert werden.",
   "da591440b6b0d949": "Frühere Aktivitäten konnten nicht geladen werden.",
   "716d2957c562c136": "Der Arbeitsverlauf hat sich geändert. Lade ihn erneut.",
@@ -7426,6 +7427,8 @@
   "fb0dd04bced1d557": "Weniger anzeigen",
   "44ac2acedecb3119": "Vollständiges Skript anzeigen",
   "24eea689f67a94a3": "Workflow gestartet",
+  "435de8cfdaf4f8f6": [["total", "plural", { "one": [["live"], " of ", ["total"], " agent working"], "other": [["live"], " of ", ["total"], " agents working"] }]],
+  "fdef871fce25764a": [["count", "plural", { "one": [["count"], " agent done"], "other": [["count"], " agents done"] }]],
   "bb2de4c542ba09b3": "Dieser Thread wurde gelöscht oder ist nicht mehr verfügbar.",
   "9ec134e05179b9f0": "Unterhaltung konnte nicht geladen werden",
   "26e3b5867302b070": "Nachrichten nicht zwischengespeichert",
@@ -8434,7 +8437,6 @@
   "984d1a8ef47aef2a": "Keine passenden Modelle.",
   "0bbd6d5274c50a2d": ["Alle ", ["count"], " Modelle anzeigen"],
   "344b046f45cf423f": "Hintergrund-Updates einklappen",
-  "4bbbaafe1ee73673": "Wieder ausblenden",
   "602dbc9e83d974ac": "Benutzerdefiniertes Modell",
   "7949e3e9b0d3ddc1": "Textgenerator",
   "b7ed9428405781b8": "Nutzungsquelle",

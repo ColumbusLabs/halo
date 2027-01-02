@@ -1,3 +1,4 @@
+import { AuthSourceControlWriteScope, mcpClientScopes } from "@t3tools/contracts/auth";
 import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { IssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
 import {
@@ -10,6 +11,7 @@ import {
   type IssueTrackerAccountId,
 } from "@t3tools/contracts/issue";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -56,6 +58,21 @@ interface ResolvedTarget extends IssueRef {
   readonly accountId?: IssueTrackerAccountId | null;
   readonly standaloneApi?: IssueTrackerApi;
 }
+
+/** An outside client changes a tracker only at a level whose approval needed that permission. */
+const requireTrackerWrite = McpInvocationContext.McpInvocationContext.pipe(
+  Effect.flatMap(({ client }) =>
+    client === undefined || mcpClientScopes(client.access).includes(AuthSourceControlWriteScope)
+      ? Effect.void
+      : Effect.fail(
+          new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Creating or changing issues needs an MCP client approved for full access. This client can still read them.",
+          }),
+        ),
+  ),
+);
 
 /** What the tools report from a thread shell; exported so the shape is testable without a layer. */
 function listThreadIssues(
@@ -545,6 +562,7 @@ const make = Effect.gen(function* () {
     ),
     create_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
+        yield* requireTrackerWrite;
         yield* McpInvocationContext.requireMcpCapability("issues");
         const projectId = yield* fallbackProjectId(input.projectId);
         let createTarget: {
@@ -674,6 +692,7 @@ const make = Effect.gen(function* () {
     ),
     comment_on_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
+        yield* requireTrackerWrite;
         const target = yield* resolveTarget(input);
         if (isSecondaryTarget(target)) {
           const shell = yield* projectShell(target.projectId);
@@ -691,6 +710,7 @@ const make = Effect.gen(function* () {
     ),
     set_issue_state: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
+        yield* requireTrackerWrite;
         const target = yield* resolveTarget(input);
         if (isSecondaryTarget(target)) {
           const shell = yield* projectShell(target.projectId);

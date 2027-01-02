@@ -3,5 +3,4 @@
 export const haloSkippedUpstreamTests = [
   // Halo never requests deferred turns; ThreadSync.halo.story.ts keeps its other cases.
   "stories/ThreadSync.story.ts",
-  "src/state/threadSubagents.test.ts",
 ];

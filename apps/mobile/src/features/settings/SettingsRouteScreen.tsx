@@ -34,7 +34,6 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
-import { useOpenHiddenSettings } from "./useHiddenSettings";
 import { filterSettingsSections, type SettingsSearchRow } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { HALO_PHONE_TABS } from "../layout/workspace/halo-phone-tabs-platform";
@@ -87,7 +86,6 @@ export function SettingsListScreen(props: {
   const workspace = useWorkspaceTabControls();
   const settingsQuery = useWorkspaceTabsSelector((state) => state.tabs.settings.query);
   const environmentMenu = useSettingsEnvironmentMenu();
-  const openHiddenSettings = useOpenHiddenSettings();
   return (
     <SettingsSidebarContext value={props.sidebar ? { selected: props.selected } : null}>
       <View className="flex-1 bg-screen">
@@ -103,7 +101,7 @@ export function SettingsListScreen(props: {
                     workspace.dispatch({
                       type: "query",
                       tab: "settings",
-                      query: openHiddenSettings(query) ? "" : query,
+                      query,
                     }),
                   placeholder: gt`Search settings`,
                 }

@@ -1405,6 +1405,68 @@ describe("buildThreadFeed", () => {
     expect(hideAll(new Set([hiddenToolsFoldRunId!])).map((entry) => entry.id)).toContain(
       "message-progress",
     );
+
+    // A steer before any output splits nothing, and the time before it still counts.
+    const earlySteer = buildThreadFeed(
+      [userMessage(), steer, after, assistantMessage("2026-06-20T00:00:09.000Z")].map(
+        (item, position) => projected(item, position),
+      ),
+    );
+    expect(
+      deriveThreadFeedPresentation(earlySteer, null, new Set()).flatMap((entry) =>
+        entry.type === "run-fold" ? [entry.label] : [],
+      ),
+    ).toEqual(["Worked for 5s"]);
+  });
+
+  it("counts a workflow as its agents and a child thread's follow-ups as one", () => {
+    const startedAt = "2026-06-20T00:00:01.000Z";
+    const child = (id: string, ordinal: number, thread: string | null) => ({
+      ...base(id, `2026-06-20T00:00:0${ordinal}.000Z`, ordinal),
+      status: "running" as const,
+      completedAt: null,
+      type: "subagent" as const,
+      subagentId: NodeId.make(id),
+      origin: "provider_native" as const,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      childThreadId: thread === null ? null : ThreadId.make(thread),
+      prompt: id,
+      result: null,
+    });
+    const feed = buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(child("workflow", 2, null), 1),
+      projected(child("first", 3, "reviewer"), 2),
+      projected(child("follow-up", 4, "reviewer"), 3),
+    ]);
+    const cache = createThreadFeedCache();
+    const live = (agents: { readonly live: number; readonly total: number }) =>
+      deriveThreadFeedPresentation(
+        feed,
+        { runId, status: "running", startedAt, completedAt: null },
+        new Set(),
+        new Set(),
+        startedAt,
+        false,
+        cache,
+        {
+          hasSubagents: true,
+          toolCallVisibility: "showAll",
+          revealedMessageId: null,
+          workflowAgents: new Map([["workflow", agents]]),
+        },
+      ).find((entry) => entry.type === "run-fold");
+
+    expect(live({ live: 3, total: 5 })).toMatchObject({
+      currentOperation: "Waiting on 4 subagents",
+      agents: { active: 4, total: 6 },
+    });
+    // The same feed recounts when only the workflow's own agents change.
+    expect(live({ live: 1, total: 5 })).toMatchObject({
+      currentOperation: "Waiting on 2 subagents",
+      agents: { active: 2, total: 6 },
+    });
   });
 
   it("folds subagents while keeping created-thread and fork cards visible", () => {

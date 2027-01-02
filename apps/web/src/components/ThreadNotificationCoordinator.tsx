@@ -443,7 +443,8 @@ export function startThreadNotifications(
     pending.clear();
     setNotificationBadge(0);
   };
-  const openNotification = (
+  /** Resolves once the thread is on screen. */
+  const openNotification = async (
     {
       environmentId,
       threadId,
@@ -462,10 +463,11 @@ export function startThreadNotifications(
       entry?.previous.get(threadId)?.thread ??
       entry?.restingSideChats.get(threadId) ??
       (sideChatParentId ? { lineage: { sideChat: true, parentThreadId: sideChatParentId } } : null);
-    void router.navigate({
+    await router.navigate({
       to: "/$environmentId/$threadId",
       params: resolveThreadOpenRoute(threadRef, thread, false),
     });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   };
   const presentBrowserNotification = (
     input: Omit<DesktopThreadNotification, "id">,
@@ -489,7 +491,7 @@ export function startThreadNotifications(
       notification.addEventListener("click", () => {
         notification.close();
         if (!request.isApproval) removePendingEntry(tag, tracked, { close: false });
-        openNotification(input);
+        void openNotification(input);
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
@@ -539,7 +541,8 @@ export function startThreadNotifications(
     if (entry?.nativeId === id && !entry.isApproval) {
       removePendingEntry(tag, entry, { close: false });
     }
-    openNotification(event.target, false);
+    // Until it is closed, the desktop app opens the thread again if this renderer crashes.
+    void openNotification(event.target, false).then(closeNative(id));
   });
 
   const present = (
@@ -1041,7 +1044,7 @@ export function startThreadNotifications(
           if (event.type === "click") {
             const existing = pending.get(event.tag);
             if (existing && !existing.isApproval) removePendingEntry(event.tag, existing);
-            openNotification({
+            void openNotification({
               environmentId: EnvironmentId.make(event.environmentId),
               threadId: ThreadId.make(event.threadId),
             });
@@ -1095,7 +1098,7 @@ export function startThreadNotifications(
                 }
                 if (disposed || isAtomCommandInterrupted(result)) return;
                 // Keep the pending approval badge intact and reveal the thread for recovery.
-                openNotification(ref);
+                void openNotification(ref);
                 const failure = squashAtomCommandFailure(result);
                 void getMessages().then((m) => {
                   if (disposed) return;
@@ -1109,7 +1112,7 @@ export function startThreadNotifications(
               (error) => {
                 inFlightApprovalResponses.delete(responseKey);
                 if (disposed) return;
-                openNotification(ref);
+                void openNotification(ref);
                 void getMessages().then((m) => {
                   if (disposed) return;
                   toastManager.add({

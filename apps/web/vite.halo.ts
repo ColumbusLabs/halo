@@ -30,8 +30,5 @@ const haloSkippedUpstreamCases = [
   // Halo's approval card shows every choice as a button instead of a menu
   // (HaloPendingApprovalCard.halo.browser.test.tsx).
   "keeps concurrent approvals actionable outside collapsed work and restores settled rows",
-  // Halo never folds background updates, so the setting stays out of search
-  // (haloHiddenSettings.halo.test.ts).
-  "follows settings that left Labs and lists its hidden one only while shown",
 ];
 export const haloTestNamePattern = new RegExp(`^(?!.*(?:${haloSkippedUpstreamCases.join("|")}))`);
