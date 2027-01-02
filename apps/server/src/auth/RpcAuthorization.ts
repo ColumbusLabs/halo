@@ -34,6 +34,10 @@ import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contract
 import { SecretRequestAnswerInput, SecretStorePastedInput } from "@t3tools/contracts/secretRequest";
 import { HALO_LATEST_REPLY_METHOD } from "@t3tools/contracts/haloLatestReply.halo";
 import {
+  HALO_SEND_LATER_METHOD,
+  HALO_SEND_LATER_SUBSCRIBE_METHOD,
+} from "@t3tools/contracts/haloSendLater.halo";
+import {
   ServerSettingsPatch,
   requiredScopesForServerSettingsPatch,
   requiredScopesForProjectMutation,
@@ -67,6 +71,8 @@ export const RPC_REQUIRED_SCOPES = {
   [ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.getThreadProjection]: AuthOrchestrationReadScope,
   [HALO_LATEST_REPLY_METHOD]: AuthOrchestrationReadScope,
+  [HALO_SEND_LATER_METHOD]: AuthOrchestrationOperateScope,
+  [HALO_SEND_LATER_SUBSCRIBE_METHOD]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.getTurnItem]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.launchThread]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: AuthOrchestrationReadScope,

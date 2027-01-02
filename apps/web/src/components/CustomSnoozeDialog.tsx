@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
-import { finishCustomSnooze } from "./customSnoozeDialogStore";
+import { finishCustomSnooze, type TimePurpose } from "./customSnoozeDialogStore";
 import {
   localSnoozeDate,
   localSnoozeTime,
@@ -42,12 +42,13 @@ function startOfLocalDay(ms: number) {
   return day;
 }
 
-export function CustomSnoozeDialog() {
+export function CustomSnoozeDialog({ purpose }: { readonly purpose?: TimePurpose | undefined }) {
+  const sendsLater = purpose?.for === "send-later";
   const gt = useGT();
   const locale = useFormattingLocale();
   const id = useId();
   const navigate = useNavigate();
-  const [initial] = useState(() => new Date(Date.now() + 3_600_000));
+  const [initial] = useState(() => purpose?.initial ?? new Date(Date.now() + 3_600_000));
   const nowMinute = useNowMinute();
   // Follows the clock so a dialog left open past midnight stops offering yesterday.
   const today = startOfLocalDay(Date.parse(`${nowMinute}Z`));
@@ -91,11 +92,13 @@ export function CustomSnoozeDialog() {
           }}
         >
           <DialogHeader>
-            <DialogTitle>
-              <T>Custom snooze</T>
-            </DialogTitle>
+            <DialogTitle>{sendsLater ? <T>Send later</T> : <T>Custom snooze</T>}</DialogTitle>
             <DialogDescription>
-              <T>Choose when snoozed threads return to your inbox.</T>
+              {sendsLater ? (
+                <T>Choose when to send this message.</T>
+              ) : (
+                <T>Choose when snoozed threads return to your inbox.</T>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -142,7 +145,10 @@ export function CustomSnoozeDialog() {
                           })}
                           <CalendarIcon className="size-4 text-muted-foreground" />
                         </PopoverTrigger>
-                        <PopoverPopup align="start" aria-label={gt`Choose snooze date`}>
+                        <PopoverPopup
+                          align="start"
+                          aria-label={sendsLater ? gt`Choose send date` : gt`Choose snooze date`}
+                        >
                           <Calendar
                             mode="single"
                             required
@@ -191,7 +197,7 @@ export function CustomSnoozeDialog() {
                       }}
                     >
                       <Label htmlFor={`${id}-amount`}>
-                        <T>Snooze for</T>
+                        {sendsLater ? <T>Send in</T> : <T>Snooze for</T>}
                       </Label>
                       <NumberFieldGroup>
                         <NumberFieldDecrement aria-label={gt`Decrease duration`} />
@@ -247,7 +253,7 @@ export function CustomSnoozeDialog() {
               type="button"
               size="multiline"
               variant="ghost-muted"
-              className="sm:mr-auto"
+              className={sendsLater ? "hidden" : "sm:mr-auto"}
               onClick={() => {
                 finishCustomSnooze(null);
                 void navigate({
@@ -263,7 +269,7 @@ export function CustomSnoozeDialog() {
               <T>Cancel</T>
             </Button>
             <Button type="submit">
-              <T context="verb">Snooze</T>
+              {sendsLater ? <T context="verb">Schedule</T> : <T context="verb">Snooze</T>}
             </Button>
           </DialogFooter>
         </form>

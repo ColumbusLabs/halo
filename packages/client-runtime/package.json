@@ -204,6 +204,7 @@
     "./state/deviceHubAccess": "./src/state/deviceHubAccess.ts",
     "./state/previewTunnel": "./src/state/previewTunnel.ts",
     "./state/codexCloud": "./src/state/codexCloud.halo.ts",
+    "./state/haloSendLater": "./src/state/haloSendLater.halo.ts",
     "./state/revealStops": "./src/state/revealStops.halo.ts",
     "./state/threadVisitInput": "./src/state/threadVisitInput.halo.ts",
     "./halo-mac-control": "./src/haloMacControl.halo.ts",

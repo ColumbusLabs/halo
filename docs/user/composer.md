@@ -18,6 +18,14 @@ Open a file chip to preview. **Unlock** uses the password on your device. Save a
 - Type `@` for a thread, project path or model. A mention leaves the workspace and model unchanged. Agents read referenced threads on demand. Dragging a thread from an unlinked environment attaches a transcript instead.
 - On web and desktop, type `#` and a PR number or search term.
 
+## Send a message later
+
+Hold Send on mobile, or right-click it on web and desktop, then choose a time. This works for new chats and replies. The message keeps its model, permissions and files.
+
+Scheduled new chats appear above your chat list, and scheduled replies appear in their chat. Select one to edit it, change its time, send it now or cancel it. If the agent is working when a reply is due, the reply waits its turn.
+
+The computer running the chat holds the message, so you can close the app. If that computer is asleep, the message goes out when it wakes.
+
 ## Send while the agent is working
 
 Choose **Settings → Chat → Follow-up behavior → Queue** for the next turn or **Steer** to change the current one where supported. For the opposite action, press `Cmd/Ctrl+Enter` (add Shift if that's your send shortcut) or long-press Send on mobile.

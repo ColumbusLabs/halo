@@ -98,6 +98,7 @@ import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImpo
 import { newTaskFlowKey } from "./new-task-flow-state";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { holdThreadMessage } from "../../state/haloSendLater.halo";
 import { vcsEnvironment } from "../../state/vcs";
 import { mobilePreferencesAtom } from "../../state/preferences";
 
@@ -419,6 +420,17 @@ export function NewTaskDraftScreen(props: {
   const preventRemove =
     (isIncomingShareHoldingRoute && !isProjectPickerReturnActive) || flow.submitting;
   usePreventRemove(preventRemove, () => undefined);
+  // Halo: a scheduled chat is listed in Chats, so the screen goes back there once it is held.
+  const [leavingForChats, setLeavingForChats] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- usePreventRemove swallows a back until it has committed the end of the submit
+  useEffect(() => {
+    if (!leavingForChats || preventRemove) return;
+    const frame = requestAnimationFrame(() => {
+      setLeavingForChats(false);
+      goBack();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [goBack, leavingForChats, preventRemove]);
   const isIncomingShareReady =
     !props.incomingShareId ||
     (hasImportedIncomingShare && !incomingShare) ||
@@ -632,7 +644,12 @@ export function NewTaskDraftScreen(props: {
     locked: isComposerInteractionLocked,
   });
 
-  async function handleStart(): Promise<import("@t3tools/contracts/baseSchemas").MessageId | null> {
+  async function handleStart(
+    _followUp?: unknown,
+    _beforeDispatch?: unknown,
+    _onWillEnqueue?: unknown,
+    sendAt?: string,
+  ): Promise<import("@t3tools/contracts/baseSchemas").MessageId | null> {
     const selectedProject = flow.selectedProject;
     const draftKey = flow.draftKey;
     if (
@@ -720,6 +737,20 @@ export function NewTaskDraftScreen(props: {
           ? gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to its machine or remove it from the draft.`
           : gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to ${{ owner }} or remove it from the draft.`,
       );
+      return null;
+    }
+
+    if (sendAt !== undefined) {
+      // Its own ids: this draft can go on to start another thread before the held one is sent.
+      const later = flow.buildPendingTaskMessage(makeTurnCommandMetadata());
+      if (!later) return null;
+      flow.setSubmitting(true);
+      const held = await holdThreadMessage({ message: later, sendAt, thread: null, draftKey });
+      flow.setSubmitting(false);
+      if (held !== null) {
+        promptInputRef.current?.blur();
+        setLeavingForChats(true);
+      }
       return null;
     }
 

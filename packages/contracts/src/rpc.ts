@@ -79,6 +79,7 @@ import {
 } from "./baseSchemas.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { HaloLatestReplyRpc } from "./haloLatestReply.halo.ts";
+import { HaloSendLaterRpc, HaloSendLaterSubscribeRpc } from "./haloSendLater.halo.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
   ProviderAuthCancelInput,
@@ -3193,6 +3194,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetOlderSettledThreadsRpc,
   WsOrchestrationV2GetThreadProjectionRpc,
   HaloLatestReplyRpc,
+  HaloSendLaterRpc,
+  HaloSendLaterSubscribeRpc,
   WsOrchestrationV2LaunchThreadRpc,
   WsOrchestrationV2SubscribeShellRpc,
   WsOrchestrationV2SubscribeThreadRpc,

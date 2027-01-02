@@ -1,4 +1,8 @@
 import { HALO_LATEST_REPLY_METHOD } from "@t3tools/contracts/haloLatestReply.halo";
+import {
+  HALO_SEND_LATER_METHOD,
+  HALO_SEND_LATER_SUBSCRIBE_METHOD,
+} from "@t3tools/contracts/haloSendLater.halo";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
@@ -34,6 +38,8 @@ const RPC_AGGREGATES = {
   [ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getThreadProjection]: "orchestrationV2",
   [HALO_LATEST_REPLY_METHOD]: "orchestrationV2",
+  [HALO_SEND_LATER_METHOD]: "orchestrationV2",
+  [HALO_SEND_LATER_SUBSCRIBE_METHOD]: "orchestrationV2",
   [ORCHESTRATION_V2_WS_METHODS.launchThread]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: "orchestrationV2",
   [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: "orchestrationV2",

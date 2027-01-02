@@ -159,7 +159,12 @@ export function createThreadEnvironmentAtoms<R, E>(
   }
 
   const startTurn = Effect.fn("ThreadCommands.startTurn")(function* (input: StartThreadTurnInput) {
-    if (input.bootstrap || input.dispatchMode === "restart" || input.dispatchMode === "start")
+    if (
+      input.haloSendAt !== undefined ||
+      input.bootstrap ||
+      input.dispatchMode === "restart" ||
+      input.dispatchMode === "start"
+    )
       return yield* startThreadTurn(input);
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     const threads = yield* EnvironmentThreads.EnvironmentThreads;

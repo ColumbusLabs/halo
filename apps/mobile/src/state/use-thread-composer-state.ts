@@ -694,6 +694,7 @@ export function useThreadComposerState(input: {
       hasAttachmentsOrContext: boolean,
     ) => Promise<boolean | "responded">,
     onWillEnqueue?: () => void,
+    sendAt?: string,
   ) => {
     if (
       selectedThreadShell &&
@@ -985,6 +986,30 @@ export function useThreadComposerState(input: {
       !keptFullHistory &&
       resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
     const messageId = MessageId.make(metadata.messageId);
+    if (sendAt !== undefined) {
+      const { holdThreadMessage } = await import("./haloSendLater.halo");
+      const held = await holdThreadMessage({
+        message: {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+          messageId,
+          commandId: CommandId.make(metadata.commandId),
+          text,
+          attachments,
+          context: draft.context,
+          modelSelection,
+          runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
+          interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+          ...(freshContext ? { freshContext: true } : {}),
+          createdAt: metadata.createdAt,
+        },
+        sendAt,
+        thread,
+        draftKey: threadKey,
+      });
+      if (held !== null && freshContext) setFreshSessionPending(threadKey, false);
+      return null;
+    }
     onWillEnqueue?.();
     clearThreadComposerError(threadKey);
     const enqueuePromise = enqueueThreadOutboxMessage({

@@ -98,7 +98,8 @@
     "./haloLatestReply.halo": "./src/haloLatestReply.halo.ts",
     "./haloMacAgent.halo": "./src/haloMacAgent.halo.ts",
     "./haloModelPresets.halo": "./src/haloModelPresets.halo.ts",
-    "./haloPush.halo": "./src/haloPush.halo.ts"
+    "./haloPush.halo": "./src/haloPush.halo.ts",
+    "./haloSendLater.halo": "./src/haloSendLater.halo.ts"
   },
   "dependencies": {
     "effect": "catalog:"

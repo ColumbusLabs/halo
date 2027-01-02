@@ -99,6 +99,11 @@ import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageL
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { HALO_LATEST_REPLY_METHOD } from "@t3tools/contracts/haloLatestReply.halo";
 import {
+  HALO_SEND_LATER_METHOD,
+  HALO_SEND_LATER_SUBSCRIBE_METHOD,
+  HaloSendLaterError,
+} from "@t3tools/contracts/haloSendLater.halo";
+import {
   RelayClientInstallFailedError,
   type RelayClientInstallProgressEvent,
 } from "@t3tools/contracts/relayClient";
@@ -189,6 +194,7 @@ import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
 import { haloLatestReply } from "./orchestration-v2/haloLatestReply.halo.ts";
+import * as HaloSendLater from "./orchestration-v2/haloSendLater.halo.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
@@ -2312,6 +2318,7 @@ export const layerServerConfigWsRpc = (options: {
   /** A direct connection can upload files above the usual limit. */
   readonly directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"] | undefined;
   readonly cloud?: Option.Option<CodexCloudService.CodexCloudService["Service"]> | undefined;
+  readonly haloSendLater?: boolean;
 }) =>
   ServerConfigWsRpcGroup.toLayer(
     Effect.gen(function* () {
@@ -2450,6 +2457,7 @@ export const layerServerConfigWsRpc = (options: {
           auth,
           cwd: config.cwd,
           ...(Option.isSome(cloud) ? { haloCodexCloud: true, haloCodexCloudImages: true } : {}),
+          ...(options.haloSendLater ? { haloSendLater: true } : {}),
           hostname: yield* HostProcess.Hostname,
           homeDirectory: yield* HostProcess.HomeDirectory,
           keybindingsConfigPath: config.keybindingsConfigPath,
@@ -3438,6 +3446,7 @@ const layerWsRpc = (
   /** A direct connection can upload files above the usual limit. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
   cloud: Option.Option<CodexCloudService.CodexCloudService["Service"]> = Option.none(),
+  haloSendLater: Option.Option<HaloSendLater.HaloSendLater["Service"]> = Option.none(),
 ) =>
   Layer.mergeAll(
     layerServerConfigWsRpc({
@@ -3445,6 +3454,7 @@ const layerWsRpc = (
       settingsClient,
       directFileAttachments,
       cloud,
+      haloSendLater: Option.isSome(haloSendLater),
     }),
     layerServerLifecycleAndTelemetryWsRpc(currentSession.sessionId),
     layerAuthAccessWsRpc(currentSession.sessionId),
@@ -3819,6 +3829,26 @@ const layerWsRpc = (
           [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: (input) =>
             getOrchestrationV2ArchivedShellSnapshot(input),
           [HALO_LATEST_REPLY_METHOD]: (input) => haloLatestReply(threadManagement, input.threadId),
+          [HALO_SEND_LATER_METHOD]: (action) =>
+            Option.match(haloSendLater, {
+              onNone: () =>
+                Effect.fail(
+                  new HaloSendLaterError({ message: "This server can't send messages later." }),
+                ),
+              onSome: (service) =>
+                startup.enqueueCommand(service.act(action)).pipe(
+                  Effect.as({}),
+                  Effect.catchTags({
+                    ServerRuntimeStartupError: (error) =>
+                      Effect.fail(new HaloSendLaterError({ message: error.message })),
+                  }),
+                ),
+            }),
+          [HALO_SEND_LATER_SUBSCRIBE_METHOD]: () =>
+            Option.match(haloSendLater, {
+              onNone: () => Stream.make([]),
+              onSome: (service) => service.changes,
+            }),
           [ORCHESTRATION_V2_WS_METHODS.getThreadLinkMetadata]: (input) =>
             threadManagement.getThreadLinkMetadata(input.threadIds).pipe(
               Effect.mapError(
@@ -5344,6 +5374,7 @@ export const layer = Layer.unwrap(
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const codexCloud = yield* Effect.serviceOption(CodexCloudService.CodexCloudService);
+    const haloSendLater = yield* Effect.serviceOption(HaloSendLater.HaloSendLater);
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
@@ -5365,6 +5396,7 @@ export const layer = Layer.unwrap(
                   connection.settingsClient,
                   connection.directFileAttachments,
                   codexCloud,
+                  haloSendLater,
                 ),
               ),
             ).pipe(
