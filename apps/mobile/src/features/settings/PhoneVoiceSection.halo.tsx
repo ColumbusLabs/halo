@@ -13,20 +13,36 @@ import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Sheet } from "../../components/ui/Sheet";
 import { chooseVoiceDestination } from "../voice-input/voiceDestination";
-import {
-  enableGeminiVoice,
-  geminiVoiceAtom,
-  removeGeminiKey,
-  saveGeminiKey,
-  setGeminiSmart,
-  verifyGeminiKey,
-} from "../voice-input/geminiVoice.halo";
+import { geminiVoice, openaiVoice, type PhoneVoiceProvider } from "../voice-input/phoneVoice.halo";
 import { SettingsSection } from "./components/SettingsSection";
 
-const KEY_URL = "https://aistudio.google.com/apikey";
 const isApiKey = Schema.is(CloudSpeechApiKey);
 
-function useStorageAlert() {
+// Product and company names stay English.
+const PROVIDERS = {
+  gemini: {
+    voice: geminiVoice,
+    name: "Gemini",
+    company: "Google",
+    model: "Gemini Transcribe",
+    console: "Google AI Studio",
+    keyUrl: "https://aistudio.google.com/apikey",
+    smartCleanup: true,
+  },
+  openai: {
+    voice: openaiVoice,
+    name: "OpenAI",
+    company: "OpenAI",
+    model: "GPT Transcribe",
+    console: "OpenAI Platform",
+    keyUrl: "https://platform.openai.com/api-keys",
+    smartCleanup: false,
+  },
+} as const;
+
+type PhoneProvider = keyof typeof PROVIDERS;
+
+function useStorageAlert(name: string) {
   const gt = useGT();
   return (commit: () => void) => {
     try {
@@ -34,7 +50,7 @@ function useStorageAlert() {
       return true;
     } catch {
       Dialog.alert(
-        gt`Could not save the ${{ provider: "Gemini" }} setting`,
+        gt`Could not save the ${{ provider: name }} setting`,
         gt`Check device storage and try again.`,
       );
       return false;
@@ -42,75 +58,81 @@ function useStorageAlert() {
   };
 }
 
-function useEnableGemini() {
-  const store = useStorageAlert();
+function useEnableProvider({ name, voice }: { name: string; voice: PhoneVoiceProvider }) {
+  const store = useStorageAlert(name);
   return () =>
     store(() => {
-      // Clear any environment grant first; only one destination may be armed.
+      // Clear any environment grant and other provider first; only one destination may be armed.
       chooseVoiceDestination(null);
-      enableGeminiVoice();
+      voice.enable();
     });
 }
 
-/** The Gemini row in Transcribe on. Recordings go from this phone straight to Google. */
-export function GeminiVoiceChoice({
-  selected,
+/** A provider's row in Transcribe on. Recordings go from this phone straight to it. */
+export function PhoneVoiceChoice({
+  provider,
+  suppressed,
   onChoose,
 }: {
-  selected: boolean;
+  provider: PhoneProvider;
+  /** Another destination's sheet is open, so this one doesn't show as chosen. */
+  suppressed: boolean;
   onChoose: () => void;
 }) {
   const gt = useGT();
-  const settings = useAtomValue(geminiVoiceAtom);
-  const [sheet, setSheet] = useState<"enable" | "replace" | null>(null);
-  const enableGemini = useEnableGemini();
+  const { voice, name, company, model } = PROVIDERS[provider];
+  const settings = useAtomValue(voice.atom);
+  const selected = settings?.enabled === true && !suppressed;
+  const [sheet, setSheet] = useState(false);
+  const enable = useEnableProvider(PROVIDERS[provider]);
   return (
     <>
       <ListChoiceRow
-        // oxlint-disable-next-line t3code/no-untranslated-copy -- product name stays English
-        label="Gemini"
+        label={name}
         description={
           settings
-            ? gt`Send finished recordings from this phone to Google.`
-            : gt`Add your ${{ provider: "Gemini" }} API key to transcribe with Google.`
+            ? gt`Send finished recordings from this phone to ${{ company }}.`
+            : gt`Add your ${{ provider: name }} API key to transcribe with ${{ company }}.`
         }
         selected={selected}
         separated
         onPress={() => {
           if (selected) return;
           onChoose();
-          if (!settings) return setSheet("enable");
+          if (!settings) return setSheet(true);
           Dialog.confirm({
-            title: gt`Send microphone audio to Google?`,
-            message: gt`Finished recordings go straight from this phone to ${{ model: "Gemini Transcribe" }} using your API key. Select This device to stop sharing.`,
-            confirmText: gt`Use ${{ provider: "Gemini" }}`,
-            onConfirm: () => void enableGemini(),
+            title: gt`Send microphone audio to ${{ company }}?`,
+            message: gt`Finished recordings go straight from this phone to ${{ model }} using your API key. Select This device to stop sharing.`,
+            confirmText: gt`Use ${{ provider: name }}`,
+            onConfirm: () => void enable(),
           });
         }}
       />
-      {sheet && <GeminiKeySheet enable={sheet === "enable"} onClose={() => setSheet(null)} />}
+      {sheet && <PhoneKeySheet provider={provider} enable onClose={() => setSheet(false)} />}
     </>
   );
 }
 
-/** Settings for a saved Gemini key, so it can be removed even while another destination is chosen. */
-export function GeminiVoiceSection() {
+/** Settings for a saved key, so it can be removed even while another destination is chosen. */
+export function PhoneVoiceSection({ provider }: { provider: PhoneProvider }) {
   const gt = useGT();
-  const settings = useAtomValue(geminiVoiceAtom);
+  const { voice, name, smartCleanup } = PROVIDERS[provider];
+  const settings = useAtomValue(voice.atom);
   const [replacing, setReplacing] = useState(false);
-  const store = useStorageAlert();
+  const store = useStorageAlert(name);
   if (!settings) return null;
   return (
     <>
-      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name stays English */}
-      <SettingsSection title="Gemini">
-        <ListToggleRow
-          label={gt`Smart cleanup`}
-          description={gt`Removes filler words and applies spoken corrections. It may also act on phrases like “delete the last sentence.”`}
-          value={settings.smart}
-          onValueChange={(smart) => void store(() => setGeminiSmart(smart))}
-        />
-        <View className="border-t border-border-subtle">
+      <SettingsSection title={name}>
+        {smartCleanup ? (
+          <ListToggleRow
+            label={gt`Smart cleanup`}
+            description={gt`Removes filler words and applies spoken corrections. It may also act on phrases like “delete the last sentence.”`}
+            value={settings.smart}
+            onValueChange={(smart) => void store(() => voice.setSmart(smart))}
+          />
+        ) : null}
+        <View className={smartCleanup ? "border-t border-border-subtle" : undefined}>
           <ListActionRow label={gt`Replace API key`} onPress={() => setReplacing(true)} />
         </View>
         <View className="border-t border-border-subtle">
@@ -119,29 +141,40 @@ export function GeminiVoiceSection() {
             label={gt`Remove API key`}
             onPress={() =>
               Dialog.confirm({
-                title: gt`Remove the ${{ provider: "Gemini" }} API key from this phone?`,
+                title: gt`Remove the ${{ provider: name }} API key from this phone?`,
                 ...(settings.enabled
                   ? { message: gt`Dictation switches back to This device.` }
                   : {}),
                 confirmText: gt`Remove key`,
                 destructive: true,
-                onConfirm: () => void store(removeGeminiKey),
+                onConfirm: () => void store(voice.removeKey),
               })
             }
           />
         </View>
       </SettingsSection>
-      {replacing && <GeminiKeySheet enable={false} onClose={() => setReplacing(false)} />}
+      {replacing && (
+        <PhoneKeySheet provider={provider} enable={false} onClose={() => setReplacing(false)} />
+      )}
     </>
   );
 }
 
-function GeminiKeySheet({ enable, onClose }: { enable: boolean; onClose: () => void }) {
+function PhoneKeySheet({
+  provider,
+  enable,
+  onClose,
+}: {
+  provider: PhoneProvider;
+  enable: boolean;
+  onClose: () => void;
+}) {
   const gt = useGT();
+  const { voice, name, company, model, console: product, keyUrl } = PROVIDERS[provider];
   const [draft, setDraft] = useState("");
   const [checking, setChecking] = useState(false);
-  const store = useStorageAlert();
-  const enableGemini = useEnableGemini();
+  const store = useStorageAlert(name);
+  const enableProvider = useEnableProvider(PROVIDERS[provider]);
   const check = useRef<AbortController | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the in-flight key check request on unmount, so a closed sheet never saves or enables a key
   useEffect(() => () => check.current?.abort(), []);
@@ -152,39 +185,35 @@ function GeminiKeySheet({ enable, onClose }: { enable: boolean; onClose: () => v
     setChecking(true);
     const controller = new AbortController();
     check.current = controller;
-    const result = await verifyGeminiKey(key, controller.signal).catch(
-      () => "unreachable" as const,
-    );
+    const result = await voice
+      .verifyKey(key, controller.signal)
+      .catch(() => "unreachable" as const);
     if (controller.signal.aborted) return;
     setChecking(false);
     if (result !== "valid") {
       Dialog.alert(
         gt`Could not use this API key`,
         result === "rejected"
-          ? gt`Google rejected this key. Check that you copied all of it.`
+          ? gt`${{ company }} rejected this key. Check that you copied all of it.`
           : result === "model-unavailable"
-            ? gt`This key can’t use ${{ model: "Gemini Transcribe" }}. Check its project in Google AI Studio.`
-            : gt`Couldn’t reach Google. Check your connection and try again.`,
+            ? gt`This key can’t use ${{ model }}. Check its project in ${{ product }}.`
+            : gt`Couldn’t reach ${{ company }}. Check your connection and try again.`,
       );
       return;
     }
-    if (!store(() => saveGeminiKey(key))) return;
-    if (enable) enableGemini();
+    if (!store(() => voice.saveKey(key))) return;
+    if (enable) enableProvider();
     onClose();
   };
   return (
-    <Sheet
-      title={gt`${{ provider: "Gemini" }} API key`}
-      onClose={onClose}
-      dismissDisabled={checking}
-    >
+    <Sheet title={gt`${{ provider: name }} API key`} onClose={onClose} dismissDisabled={checking}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-4 px-5 pt-2 pb-8"
       >
         <Text className="px-2 text-sm text-foreground-muted">
-          {gt`Finished recordings go straight from this phone to Google, billed to this key. The key is stored only on this phone.`}
+          {gt`Finished recordings go straight from this phone to ${{ company }}, billed to this key. The key is stored only on this phone.`}
         </Text>
         <ListSection
           title={gt`API key`}
@@ -192,7 +221,7 @@ function GeminiKeySheet({ enable, onClose }: { enable: boolean; onClose: () => v
         >
           <View className="px-4 py-3">
             <TextInput
-              accessibilityLabel={gt`${{ provider: "Gemini" }} API key`}
+              accessibilityLabel={gt`${{ provider: name }} API key`}
               placeholder={gt`API key`}
               secureTextEntry
               autoCapitalize="none"
@@ -212,16 +241,16 @@ function GeminiKeySheet({ enable, onClose }: { enable: boolean; onClose: () => v
         </ListSection>
         <ListSection>
           <ListActionRow
-            label={enable ? gt`Save and use ${{ provider: "Gemini" }}` : gt`Save key`}
+            label={enable ? gt`Save and use ${{ provider: name }}` : gt`Save key`}
             loading={checking}
             disabled={!valid}
             onPress={() => void submit()}
           />
           <View className="border-t border-border-subtle">
             <ListActionRow
-              label={gt`Get a key in ${{ product: "Google AI Studio" }}`}
+              label={gt`Get a key in ${{ product }}`}
               disabled={checking}
-              onPress={() => void Linking.openURL(KEY_URL)}
+              onPress={() => void Linking.openURL(keyUrl)}
             />
           </View>
         </ListSection>

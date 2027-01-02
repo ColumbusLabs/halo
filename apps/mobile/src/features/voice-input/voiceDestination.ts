@@ -42,7 +42,7 @@ import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { uuidv4 } from "../../lib/uuid";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
-import { disableGeminiVoice, geminiVoiceRouteAtom } from "./geminiVoice.halo";
+import { disablePhoneVoice, phoneVoiceRouteAtom } from "./phoneVoice.halo";
 import { readVoiceGrant, writeVoiceGrant, type VoiceGrant } from "./voiceGrantStorage";
 
 const storedGrant = Atom.make(Effect.promise(readVoiceGrant)).pipe(Atom.keepAlive);
@@ -73,9 +73,9 @@ export function chooseVoiceDestination(
   model?: CloudSpeechModelId,
 ) {
   choiceRevision++;
-  disableGeminiVoice();
   // A failed change must not leave the old destination armed in this session.
   appAtomRegistry.set(choice, null);
+  disablePhoneVoice();
   const destination: VoiceTranscriptionDestination | null =
     environmentId === null
       ? null
@@ -160,7 +160,7 @@ export function runSpeech<A, E>(
 
 /** The granted environment's connection while it can load a local speech model. */
 export const voicePrewarmConnectionAtom = Atom.make((get) => {
-  if (get(geminiVoiceRouteAtom)) return null;
+  if (get(phoneVoiceRouteAtom)) return null;
   const grant = get(voiceGrantAtom);
   return grant?.destination.kind === "environment"
     ? get(voiceConnectionAtom(grant.destination.environmentId))
@@ -280,7 +280,7 @@ export const voiceSpeechBenchmarksAtom = Atom.family((id: EnvironmentId) =>
 );
 
 const environmentGrantAtom = Atom.make((get) =>
-  get(geminiVoiceRouteAtom) ? null : get(voiceGrantAtom),
+  get(phoneVoiceRouteAtom) ? null : get(voiceGrantAtom),
 );
 
 /** Names the granted environment while it is out of reach, so the mic stays and can say so. */
@@ -300,8 +300,8 @@ export const disconnectedVoiceDestinationAtom = Atom.make((get) => {
 
 // null selects on-device; a grant with no usable transcriber must never fall back.
 export const voiceRouteAtom = Atom.make((get) => {
-  const gemini = get(geminiVoiceRouteAtom);
-  if (gemini) return gemini;
+  const onPhone = get(phoneVoiceRouteAtom);
+  if (onPhone) return onPhone;
   const grant = get(environmentGrantAtom);
   if (!grant) return null;
   const cloud = grant.destination.kind === "cloud" ? grant.destination : undefined;
@@ -328,5 +328,5 @@ const backgroundEnvironmentRouteAtom = makeBackgroundVoiceRouteAtom(
   voiceRouteAtom,
 );
 export const backgroundVoiceRouteAtom = Atom.make(
-  (get) => get(geminiVoiceRouteAtom) ?? get(backgroundEnvironmentRouteAtom),
+  (get) => get(phoneVoiceRouteAtom) ?? get(backgroundEnvironmentRouteAtom),
 );
