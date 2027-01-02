@@ -50,10 +50,12 @@ import { useThreadListActions } from "../home/useThreadListActions";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import {
   buildSubagentProviderLookup,
+  resolveSubagentProviderFromLookup,
   SubagentMetadataSegments,
   type SubagentProviderLookup,
 } from "./SubagentRow";
-import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
+import { HaloSubagentStatusDot } from "./HaloSubagentStatusDot.halo";
+import { SUBAGENT_TONE_TEXT_CLASS } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { useVisibleElapsedClock } from "./use-visible-second-clock";
 import { useSubagentStop } from "./useSubagentStop";
@@ -700,7 +702,17 @@ function AgentRowBody(props: {
       branch={props.branch}
       stem={props.stem}
       trunkLines={props.trunkLines}
-      leading={<SubagentStatusDot tone={presentation.tone} placement="sheet" halo />}
+      leading={
+        <HaloSubagentStatusDot
+          model={
+            row.subagent?.executedModel ?? displaySubagent.model ?? childShell?.modelSelection.model
+          }
+          provider={resolveSubagentProviderFromLookup(tree.providerLookup, displaySubagent)}
+          tone={presentation.tone}
+          placement="sheet"
+          halo
+        />
+      }
       title={presentation.title}
       meta={
         <>

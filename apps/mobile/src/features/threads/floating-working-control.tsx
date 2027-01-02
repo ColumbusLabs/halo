@@ -1,4 +1,5 @@
 import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT, plural, part } from "gt-react-native";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -25,7 +26,7 @@ import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { resolveFloatingControlReservedWidth } from "./floatingWorkingCompanion.halo";
 import { LiveActivityDots } from "./live-activity-dots";
-import { SubagentStatusDot } from "./SubagentStatusDot";
+import { HaloRunningAgentsDot } from "./HaloRunningAgentsDot.halo";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 44;
@@ -76,6 +77,7 @@ export function FloatingWorkingControl(props: {
   readonly showScrollToEnd: boolean;
   readonly scrollToEndHasActivity?: boolean;
   readonly onScrollToEnd: () => void;
+  readonly threadRef: ScopedThreadRef;
   readonly agents: SubagentPillSegment | null;
   readonly onOpenAgents: () => void;
   readonly queuedCount: number;
@@ -317,7 +319,7 @@ export function FloatingWorkingControl(props: {
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
           {agents.liveCount > 0 ? (
-            <SubagentStatusDot tone="working" halo />
+            <HaloRunningAgentsDot threadRef={props.threadRef} />
           ) : (
             <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
           )}

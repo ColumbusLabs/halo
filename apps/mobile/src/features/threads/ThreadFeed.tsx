@@ -349,7 +349,7 @@ import {
   type RenderReasoning,
   type ViewedImageRenderer,
 } from "./thread-work-log";
-import { SubagentStatusDot } from "./SubagentStatusDot";
+import { HaloRunningAgentsDot } from "./HaloRunningAgentsDot.halo";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
   haloAssistantMessageLayout,
@@ -2509,7 +2509,11 @@ function renderFeedEntry(
             onPress={props.onOpenAgents}
             className="min-h-[44px] max-w-[52%] flex-row items-center gap-1 pl-2 active:opacity-70"
           >
-            {agentsLink.active ? <SubagentStatusDot tone="working" halo /> : null}
+            {agentsLink.active ? (
+              <HaloRunningAgentsDot
+                threadRef={scopeThreadRef(props.environmentId, props.threadId)}
+              />
+            ) : null}
             <Text
               numberOfLines={1}
               className={cn(

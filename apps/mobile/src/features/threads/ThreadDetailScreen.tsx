@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -244,10 +245,8 @@ import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
-import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
-  FloatingWorkingControl,
-} from "./floating-working-control";
+import { FLOATING_WORKING_CONTROL_COVERAGE } from "./floating-working-control";
+import { HaloFloatingWorkingControl } from "./HaloFloatingWorkingControl.halo";
 import {
   connectionFloatingStatus,
   type FloatingStatusAction,
@@ -2199,7 +2198,10 @@ function ThreadDetailBody(
                   importantForAccessibility={showModelSwitcher ? "no-hide-descendants" : "auto"}
                   pointerEvents={showModelSwitcher ? "none" : "auto"}
                 >
-                  <FloatingWorkingControl
+                  <HaloFloatingWorkingControl
+                    threadRef={scopeThreadRef(props.environmentId, props.selectedThread.id)}
+                    model={props.selectedThread.modelSelection.model}
+                    provider={providerSubagentProvider}
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
                     commitPush={commitPush}
